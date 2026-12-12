@@ -39,11 +39,8 @@ import { closeStampModal, openSleepScreenModal, showStampConfirm } from './ui/st
 import { connectionBannerHtml, setupSyncPill, updateSyncPill } from './ui/sync-status.js';
 import { setupThemeToggle } from './ui/theme.js';
 import { toast } from './ui/toast.js';
-import { renderAssist } from './categories/sleep/assist.js';
 import { renderDashboard } from './categories/sleep/dashboard.js';
 import { SLEEP_HEATMAP_LEGEND, renderSleepHeatmap } from './categories/sleep/heatmap.js';
-import { renderHistory } from './categories/sleep/history.js';
-import { renderLog } from './categories/sleep/log.js';
 import { scoreTrendTitle } from './categories/sleep/metrics.js';
 import { renderGoals } from './categories/sleep/objectives.js';
 import {
@@ -52,7 +49,6 @@ import {
   sleepRemindersStatusBadge,
 } from './categories/sleep/reminders-settings.js';
 import { renderSleepSettingsHub } from './categories/sleep/settings.js';
-import { renderStats } from './categories/sleep/stats.js';
 
 // ---------------- landing page (categories) ----------------
 
@@ -1834,12 +1830,6 @@ loadPrefs();
 
 registerRoutes({
   home: renderHome,
-  dashboard: renderDashboard,
-  log: renderLog,
-  assist: renderAssist,
-  stats: renderStats,
-  history: renderHistory,
-  goals: renderGoals,
   move: renderActivity,
   activity: renderActivity,
   profile: renderProfile,
