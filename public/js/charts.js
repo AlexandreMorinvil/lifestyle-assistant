@@ -11,6 +11,14 @@ function el(tag, attrs = {}, parent) {
 }
 
 let tooltip;
+/**
+ * Shows the shared chart tooltip near a point of the page.
+ * @param {string} html Trusted HTML.
+ * @param {number} x
+ * @param {number} y
+ * @param {{ centered?: boolean, flipBelowY?: number }} [options] `flipBelowY`: where to show it instead when there
+ *   is no room above `y`.
+ */
 export function showTooltip(html, x, y, { centered = false, flipBelowY } = {}) {
   if (!tooltip) {
     tooltip = document.createElement('div');
@@ -44,8 +52,31 @@ function niceTicks(min, max, count = 5) {
 const shortDate = (k) => fromKey(k).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 /**
- * series: [{ name, color, type: 'line'|'bar'|'area', values: (number|null)[], dashed }]
- * refs:   [{ y, label, color }]
+ * @typedef {object} ChartSeries
+ * @property {string} name
+ * @property {string} color
+ * @property {'line' | 'bar' | 'area'} [type] Default `line`.
+ * @property {(number | null)[]} values One value per key.
+ * @property {boolean} [dashed]
+ * @property {boolean} [dots]
+ * @property {boolean} [connectGaps]
+ * @property {(v: number, i: number) => string} [colorAt] Colour of one bar or dot.
+ */
+
+/**
+ * A line or bar chart over consecutive date keys, drawn as SVG into `container`.
+ * @param {HTMLElement} container
+ * @param {object} options
+ * @param {string[]} options.keys Date keys of the x axis.
+ * @param {ChartSeries[]} options.series
+ * @param {{ y: number, label: string, color: string }[]} [options.refs] Horizontal reference lines.
+ * @param {(v: number) => string | number} [options.yFormat]
+ * @param {(key: string, i: number) => string} [options.xTooltipFormat]
+ * @param {number} [options.yMin]
+ * @param {number} [options.yMax]
+ * @param {number} [options.height]
+ * @param {boolean} [options.invert] Smaller values at the top (for times of day).
+ * @param {boolean} [options.stacked]
  */
 export function timeChart(
   container,
@@ -220,6 +251,18 @@ export function timeChart(
 }
 
 /** GitHub-style calendar heatmap. values: {key: number | null}. */
+/**
+ * A calendar heatmap: one cell per date key, in week columns.
+ * @param {HTMLElement} container
+ * @param {object} options
+ * @param {string[]} options.keys
+ * @param {Record<string, number | null>} options.values
+ * @param {(key: string) => void} [options.onClick]
+ * @param {(v: number, key: string) => string} [options.label] Tooltip HTML of a cell with a value.
+ * @param {(v: number | null) => string} [options.classFor] CSS class of a cell.
+ * @param {boolean} [options.fit] Size the cells to fill the container.
+ * @param {string | null} [options.selectedKey]
+ */
 export function heatmap(
   container,
   { keys, values, onClick, label = (v) => `${v}`, classFor = heatClass, fit = false, selectedKey = null },
@@ -359,7 +402,12 @@ function heatClass(v) {
   return 'hm-0';
 }
 
-/** Circular progress ring. */
+/**
+ * Circular progress ring, as an SVG string.
+ * @param {number} progress From 0 to 1.
+ * @param {{ size?: number, stroke?: number, color?: string, label?: string | number, sub?: string }} [options]
+ *   `label` and `sub` are trusted HTML.
+ */
 export function ring(progress, { size = 120, stroke = 10, color = 'var(--accent)', label = '', sub = '' } = {}) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
