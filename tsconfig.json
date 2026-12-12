@@ -12,5 +12,5 @@
     "strictNullChecks": true,
     "skipLibCheck": true
   },
-  "include": ["public/shared/**/*.js", "src/**/*.js", "server.js"]
+  "include": ["public/shared/**/*.js", "public/js/core/**/*.js", "public/js/ui/**/*.js", "src/**/*.js", "server.js"]
 }
