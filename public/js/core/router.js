@@ -54,6 +54,53 @@ export function currentRoute() {
   return { view: ROUTES[name] ? name : 'home', arg, sub };
 }
 
+const APP_NAME = 'Lifestyle Assistant';
+
+/**
+ * Page titles, before " · Lifestyle Assistant", by route: `view/arg/sub`, then `view/arg`, then `view`, so the most
+ * specific match wins. Views that are not listed are Sleep pages.
+ * @type {Record<string, string>}
+ */
+const PAGE_TITLES = {
+  profile: 'Profile',
+  data: 'Data',
+  settings: 'Settings',
+  'settings/backend': 'Backend connection',
+  'settings/android': 'Android settings',
+  'settings/android/permissions': 'Permissions · Android settings',
+  'settings/sleep': 'Sleep settings',
+  'settings/sleep/objectives': 'Objectives · Sleep settings',
+  'settings/sleep/reminders': 'Sleep reminders · Sleep settings',
+  'settings/move': 'Goals · Move',
+  'settings/activity': 'Goals · Move',
+  goals: 'Objectives · Sleep settings',
+  move: 'Move',
+  'move/trends': 'Calendar & Trends · Move',
+  'move/stats': 'Calendar & Trends · Move',
+  'move/history': 'Calendar & Trends · Move',
+  activity: 'Move',
+  'activity/trends': 'Calendar & Trends · Move',
+  'activity/stats': 'Calendar & Trends · Move',
+  'activity/history': 'Calendar & Trends · Move',
+};
+
+/**
+ * The browser tab title of a route. A past day on the Sleep dashboard or the Move overview shows that day.
+ * @param {string} view
+ * @param {string} [arg]
+ * @param {string} [sub]
+ */
+export function pageTitle(view, arg, sub) {
+  if (view === 'home') return APP_NAME;
+  const isMove = view === 'move' || view === 'activity';
+  const day = view === 'dashboard' ? arg : isMove && (!arg || arg === 'overview') ? sub : undefined;
+  if (isValidDateKey(day) && day < todayKey()) {
+    return `${shortDate(day)} · ${isMove ? 'Move' : 'Sleep'} · ${APP_NAME}`;
+  }
+  const title = PAGE_TITLES[`${view}/${arg}/${sub}`] ?? PAGE_TITLES[`${view}/${arg}`] ?? PAGE_TITLES[view] ?? 'Sleep';
+  return `${title} · ${APP_NAME}`;
+}
+
 export function route() {
   closeSidebar();
   closeChartModal();
@@ -103,39 +150,7 @@ export function route() {
       crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('moon')} <span>Sleep</span>`;
     }
   }
-  document.title = isHome
-    ? 'Lifestyle Assistant'
-    : isProfile
-      ? 'Profile · Lifestyle Assistant'
-      : isData
-        ? 'Data · Lifestyle Assistant'
-        : isGlobalSettings
-          ? arg === 'backend'
-            ? 'Backend connection · Lifestyle Assistant'
-            : arg === 'android'
-              ? sub === 'permissions'
-                ? 'Permissions · Android settings · Lifestyle Assistant'
-                : 'Android settings · Lifestyle Assistant'
-              : 'Settings · Lifestyle Assistant'
-          : isSleepSettings
-            ? sub === 'objectives'
-              ? 'Objectives · Sleep settings · Lifestyle Assistant'
-              : sub === 'reminders'
-                ? 'Sleep reminders · Sleep settings · Lifestyle Assistant'
-                : 'Sleep settings · Lifestyle Assistant'
-            : isActivitySettings
-              ? 'Goals · Move · Lifestyle Assistant'
-              : view === 'move' || view === 'activity'
-                ? ['trends', 'stats', 'history'].includes(arg)
-                  ? 'Calendar & Trends · Move · Lifestyle Assistant'
-                  : (!arg || arg === 'overview') && isValidDateKey(sub) && sub < todayKey()
-                    ? `${shortDate(sub)} · Move · Lifestyle Assistant`
-                    : 'Move · Lifestyle Assistant'
-                : view === 'goals'
-                  ? 'Objectives · Sleep settings · Lifestyle Assistant'
-                  : view === 'dashboard' && isValidDateKey(arg) && arg < todayKey()
-                    ? `${shortDate(arg)} · Sleep · Lifestyle Assistant`
-                    : 'Sleep · Lifestyle Assistant';
+  document.title = pageTitle(view, arg, sub);
   updateSidebarActive(view);
   state.onSaveShortcut = null;
   ROUTES[view](arg, sub);

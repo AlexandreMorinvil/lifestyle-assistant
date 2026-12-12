@@ -9,5 +9,8 @@ export const longDate = (k) =>
 /** @param {string} k */
 export const shortDate = (k) =>
   S.fromKey(k).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-/** @param {unknown} k */
+/**
+ * @param {unknown} k
+ * @returns {k is string}
+ */
 export const isValidDateKey = (k) => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k);
