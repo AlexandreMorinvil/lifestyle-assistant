@@ -57,7 +57,9 @@ gamification) are **not implemented** at the moment. Their former design is docu
 - **Shared domain logic** (`public/shared/`): scoring, statistics, insights, reminders and activity calculations are
   pure ES modules with no DOM access. The browser and the server both import them, and the unit tests run them under
   `node --test`.
-- **Client** (`public/`): vanilla ES modules, no framework and no build step. Charts are hand-rolled SVG.
+- **Client** (`public/`): vanilla ES modules, no framework and no build step. Charts are hand-rolled SVG. Imports
+  only point down the layers: `js/app.js` (startup) → `js/core/router.js` → pages → `js/ui/` (widgets) → `js/core/`
+  (state, data, dates) → `shared/`. A test checks this and that there are no import cycles.
 - **Android** (`mobile/`): Capacitor wraps `public/` as is. A custom Java plugin schedules exact alarms, shows
   full-screen bedtime alerts and runs the optional sleep-guard foreground service.
 
@@ -109,9 +111,10 @@ Playwright and fake-indexeddb, listed under `devDependencies`); the app itself s
 | `npm run format` / `npm run format:check` | Prettier (`.prettierrc.json`). Markdown files are not formatted |
 | `npm run typecheck` | TypeScript checks the JavaScript through JSDoc comments; nothing is compiled |
 
-Type checking is opt-in per file: a file is checked when it starts with `// @ts-check`. All of `public/shared/` and
-the server are. The data model (entries, settings, sync messages) is described in
-[public/shared/types.js](public/shared/types.js). `public/js/app.js` is not checked yet.
+Type checking is opt-in per file: a file is checked when it starts with `// @ts-check`. All of `public/shared/`, the
+client modules in `public/js/core/` and `public/js/ui/`, and the server are. The data model (entries, settings, sync
+messages) is described in [public/shared/types.js](public/shared/types.js). The pages, still in `public/js/app.js`, are
+not checked yet.
 
 The one-time Prettier reformat is listed in `.git-blame-ignore-revs`. GitHub skips it in blame views; to do the same
 locally, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
@@ -203,10 +206,10 @@ in the installed Chrome with `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.
 
 | Folder | What it tests | Runner |
 | --- | --- | --- |
-| `tests/unit/` | Pure logic: scoring and statistics, insights, assisted fill, reminders, activity, charts, demo data | `node:test` |
+| `tests/unit/` | Pure logic: scoring and statistics, insights, assisted fill, reminders, activity, charts, demo data. Also the client's module structure (no import cycles, layered imports) | `node:test` |
 | `tests/integration/` | Server, SQLite and HTTP: storage and migrations, sync, auth, SSE, imports, security headers, CORS, static files, body limits, backups | `node:test` |
-| `tests/client/` | The browser-side store (`public/js/db.js`, `sync.js`) against a real server, with IndexedDB from fake-indexeddb | `node:test` |
-| `tests/e2e/` | The app in Chromium: every route, logging, guided fill, offline sync, two devices, export/import, theme, steps | Playwright |
+| `tests/client/` | The browser-side store (`public/js/db.js`, `sync.js`) against a real server, with IndexedDB from fake-indexeddb; the page title of every route | `node:test` |
+| `tests/e2e/` | The app in Chromium: every route, logging, guided fill, offline sync, two devices, export/import, theme, steps, sidebar, collapsible cards, bedtime stamp | Playwright |
 | `tools/tests/` | The spreadsheet importer, with synthetic workbooks | `unittest` |
 
 Shared helpers live in `tests/helpers/` (`startTestServer()` starts the app on a random port with its own temporary
@@ -221,8 +224,8 @@ Each browser test starts its own server, seeded with the demo data, and freezes 
 2026-06-30 20:00 UTC, so "today" always matches the data. A test fails if the page logs a console error or throws.
 CI uploads the Playwright report and traces when a browser test fails.
 
-Coverage is measured on `src/`, `public/shared/` and the client store. `app.js` is only covered by the browser tests,
-which do not measure coverage. The Android Java code has no automated tests yet.
+Coverage is measured on `src/`, `public/shared/` and the client store. The rest of `public/js/` is covered mainly by the
+browser tests, which do not measure coverage. The Android Java code has no automated tests yet.
 
 ## Project structure
 
@@ -230,7 +233,9 @@ which do not measure coverage. The Android Java code has no automated tests yet.
 server.js              Server entry point
 src/server/            HTTP server, API router, sync, SSE hub, SQLite storage and migrations
 public/                Web client (served as is, also packaged into the Android app)
-  js/                  UI, IndexedDB store, sync engine, API client, charts
+  js/                  app.js (startup and the pages), IndexedDB store, sync engine, API client, charts
+    core/              Shared state, data helpers, dates, UI preferences and the hash router
+    ui/                Reusable widgets: icons, toasts, sidebar, collapsible cards, dialogs, theme, shortcuts
   shared/              Pure domain logic shared by client, server and tests
 tests/                 unit, integration, client (node:test) and e2e (Playwright) tests
 scripts/               Demo data, version sync, release notes, database backup and the server-side deploy script
