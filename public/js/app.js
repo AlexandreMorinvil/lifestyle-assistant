@@ -31,7 +31,7 @@ import { collapsibleCard, wireCollapsibles } from './ui/cards.js';
 import { radio } from './ui/forms.js';
 import { ico } from './ui/icons.js';
 import { setupKeyBindings } from './ui/keys.js';
-import { syncModalScrollLock } from './ui/modal.js';
+import { openChartModal, syncModalScrollLock } from './ui/modal.js';
 import { closeTopOverlay } from './ui/overlays.js';
 import { progressBar } from './ui/progress.js';
 import { setupSidebar } from './ui/sidebar.js';
@@ -52,7 +52,7 @@ import {
   sleepRemindersStatusBadge,
 } from './categories/sleep/reminders-settings.js';
 import { renderSleepSettingsHub } from './categories/sleep/settings.js';
-import { openChartModal, renderStats } from './categories/sleep/stats.js';
+import { renderStats } from './categories/sleep/stats.js';
 
 // ---------------- landing page (categories) ----------------
 
