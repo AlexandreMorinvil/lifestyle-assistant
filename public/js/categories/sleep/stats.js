@@ -16,6 +16,7 @@ import { closeChartModal, openChartModal } from '../../ui/modal.js';
 /** @typedef {import('../../ui/modal.js').ExpandableChart} ExpandableChart */
 
 import { METRICS, STATUS_COLOR, STATUS_TEXT, objectiveText, scoreColor } from './metrics.js';
+import { WEEKLY_SUMMARY_METRICS, weeklyChart, weeklyTable } from './weekly-summary.js';
 
 /** @type {[string, string][]} */
 const RANGES = [
@@ -26,17 +27,6 @@ const RANGES = [
   ['365', '1 year'],
   ['all', 'All time'],
   ['logged', 'Logged period'],
-];
-
-const WEEKLY_SUMMARY_METRICS = [
-  { id: 'score', label: 'Score' },
-  { id: 'sleepHours', label: 'Sleep' },
-  { id: 'bedtime', label: 'Bedtime' },
-  { id: 'wake', label: 'Wake' },
-  { id: 'outOfBed', label: 'Out of bed' },
-  { id: 'screenNights', label: 'Screen nights' },
-  { id: 'disruptedNights', label: 'Disrupted' },
-  { id: 'logged', label: 'Logged' },
 ];
 
 function rangeKeys(range) {
@@ -260,20 +250,11 @@ export function renderStats() {
   };
 
   const allWeeks = S.weeklySummaries(e, state.settings, keys[0], /** @type {string} */ (keys.at(-1)));
-  const weekKeys = allWeeks.map((w) => w.week);
-  const weekTooltip = (k, i) => {
-    const w = allWeeks[i];
-    return w ? `Week of ${shortDate(k)} (${w.logged}/${w.days} logged)` : `Week of ${shortDate(k)}`;
-  };
-  const buildWeeklyChart = (metricId) => {
-    const meta = WEEKLY_SUMMARY_METRICS.find((m) => m.id === metricId) || WEEKLY_SUMMARY_METRICS[0];
-    const id = meta.id;
-    const base = {
-      title: `${ico('calendar')} Weekly summary · ${meta.label}`,
-      label: `Weekly ${meta.label}`,
-      kind: 'time',
-      metrics: WEEKLY_SUMMARY_METRICS,
-      activeMetric: id,
+  const buildWeeklyChart = (metricId) =>
+    weeklyChart(metricId, {
+      allWeeks,
+      tierRefs,
+      tierColor,
       onMetricSelect: (nextId) => {
         if (nextId === state.weeklySummaryMetric) return;
         state.weeklySummaryMetric = nextId;
@@ -282,197 +263,7 @@ export function renderStats() {
           openChartModal(charts.weekly, chartModalOptions(keys));
         }
       },
-    };
-    if (id === 'sleepHours') {
-      return {
-        ...base,
-        legend: [{ name: 'Avg sleep / night', color: 'var(--ideal)' }],
-        render: (el, height) =>
-          timeChart(el, {
-            height,
-            keys: weekKeys,
-            yMin: 0,
-            yFormat: (v) => S.formatHours(v),
-            xTooltipFormat: weekTooltip,
-            refs: tierRefs('sleepHours', S.formatHours),
-            series: [
-              {
-                name: 'Sleep',
-                type: 'bar',
-                values: allWeeks.map((w) => w.sleepHours),
-                colorAt: tierColor('sleepHours'),
-                color: 'var(--ideal)',
-              },
-            ],
-          }),
-      };
-    }
-    if (id === 'bedtime') {
-      return {
-        ...base,
-        legend: [{ name: 'Avg bedtime', color: 'var(--accent)', line: true }],
-        render: (el, height) =>
-          timeChart(el, {
-            height,
-            keys: weekKeys,
-            invert: true,
-            yFormat: S.formatBedtime,
-            xTooltipFormat: weekTooltip,
-            refs: tierRefs('bedtime', S.formatBedtime),
-            series: [
-              {
-                name: 'Bedtime',
-                values: allWeeks.map((w) => w.bedtime),
-                color: 'var(--accent)',
-                colorAt: tierColor('bedtime'),
-              },
-            ],
-          }),
-      };
-    }
-    if (id === 'wake') {
-      return {
-        ...base,
-        legend: [{ name: 'Avg wake-up', color: 'var(--warning)', line: true }],
-        render: (el, height) =>
-          timeChart(el, {
-            height,
-            keys: weekKeys,
-            invert: true,
-            yFormat: S.formatMinutes,
-            xTooltipFormat: weekTooltip,
-            refs: tierRefs('wake', S.formatMinutes),
-            series: [
-              {
-                name: 'Wake-up',
-                values: allWeeks.map((w) => w.wake),
-                color: 'var(--warning)',
-                colorAt: tierColor('wake'),
-              },
-            ],
-          }),
-      };
-    }
-    if (id === 'outOfBed') {
-      const fmtMin = (v) => `${Math.round(v)}m`;
-      return {
-        ...base,
-        legend: [{ name: 'Avg out of bed', color: 'var(--accent)' }],
-        render: (el, height) =>
-          timeChart(el, {
-            height,
-            keys: weekKeys,
-            yMin: 0,
-            yFormat: fmtMin,
-            xTooltipFormat: weekTooltip,
-            refs: tierRefs('outOfBed', fmtMin),
-            series: [
-              {
-                name: 'Out of bed',
-                type: 'bar',
-                values: allWeeks.map((w) => w.outOfBed),
-                colorAt: tierColor('outOfBed'),
-                color: 'var(--accent)',
-              },
-            ],
-          }),
-      };
-    }
-    if (id === 'screenNights') {
-      return {
-        ...base,
-        legend: [{ name: 'Screen nights / week', color: 'var(--warning)' }],
-        render: (el, height) =>
-          timeChart(el, {
-            height,
-            keys: weekKeys,
-            yMin: 0,
-            yMax: 7,
-            yFormat: (v) => `${Math.round(v)}`,
-            xTooltipFormat: weekTooltip,
-            series: [
-              {
-                name: 'Screen nights',
-                type: 'bar',
-                values: allWeeks.map((w) => (w.logged ? w.screenNights : null)),
-                color: 'var(--warning)',
-                colorAt: (v) => (v === 0 ? 'var(--ideal)' : v <= 2 ? 'var(--warning)' : 'var(--critical)'),
-              },
-            ],
-          }),
-      };
-    }
-    if (id === 'disruptedNights') {
-      return {
-        ...base,
-        legend: [{ name: 'Disrupted nights / week', color: 'var(--critical)' }],
-        render: (el, height) =>
-          timeChart(el, {
-            height,
-            keys: weekKeys,
-            yMin: 0,
-            yMax: 7,
-            yFormat: (v) => `${Math.round(v)}`,
-            xTooltipFormat: weekTooltip,
-            series: [
-              {
-                name: 'Disrupted nights',
-                type: 'bar',
-                values: allWeeks.map((w) => (w.logged ? w.disruptedNights : null)),
-                color: 'var(--critical)',
-                colorAt: (v) => (v === 0 ? 'var(--ideal)' : v <= 1 ? 'var(--warning)' : 'var(--critical)'),
-              },
-            ],
-          }),
-      };
-    }
-    if (id === 'logged') {
-      return {
-        ...base,
-        legend: [{ name: 'Days logged / week', color: 'var(--accent)' }],
-        render: (el, height) =>
-          timeChart(el, {
-            height,
-            keys: weekKeys,
-            yMin: 0,
-            yMax: 7,
-            yFormat: (v) => `${Math.round(v)}d`,
-            xTooltipFormat: weekTooltip,
-            series: [
-              {
-                name: 'Logged days',
-                type: 'bar',
-                values: allWeeks.map((w) => (w.logged ? w.logged : null)),
-                color: 'var(--accent)',
-                colorAt: (v, i) => (allWeeks[i] && v >= allWeeks[i].days ? 'var(--ideal)' : 'var(--accent)'),
-              },
-            ],
-          }),
-      };
-    }
-    return {
-      ...base,
-      legend: [{ name: 'Avg sleep score', color: 'var(--accent)' }],
-      render: (el, height) =>
-        timeChart(el, {
-          height,
-          keys: weekKeys,
-          yMin: 0,
-          yMax: 100,
-          yFormat: (v) => `${Math.round(v)}`,
-          xTooltipFormat: weekTooltip,
-          series: [
-            {
-              name: 'Score',
-              type: 'bar',
-              values: allWeeks.map((w) => w.score),
-              colorAt: scoreColor,
-              color: 'var(--accent)',
-            },
-          ],
-        }),
-    };
-  };
+    });
 
   const lastDebt = debtSeries.filter((d) => d.hours != null).at(-1)?.debt ?? null;
   const loggedWeeksCount = allWeeks.filter((w) => w.logged).length;
@@ -636,24 +427,4 @@ export function renderStats() {
   if (state.expandedChart && charts[state.expandedChart]) {
     openChartModal(charts[state.expandedChart], chartModalOptions(keys));
   }
-}
-
-function weeklyTable(allWeeks) {
-  const weeks = allWeeks.filter((w) => w.logged).reverse();
-  if (!weeks.length) return '<p class="muted">No logged weeks in this period.</p>';
-  const o = state.settings.objectives;
-  const cell = (metric, v) => {
-    const st = S.tierStatus(v, S.tiers(o, metric));
-    return `<td class="${st ? `t-${st}` : ''}">${v == null ? '—' : METRICS[metric].fmt(v)}</td>`;
-  };
-  return `<table class="table"><thead><tr><th>Week of</th><th>Logged</th><th>Score</th><th>Sleep</th><th>Bedtime</th><th>Wake</th><th>Out of bed</th><th>Screen nights</th><th>Disrupted</th></tr></thead><tbody>
-  ${weeks
-    .map(
-      (w) => `<tr><td>${shortDate(w.week)}</td><td>${w.logged}/${w.days}</td>
-    <td><b style="color:${scoreColor(w.score)}">${w.score == null ? '—' : Math.round(w.score)}</b></td>
-    ${cell('sleepHours', w.sleepHours)}${cell('bedtime', w.bedtime)}${cell('wake', w.wake)}${cell('outOfBed', w.outOfBed)}
-    <td>${w.screenNights}</td><td>${w.disruptedNights}</td></tr>`,
-    )
-    .join('')}
-  </tbody></table>`;
 }
