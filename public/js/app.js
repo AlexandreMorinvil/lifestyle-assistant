@@ -32,11 +32,12 @@ import { ico } from './ui/icons.js';
 import { collapsibleCard, collapsibleCardInnerHtml, wireCollapsibles } from './ui/cards.js';
 import { toast } from './ui/toast.js';
 import { syncModalScrollLock, closeChartModal } from './ui/modal.js';
-import { closeSidebar, setupSidebar } from './ui/sidebar.js';
-import { showStampConfirm, closeStampModal, closeStampConfirm, openSleepScreenModal } from './ui/stamp-modal.js';
+import { setupSidebar } from './ui/sidebar.js';
+import { showStampConfirm, closeStampModal, openSleepScreenModal } from './ui/stamp-modal.js';
 import { updateSyncPill, connectionBannerHtml, setupSyncPill } from './ui/sync-status.js';
 import { setupThemeToggle } from './ui/theme.js';
 import { setupKeyBindings } from './ui/keys.js';
+import { closeTopOverlay } from './ui/overlays.js';
 
 const METRICS = {
   sleepHours: { label: 'Sleep', icon: ico('bed'), fmt: S.formatHours, hint: 'last night' },
@@ -4632,22 +4633,7 @@ function setupCapacitorLifecycle() {
     handleNativeSleepAction(action);
   });
   capApp.addListener('backButton', ({ canGoBack }) => {
-    if (state.sidebarOpen) {
-      closeSidebar();
-      return;
-    }
-    if (state.activeStampModal) {
-      closeStampModal({ cancelled: true });
-      return;
-    }
-    if (state.activeStampConfirm) {
-      closeStampConfirm();
-      return;
-    }
-    if (state.expandedChart) {
-      closeChartModal();
-      return;
-    }
+    if (closeTopOverlay()) return;
     const { view } = currentRoute();
     if (view !== 'home') {
       if (canGoBack) history.back();
