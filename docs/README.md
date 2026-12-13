@@ -2,6 +2,7 @@
 
 | File | What it covers |
 | --- | --- |
+| [adding-a-category.md](adding-a-category.md) | How to add a new tracking category behind the `CategoryDefinition` contract and data conventions |
 | [deployment.md](deployment.md) | Hosting the server 24/7 on a Google Cloud VM behind Tailscale, automatic deploys from GitHub Actions, rollback and backups |
 | [openapi.yaml](openapi.yaml) | The REST API (`/api/v1/*`), as an OpenAPI 3 specification |
 | [roadmap.md](roadmap.md) | Features from earlier versions that are not implemented now, and how to bring them back |

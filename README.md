@@ -59,10 +59,13 @@ gamification) are **not implemented** at the moment. Their former design is docu
 - **Shared domain logic** (`public/shared/`): scoring, statistics, insights, reminders, activity calculations and
   date-key validation are pure ES modules with no DOM access. The browser and the server both import them, and the unit tests run them under
   `node --test`.
-- **Client** (`public/`): vanilla ES modules, no framework and no build step. Charts are hand-rolled SVG. Imports
-  only point down the layers: `js/app.js` and `js/startup/` (startup) → `js/core/router.js` → pages (`js/views/`,
-  `js/categories/`) → `js/ui/` (widgets) → `js/core/` (state, data, dates) → `shared/`. A test checks this and that
-  there are no import cycles. The stylesheets in `css/` follow the same split and load in cascade order: `base.css`,
+- **Client** (`public/`): vanilla ES modules, no framework and no build step. Charts are hand-rolled SVG. Each
+  tracking category (`js/categories/<id>/`) exports a `CategoryDefinition` assembled in `js/categories/registry.js`
+  (with shared field metadata in `shared/categories.js`), which drives the router, sidebar, home page, theme, settings
+  and CSV export. Imports only point down the layers: `js/app.js` and `js/startup/` (startup) → `js/core/router.js` →
+  pages (`js/views/`, `js/categories/`) → `js/ui/` (widgets) → `js/core/` (state, data, dates) → `shared/`; views, the
+  router and `app.js` reach categories only through `js/categories/registry.js`. A test checks this and that there are
+  no import cycles. The stylesheets in `css/` follow the same split and load in cascade order: `base.css`,
   `components.css` (for `js/ui/`), `pages.css` (for `js/views/`), then one file per category.
 - **HTML escapes by construction**: pages build markup with the `` html`…` `` tagged template of
   `public/js/core/dom.js`, which escapes every value it is given unless it is itself `html` output (or `raw()` markup,
@@ -254,10 +257,11 @@ public/                Web client (served as is, also packaged into the Android 
     core/              Shared state, data helpers, dates, UI preferences and the hash router
     ui/                Reusable widgets: icons, toasts, sidebar, collapsible cards, dialogs, segmented controls,
                        period navigation, progress bars, theme
-    categories/sleep/  The Sleep pages: dashboard, log, guided fill, statistics, history, objectives, reminders
-    categories/move/   The Move pages: overview, steps dialog, calendar and trends, goals
+    categories/        Category registry (registry.js) plus one self-contained folder per category
+      sleep/           The Sleep category definition and pages: dashboard, log, guided fill, stats, history, settings
+      move/            The Move category definition and pages: overview, steps dialog, calendar and trends, goals
     views/             The other pages: home, profile, data, and settings (hub, backend connection, Android)
-  shared/              Pure domain logic shared by client, server and tests
+  shared/              Pure domain logic and category metadata (categories.js) shared by client, server and tests
 tests/                 unit, integration, client (node:test) and e2e (Playwright) tests
 scripts/               Demo data, version sync, release notes, database backup and the server-side deploy script
   windows/             Windows shortcut to start the server
@@ -275,6 +279,17 @@ docs/                  Deployment guide, OpenAPI spec and roadmap (index: docs/R
 - Commit messages are short imperative sentences, for example "Add …" or "Fix …".
 - Never commit `data/`, `.env*` files, keystores or real data exports.
 - Record user-visible changes under *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
+
+### Adding a category and data conventions
+
+See [docs/adding-a-category.md](docs/adding-a-category.md) for the full walkthrough. Three rules keep the shared
+per-day entry document safe as categories are added:
+
+- **Field names are camelCase and specific** (`moodScore`, not `score`), enforced by `tests/unit/categories.test.mjs`,
+  which also checks that no field or default objective key belongs to two categories.
+- **Fields from removed or unknown categories are kept untouched** by every client and by per-category deletes.
+- **Never change the meaning of an existing field.** Add a new field and migrate or fall back to the old one (listed in
+  `legacyFields`).
 
 ### Changing the server
 

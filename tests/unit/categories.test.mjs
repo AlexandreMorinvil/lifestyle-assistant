@@ -125,12 +125,10 @@ test('exported v2.1.0 settings documents load unchanged through mergeSettings', 
   assert.deepEqual(merged, {
     profile: { name: 'Jordan' },
     objectives: {
+      ...DEFAULT_OBJECTIVES,
       sleepHours: { ideal: 8.5, goal: 7.5, critical: 5 },
       sleepNeed: 7.5,
       bedtime: { ideal: '22:00', goal: '22:45', critical: '01:00' },
-      wake: { ideal: '05:30', goal: '07:00', critical: '10:00' },
-      outOfBed: { ideal: 1, goal: 5, critical: 30 },
-      screenInBed: { ideal: 0, goal: 15, critical: 90 },
       steps: {
         goal: 8000,
         ideal: 10000,
@@ -142,6 +140,8 @@ test('exported v2.1.0 settings documents load unchanged through mergeSettings', 
       },
     },
   });
+  assert.equal(/** @type {any} */ (merged.objectives).legacyArchivedMetric, undefined);
+  assert.equal(/** @type {any} */ (merged).habits, undefined);
 });
 
 test('client category registry stays in sync with shared categories and satisfies the contract', () => {
