@@ -173,12 +173,12 @@ test('Move goals saves to the server, and resets to the defaults', async ({ page
 
 test('the home page shows Move today and this week, and its heatmap opens a day', async ({ page }) => {
   await openRoute(page, 'home');
-  const card = page.locator('.cat-card[data-category="activity"]');
+  const card = page.locator('.cat-card[data-category="move"]');
   await expect(card).toContainText('Today');
   await expect(card).toContainText('/ 49k');
 
   await page.locator('[data-home-view="summary"]').click();
-  const cell = page.locator('#home-summary-activity rect[data-day="2026-06-15"]');
+  const cell = page.locator('#home-summary-move rect[data-day="2026-06-15"]');
   await expect(cell).toHaveClass(/act-hm-/);
   await cell.click();
   await expect(page).toHaveURL(/#\/move\/overview\/2026-06-15$/);

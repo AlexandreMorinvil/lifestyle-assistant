@@ -59,7 +59,7 @@ test('the dashboard shows a past day and moves between days', async ({ page }) =
   await expect(page.locator('#quick-stamp')).toHaveCount(0);
 
   await page.locator('#dash-date-pick').fill('2026-06-20');
-  await expect(page).toHaveURL(/#\/dashboard\/2026-06-20$/);
+  await expect(page).toHaveURL(/#\/sleep\/dashboard\/2026-06-20$/);
   await expect(page.locator('.week-card h3')).toContainText('Week of');
 
   // A day marker on a weekly objective bar shows that day's details and opens it.
@@ -69,9 +69,9 @@ test('the dashboard shows a past day and moves between days', async ({ page }) =
   await expect(page.locator('.chart-tooltip')).toBeVisible();
   await expect(page.locator('.chart-tooltip')).toContainText('/100');
   await marker.click();
-  await expect(page).toHaveURL(new RegExp(`#/dashboard/${day}$`));
+  await expect(page).toHaveURL(new RegExp(`#/sleep/dashboard/${day}$`));
 
-  await page.locator('.hero-actions a[href="#/dashboard"]').click();
+  await page.locator('.hero-actions a[href="#/sleep/dashboard"]').click();
   await expect(page.locator('#quick-stamp')).toBeVisible();
   await expect(page.locator('.hero-past-badge')).toHaveCount(0);
   // Today greets by name; the browser clock is frozen at 20:00 UTC.
@@ -104,7 +104,7 @@ test('History filters by notes and opens a night on the dashboard', async ({ pag
   await page.locator('#q').fill(YESTERDAY);
   await expect(rows).toHaveCount(1);
   await rows.first().click();
-  await expect(page).toHaveURL(new RegExp(`#/dashboard/${YESTERDAY}$`));
+  await expect(page).toHaveURL(new RegExp(`#/sleep/dashboard/${YESTERDAY}$`));
 });
 
 test('Objectives saves a changed threshold to the server and the dashboard uses it', async ({ page, server }) => {

@@ -1,8 +1,6 @@
 // @ts-check
-// The Data page (#/data): JSON backup and CSV export, JSON import, and the sync status.
-import * as Act from '../../shared/activity.js';
-import * as S from '../../shared/stats.js';
-import { activityLoggedKeys, entries, loggedKeys, refreshStateFromStore, store } from '../core/data.js';
+// The Data page (#/data): JSON backup and CSV export (columns from the category registry), JSON import, and sync status.
+import { entries, refreshStateFromStore, store } from '../core/data.js';
 import { shortDate, todayKey } from '../core/dates.js';
 import { html, main, setHtml } from '../core/dom.js';
 import { state } from '../core/state.js';
@@ -10,6 +8,7 @@ import { ico } from '../ui/icons.js';
 import { backendStatusBadge } from '../ui/status-badges.js';
 import { syncNowWithToast } from '../ui/sync-status.js';
 import { toast } from '../ui/toast.js';
+import { categories } from '../categories/registry.js';
 
 function download(name, content, type) {
   const a = document.createElement('a');
@@ -20,7 +19,10 @@ function download(name, content, type) {
 }
 
 export function renderData() {
-  const keys = [...new Set([...loggedKeys(), ...activityLoggedKeys()])].sort();
+  const allEntries = entries();
+  const keys = Object.keys(allEntries)
+    .filter((k) => categories.some((c) => c.hasData(allEntries[k])))
+    .sort();
   const syncInfo = store.getStatus();
   const lastSyncLabel = syncInfo.lastSyncedAt ? new Date(syncInfo.lastSyncedAt).toLocaleString() : 'Never';
   const badge = backendStatusBadge(syncInfo);
@@ -67,19 +69,20 @@ export function renderData() {
     download(`lifestyle-backup-${todayKey()}.json`, JSON.stringify(state.doc, null, 2), 'application/json');
   /** @type {HTMLElement} */ (document.getElementById('exp-csv')).onclick = () => {
     const q = (v) => (v == null ? '' : /[",\n;]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-    const header = ['date', 'score', 'sleepHours', ...S.SLEEP_FIELDS, ...Act.ACTIVITY_FIELDS];
+    const header = [
+      'date',
+      ...categories.flatMap((c) => [...(c.csv?.extraColumns ?? []).map((col) => col.header), ...c.fields]),
+    ];
     const lines = keys.map((k) => {
-      const x = entries()[k] || {};
-      const sl = S.nightSleepHours(entries(), k);
-      return [
+      const x = allEntries[k] || {};
+      const row = [
         k,
-        S.dayScore(entries(), k, state.settings)?.score,
-        sl == null ? null : sl.toFixed(2),
-        ...S.SLEEP_FIELDS.map((f) => (f === 'napMin' ? S.napMinutes(x) : x[f])),
-        ...Act.ACTIVITY_FIELDS.map((f) => x[f]),
-      ]
-        .map(q)
-        .join(',');
+        ...categories.flatMap((c) => [
+          ...(c.csv?.extraColumns ?? []).map((col) => col.value(allEntries, k, state.settings)),
+          ...c.fields.map((f) => (c.csv?.formatField ? c.csv.formatField(f, x) : x[f])),
+        ]),
+      ];
+      return row.map(q).join(',');
     });
     download(`lifestyle-${todayKey()}.csv`, `\ufeff${[header.map(q).join(','), ...lines].join('\n')}`, 'text/csv');
   };

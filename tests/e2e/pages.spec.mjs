@@ -15,7 +15,7 @@ test('the home page greets by name, shows the Sleep card, and remembers the chos
   await expect(page.locator('main .home-hero p')).toHaveText('Tuesday, June 30, 2026');
 
   const sleep = page.locator('.cat-card[data-category="sleep"]');
-  await expect(sleep).toHaveAttribute('href', '#/dashboard');
+  await expect(sleep).toHaveAttribute('href', '#/sleep/dashboard');
   const metric = (/** @type {number} */ i) => sleep.locator('.cat-metric').nth(i);
   await expect(metric(0).locator('> span')).toHaveText('Score');
   await expect(metric(1).locator('> span')).toHaveText('14-day avg');
@@ -34,7 +34,7 @@ test('the home page greets by name, shows the Sleep card, and remembers the chos
   await expect(page.locator('#sync-pill .sync-label')).toHaveText('Synced');
   await expect(page.locator('main h2')).toHaveText('Summary');
   await page.locator('.summary-sleep .summary-head').click();
-  await expect(page).toHaveURL(/#\/dashboard$/);
+  await expect(page).toHaveURL(/#\/sleep\/dashboard$/);
 });
 
 test('the profile saves the name, with the button or Ctrl+S, and the home page greets with it', async ({

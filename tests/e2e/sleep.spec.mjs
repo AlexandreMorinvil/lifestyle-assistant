@@ -59,7 +59,7 @@ test('the guided fill completes a check-in for last night and this morning', asy
   await expect(page.locator('.assist-q')).toHaveText('Ready to save your check-in');
   await page.locator('#a-save').click();
   await expect(page.locator('#toasts')).toContainText('Saved!');
-  await expect(page).toHaveURL(/#\/dashboard$/);
+  await expect(page).toHaveURL(/#\/sleep\/dashboard$/);
 
   await expect.poll(() => server.entry(YESTERDAY)).toHaveProperty('bedtime');
   const morning = await server.entry(TODAY);

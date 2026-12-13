@@ -52,7 +52,7 @@ export const loggedKeys = () => Object.keys(entries()).filter(isLogged).sort();
 export const activityLoggedKeys = () => Act.activityLogKeys(entries());
 /** @param {string | undefined} key A date key, or anything else for today. */
 export const dashboardHash = (key) =>
-  !isValidDateKey(key) || key >= todayKey() ? '#/dashboard' : `#/dashboard/${key}`;
+  !isValidDateKey(key) || key >= todayKey() ? '#/sleep/dashboard' : `#/sleep/dashboard/${key}`;
 /** @param {string | undefined} key A date key, or anything else for today. */
 export const activityOverviewHash = (key) =>
   !isValidDateKey(key) || key >= todayKey() ? '#/move/overview' : `#/move/overview/${key}`;

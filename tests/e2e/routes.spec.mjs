@@ -1,18 +1,16 @@
 import { test, expect, openRoute } from './fixtures.mjs';
 
-// Every page of the app: the 16 routes checked by hand during the audit, plus Sleep reminders, Android permissions
-// and the old #/goals address of the objectives.
+// Every canonical page of the app renders without errors.
 const ROUTES = [
   'home',
-  'dashboard',
-  'log',
-  'assist',
-  'stats',
-  'history',
+  'sleep/dashboard',
+  'sleep/log',
+  'sleep/assist',
+  'sleep/stats',
+  'sleep/history',
   'settings/sleep',
   'settings/sleep/objectives',
   'settings/sleep/reminders',
-  'goals',
   'move/overview',
   'move/trends',
   'settings/move',
@@ -33,3 +31,30 @@ for (const route of ROUTES) {
     await expect(page.locator('main#view')).not.toContainText('Could not initialize');
   });
 }
+
+// Legacy URLs from before Step 10 still work and redirect to their canonical #/<category>/<path> address.
+const LEGACY_REDIRECTS = [
+  ['dashboard', '#/sleep/dashboard'],
+  ['dashboard/2026-06-29', '#/sleep/dashboard/2026-06-29'],
+  ['stats', '#/sleep/stats'],
+  ['history', '#/sleep/history'],
+  ['log', '#/sleep/log'],
+  ['log/2026-06-29', '#/sleep/log/2026-06-29'],
+  ['assist', '#/sleep/assist'],
+  ['goals', '#/settings/sleep/objectives'],
+  ['activity', '#/move/overview'],
+  ['activity/trends', '#/move/trends'],
+  ['move/stats', '#/move/trends'],
+  ['move/history', '#/move/trends'],
+  ['settings/activity', '#/settings/move'],
+];
+
+test('every legacy URL redirects to its canonical hash and renders', async ({ page }) => {
+  await openRoute(page, 'home');
+  for (const [legacy, canonical] of LEGACY_REDIRECTS) {
+    await page.goto(`/#/${legacy}`);
+    await expect(page).toHaveURL(new RegExp(`${canonical.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+    const heading = page.locator('main#view').locator('h1, h2').first();
+    await expect(heading).toBeVisible();
+  }
+});
