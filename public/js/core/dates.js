@@ -1,8 +1,8 @@
 // @ts-check
-// Date keys for the UI: today's key, display formats and the shared check for keys taken from the URL.
+// Date keys for the UI: today's key, display formats, the shared check for keys taken from the URL and clock times.
 import * as S from '../../shared/stats.js';
 
-export { isValidDateKey } from '../../shared/dates.js';
+export { clockTime, isValidDateKey } from '../../shared/dates.js';
 
 export const todayKey = () => S.toKey(new Date());
 /** @param {string} k */

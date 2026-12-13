@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidDateKey } from '../../public/shared/dates.js';
+import { clockTime, isValidDateKey } from '../../public/shared/dates.js';
 
 test('isValidDateKey accepts real calendar dates in YYYY-MM-DD form', () => {
   for (const key of ['2026-06-30', '2026-01-01', '2026-12-31', '2024-02-29', '2000-02-29']) {
@@ -29,4 +29,11 @@ test('isValidDateKey rejects other shapes and non-strings', () => {
   for (const key of [undefined, null, 20260630, new Date('2026-06-30'), ['2026-06-30']]) {
     assert.equal(isValidDateKey(key), false, String(key));
   }
+});
+
+test('clockTime formats the local time of day as HH:MM', () => {
+  assert.equal(clockTime(new Date(2026, 5, 30, 7, 5)), '07:05');
+  assert.equal(clockTime(new Date(2026, 5, 30, 0, 0, 59)), '00:00');
+  assert.equal(clockTime(new Date(2026, 5, 30, 23, 59)), '23:59');
+  assert.match(clockTime(), /^([01]\d|2[0-3]):[0-5]\d$/);
 });

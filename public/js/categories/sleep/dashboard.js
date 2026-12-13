@@ -5,7 +5,7 @@ import * as I from '../../../shared/insights.js';
 import * as S from '../../../shared/stats.js';
 import { hideTooltip, ring, showTooltip } from '../../charts.js';
 import { dashboardHash, entries, isLogged, saveEntries } from '../../core/data.js';
-import { isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
+import { clockTime, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
 import { esc, main } from '../../core/dom.js';
 import { isCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
@@ -55,9 +55,8 @@ export function renderDashboard(dateKey) {
   const name = state.settings.profile.name;
   const now = new Date();
   const hour = now.getHours();
-  const nowHHMM = `${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const greet = I.greeting(hour, name);
-  const quickAction = isPastDay ? null : A.quickStampAction(e, { today, hour, time: nowHHMM });
+  const quickAction = isPastDay ? null : A.quickStampAction(e, { today, hour, time: clockTime(now) });
   const quickIcon = quickAction?.mode === 'wake' ? 'sun' : quickAction?.mode === 'outOfBed' ? 'outOfBed' : 'moonStars';
 
   const yesterday = S.addDays(today, -1);
@@ -278,11 +277,6 @@ export function renderDashboard(dateKey) {
 
   const quickBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('quick-stamp'));
   if (quickBtn && quickAction) {
-    const getLiveTime = () => {
-      const clickNow = new Date();
-      return `${String(clickNow.getHours()).padStart(2, '0')}:${String(clickNow.getMinutes()).padStart(2, '0')}`;
-    };
-
     /**
      * Saves the stamp, re-renders the dashboard and shows the confirmation.
      * @param {import('../../../shared/assisted.js').QuickStampAction} liveAction
@@ -317,7 +311,7 @@ export function renderDashboard(dateKey) {
 
     const openSleepFlow = ({ startWithDefer = false } = {}) => {
       quickBtn.disabled = true;
-      const clickTime = getLiveTime();
+      const clickTime = clockTime();
       openSleepScreenModal({
         time: clickTime,
         startWithDefer,
@@ -389,7 +383,7 @@ export function renderDashboard(dateKey) {
         return;
       }
       quickBtn.disabled = true;
-      const liveAction = { ...quickAction, time: getLiveTime() };
+      const liveAction = { ...quickAction, time: clockTime() };
       try {
         await commitQuickStamp(liveAction);
       } catch (err) {

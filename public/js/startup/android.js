@@ -4,6 +4,7 @@ import * as A from '../../shared/assisted.js';
 import * as R from '../../shared/reminders.js';
 import * as Reminders from '../reminders.js';
 import { entries, refreshStateFromStore, saveEntries, store, syncAndroidRemindersSoon } from '../core/data.js';
+import { clockTime } from '../core/dates.js';
 import { READ_ONLY_VIEWS, ROUTES, currentRoute } from '../core/router.js';
 import { ico } from '../ui/icons.js';
 import { closeTopOverlay } from '../ui/overlays.js';
@@ -22,7 +23,7 @@ function handleNativeSleepAction(action) {
   }
   const now = new Date();
   const nightKey = R.currentNightKey(now);
-  const clickTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const clickTime = clockTime(now);
   openSleepScreenModal({
     time: clickTime,
     startWithDefer: false,
