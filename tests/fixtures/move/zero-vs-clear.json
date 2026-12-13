@@ -1,0 +1,139 @@
+{
+  "name": "zero-vs-clear",
+  "description": "Distinguishes absent day from explicit 0 steps, and verifies confirmed clear bumps generation to suppress late sensor snapshots while preserving Sleep fields.",
+  "scenarios": [
+    {
+      "name": "absent-vs-explicit-zero",
+      "dateKey": "2026-07-02",
+      "source": {
+        "installationId": "phone-a",
+        "countingEpoch": 1,
+        "deviceLabel": "Phone A"
+      },
+      "initialEntry": null,
+      "initialMoveDay": null,
+      "expectedInitialPublicSteps": null,
+      "steps": [
+        {
+          "label": "Explicit manual log of 0 steps sets hasExplicitValue and publicSteps=0",
+          "op": {
+            "type": "move.correct",
+            "dateKey": "2026-07-02",
+            "desiredSteps": 0,
+            "observedMeasured": 0,
+            "sourceEpoch": 0,
+            "baseEditRev": 0,
+            "generation": 0,
+            "clientUpdatedAt": "2026-07-02T09:00:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "hasExplicitValue": true,
+            "measured": 0,
+            "adjustment": 0,
+            "editRev": 1,
+            "generation": 0,
+            "publicSteps": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "clear-and-suppress-stale-snapshot",
+      "dateKey": "2026-07-02",
+      "source": {
+        "installationId": "phone-a",
+        "countingEpoch": 1,
+        "deviceLabel": "Phone A"
+      },
+      "initialEntry": {
+        "wake": "07:00",
+        "bedtime": "23:05",
+        "steps": 4500
+      },
+      "initialMoveDay": {
+        "dateKey": "2026-07-02",
+        "generation": 0,
+        "sourceEpoch": 1,
+        "lastSeq": 5,
+        "priorMeasured": 0,
+        "currentMeasured": 4500,
+        "adjustment": 0,
+        "hasExplicitValue": true,
+        "editRev": 0,
+        "clearedAt": null
+      },
+      "steps": [
+        {
+          "label": "Confirmed clear removes steps, bumps generation & editRev, and preserves Sleep fields",
+          "op": {
+            "type": "move.clear",
+            "dateKey": "2026-07-02",
+            "baseEditRev": 0,
+            "generation": 0,
+            "clientUpdatedAt": "2026-07-02T15:00:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "generation": 1,
+            "lastSeq": 0,
+            "priorMeasured": 0,
+            "currentMeasured": 0,
+            "measured": 0,
+            "adjustment": 0,
+            "hasExplicitValue": false,
+            "editRev": 1,
+            "cleared": true,
+            "publicSteps": null,
+            "preservedEntryFields": {
+              "wake": "07:00",
+              "bedtime": "23:05"
+            }
+          }
+        },
+        {
+          "label": "Late sensor snapshot with old generation 0 is permanently suppressed",
+          "op": {
+            "type": "move.snapshot",
+            "dateKey": "2026-07-02",
+            "generation": 0,
+            "sourceEpoch": 1,
+            "seq": 6,
+            "measuredSteps": 4800,
+            "clientUpdatedAt": "2026-07-02T15:02:00.000Z"
+          },
+          "expected": {
+            "applied": false,
+            "reason": "stale_generation",
+            "generation": 1,
+            "measured": 0,
+            "hasExplicitValue": false,
+            "publicSteps": null
+          }
+        },
+        {
+          "label": "Explicit resume on generation 1 counts fresh steps from zero",
+          "op": {
+            "type": "move.snapshot",
+            "dateKey": "2026-07-02",
+            "generation": 1,
+            "sourceEpoch": 1,
+            "seq": 1,
+            "measuredSteps": 120,
+            "clientUpdatedAt": "2026-07-02T16:00:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "generation": 1,
+            "lastSeq": 1,
+            "measured": 120,
+            "adjustment": 0,
+            "hasExplicitValue": true,
+            "cleared": false,
+            "publicSteps": 120
+          }
+        }
+      ]
+    }
+  ]
+}

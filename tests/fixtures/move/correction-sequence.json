@@ -1,0 +1,233 @@
+{
+  "name": "correction-sequence",
+  "description": "Canonical 5-step correction sequence from 02_INTEGRATION.md: manual 3,200 -> +2,000 counted -> idempotent retry -> desktop sets 5,000 against observed 2,000 -> late +80 unseen steps arrive -> 5,080 in both delivery orders, followed by Use phone count.",
+  "dateKey": "2026-07-01",
+  "source": {
+    "installationId": "phone-a",
+    "countingEpoch": 1,
+    "deviceLabel": "Phone A"
+  },
+  "initialEntry": {
+    "steps": 3200
+  },
+  "orders": [
+    {
+      "name": "desktop-then-late-phone",
+      "steps": [
+        {
+          "label": "Enable automatic counting after manual 3,200",
+          "op": {
+            "type": "move.snapshot",
+            "dateKey": "2026-07-01",
+            "generation": 0,
+            "sourceEpoch": 1,
+            "seq": 1,
+            "measuredSteps": 0,
+            "clientUpdatedAt": "2026-07-01T08:00:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 0,
+            "adjustment": 3200,
+            "editRev": 0,
+            "publicSteps": 3200
+          }
+        },
+        {
+          "label": "Phone counts 2,000 steps (including a 1,860-step walk)",
+          "op": {
+            "type": "move.snapshot",
+            "dateKey": "2026-07-01",
+            "generation": 0,
+            "sourceEpoch": 1,
+            "seq": 2,
+            "measuredSteps": 2000,
+            "clientUpdatedAt": "2026-07-01T12:00:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 2000,
+            "adjustment": 3200,
+            "editRev": 0,
+            "publicSteps": 5200
+          }
+        },
+        {
+          "label": "Idempotent retry of walk upload / snapshot seq 2",
+          "op": {
+            "type": "move.snapshot",
+            "dateKey": "2026-07-01",
+            "generation": 0,
+            "sourceEpoch": 1,
+            "seq": 2,
+            "measuredSteps": 2000,
+            "clientUpdatedAt": "2026-07-01T12:01:00.000Z"
+          },
+          "expected": {
+            "applied": false,
+            "reason": "stale_seq",
+            "measured": 2000,
+            "adjustment": 3200,
+            "editRev": 0,
+            "publicSteps": 5200
+          }
+        },
+        {
+          "label": "Desktop corrects total to 5,000 against last seen 2,000",
+          "op": {
+            "type": "move.correct",
+            "dateKey": "2026-07-01",
+            "desiredSteps": 5000,
+            "observedMeasured": 2000,
+            "sourceEpoch": 1,
+            "baseEditRev": 0,
+            "generation": 0,
+            "clientUpdatedAt": "2026-07-01T12:15:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 2000,
+            "adjustment": 3000,
+            "editRev": 1,
+            "publicSteps": 5000
+          }
+        },
+        {
+          "label": "Phone delivers 80 previously unseen steps",
+          "op": {
+            "type": "move.snapshot",
+            "dateKey": "2026-07-01",
+            "generation": 0,
+            "sourceEpoch": 1,
+            "seq": 3,
+            "measuredSteps": 2080,
+            "clientUpdatedAt": "2026-07-01T12:20:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 2080,
+            "adjustment": 3000,
+            "editRev": 1,
+            "publicSteps": 5080
+          }
+        },
+        {
+          "label": "Use phone count resets adjustment to 0",
+          "op": {
+            "type": "move.correct",
+            "dateKey": "2026-07-01",
+            "resetAdjustment": true,
+            "observedMeasured": 2080,
+            "sourceEpoch": 1,
+            "baseEditRev": 1,
+            "generation": 0,
+            "clientUpdatedAt": "2026-07-01T12:30:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 2080,
+            "adjustment": 0,
+            "editRev": 2,
+            "publicSteps": 2080
+          }
+        }
+      ],
+      "convergedAfterStepIndex": 4,
+      "convergedState": {
+        "measured": 2080,
+        "adjustment": 3000,
+        "editRev": 1,
+        "publicSteps": 5080
+      }
+    },
+    {
+      "name": "late-phone-then-desktop",
+      "steps": [
+        {
+          "label": "Enable automatic counting after manual 3,200",
+          "op": {
+            "type": "move.snapshot",
+            "dateKey": "2026-07-01",
+            "generation": 0,
+            "sourceEpoch": 1,
+            "seq": 1,
+            "measuredSteps": 0,
+            "clientUpdatedAt": "2026-07-01T08:00:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 0,
+            "adjustment": 3200,
+            "editRev": 0,
+            "publicSteps": 3200
+          }
+        },
+        {
+          "label": "Phone counts 2,000 steps",
+          "op": {
+            "type": "move.snapshot",
+            "dateKey": "2026-07-01",
+            "generation": 0,
+            "sourceEpoch": 1,
+            "seq": 2,
+            "measuredSteps": 2000,
+            "clientUpdatedAt": "2026-07-01T12:00:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 2000,
+            "adjustment": 3200,
+            "editRev": 0,
+            "publicSteps": 5200
+          }
+        },
+        {
+          "label": "Phone delivers 80 unseen steps before desktop edit arrives",
+          "op": {
+            "type": "move.snapshot",
+            "dateKey": "2026-07-01",
+            "generation": 0,
+            "sourceEpoch": 1,
+            "seq": 3,
+            "measuredSteps": 2080,
+            "clientUpdatedAt": "2026-07-01T12:10:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 2080,
+            "adjustment": 3200,
+            "editRev": 0,
+            "publicSteps": 5280
+          }
+        },
+        {
+          "label": "Desktop sets 5,000 against observed 2,000 without conflict because editRev is unchanged",
+          "op": {
+            "type": "move.correct",
+            "dateKey": "2026-07-01",
+            "desiredSteps": 5000,
+            "observedMeasured": 2000,
+            "sourceEpoch": 1,
+            "baseEditRev": 0,
+            "generation": 0,
+            "clientUpdatedAt": "2026-07-01T12:15:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 2080,
+            "adjustment": 3000,
+            "editRev": 1,
+            "publicSteps": 5080
+          }
+        }
+      ],
+      "convergedAfterStepIndex": 3,
+      "convergedState": {
+        "measured": 2080,
+        "adjustment": 3000,
+        "editRev": 1,
+        "publicSteps": 5080
+      }
+    }
+  ]
+}
