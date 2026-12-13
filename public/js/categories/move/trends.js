@@ -11,6 +11,7 @@ import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
 import { segmentedControl } from '../../ui/forms.js';
 import { ico } from '../../ui/icons.js';
+import { periodNavHtml } from '../../ui/period-nav.js';
 import { openChartModal } from '../../ui/modal.js';
 import { ACTIVITY_HEATMAP_LEGEND } from './heatmap.js';
 import { ACTIVITY_TREND_RANGES, DOW_SHORT, activityLevelColor } from './metrics.js';
@@ -230,12 +231,12 @@ export function renderActivityTrends() {
     titleHtml: `${ico('calendar')} ${esc(monthName)}`,
     label: monthName,
     summaryHtml: calSummary,
-    headExtraHtml: `
-      <div class="act-week-nav">
-        <button type="button" class="btn btn-sm" id="act-cal-prev" title="Previous month" aria-label="Previous month">←</button>
-        ${!isCurrentMonth ? '<button type="button" class="btn btn-sm" id="act-cal-today">This month</button>' : ''}
-        <button type="button" class="btn btn-sm" id="act-cal-next" title="Next month" aria-label="Next month" ${isCurrentMonth ? 'disabled' : ''}>→</button>
-      </div>`,
+    headExtraHtml: periodNavHtml({
+      unit: 'month',
+      ids: { prev: 'act-cal-prev', now: 'act-cal-today', next: 'act-cal-next' },
+      showNow: !isCurrentMonth,
+      nextDisabled: isCurrentMonth,
+    }),
     bodyHtml: `
       <div class="act-cal-summary">
         <div class="act-cal-stat">

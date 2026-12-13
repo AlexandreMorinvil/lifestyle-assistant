@@ -11,6 +11,7 @@ import { isCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
+import { pastDayBarHtml, wireDayPicker } from '../../ui/period-nav.js';
 import { progressBar } from '../../ui/progress.js';
 import {
   bedtimeConfirmDetail,
@@ -66,8 +67,6 @@ export function renderDashboard(dateKey) {
   const quickIcon = quickAction?.mode === 'wake' ? 'sun' : quickAction?.mode === 'outOfBed' ? 'outOfBed' : 'moonStars';
 
   const yesterday = S.addDays(today, -1);
-  const prevDay = S.addDays(viewDate, -1);
-  const nextDay = S.addDays(viewDate, 1);
   const pastHeading = dayHeading(viewDate, today);
   const pastMessage = hasDayData
     ? 'You are viewing a previously logged day — statistics below are calculated as of this date. You can still edit or use assisted fill to update it.'
@@ -91,14 +90,14 @@ export function renderDashboard(dateKey) {
   const heroHtml = isPastDay
     ? `<section class="hero hero-past">
       <div class="hero-main">
-        <div class="hero-past-bar">
-          <span class="hero-past-badge">${ico('history')} ${hasDayData ? 'Previously logged day' : 'Past day'}</span>
-          <div class="hero-day-nav">
-            <a class="btn hero-ghost btn-sm" href="${dashboardHash(prevDay)}" title="Previous day" aria-label="Previous day">←</a>
-            <input type="date" id="dash-date-pick" class="hero-date-input" value="${viewDate}" max="${today}" aria-label="Choose dashboard date">
-            <a class="btn hero-ghost btn-sm" href="${dashboardHash(nextDay)}" title="${nextDay === today ? 'Back to today' : 'Next day'}" aria-label="Next day">→</a>
-          </div>
-        </div>
+        ${pastDayBarHtml({
+          viewDate,
+          today,
+          logged: hasDayData,
+          hashFor: dashboardHash,
+          pickerId: 'dash-date-pick',
+          pickerLabel: 'Choose dashboard date',
+        })}
         <h1>${esc(pastHeading)}</h1>
         <p class="muted">${longDate(viewDate)}</p>
         <p class="motivation">${pastMessage}</p>
@@ -263,12 +262,7 @@ export function renderDashboard(dateKey) {
       ${ins.length ? `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>` : !focus ? '<p class="muted">Keep logging for a couple of weeks to unlock personalised insights.</p>' : ''}`,
   })}`;
 
-  const dashDatePick = document.getElementById('dash-date-pick');
-  if (dashDatePick) {
-    dashDatePick.onchange = (/** @type {Event & { target: HTMLInputElement }} */ ev) => {
-      if (ev.target.value) location.hash = dashboardHash(ev.target.value);
-    };
-  }
+  wireDayPicker('dash-date-pick', dashboardHash);
 
   const drawHeatmap = () =>
     renderSleepHeatmap(document.getElementById('hm'), { endDate: hmEndDate, selectedKey: isPastDay ? viewDate : null });

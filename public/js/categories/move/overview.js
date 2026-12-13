@@ -10,6 +10,7 @@ import { esc, main } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
+import { pastDayBarHtml, periodNavHtml, wireDayPicker } from '../../ui/period-nav.js';
 import { progressBar } from '../../ui/progress.js';
 import { connectionBannerHtml } from '../../ui/sync-status.js';
 import { ACTIVITY_HEATMAP_LEGEND } from './heatmap.js';
@@ -51,8 +52,6 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   const name = state.settings.profile.name;
   const hour = new Date().getHours();
   const greet = I.greeting(hour, name);
-  const prevDay = S.addDays(viewDate, -1);
-  const nextDay = S.addDays(viewDate, 1);
   const pastHeading = dayHeading(viewDate, today);
   const pastMessage =
     daySteps != null
@@ -128,14 +127,14 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
     ${
       isPastDay
         ? `
-    <div class="hero-past-bar">
-      <span class="hero-past-badge">${ico('history')} ${daySteps != null ? 'Previously logged day' : 'Past day'}</span>
-      <div class="hero-day-nav">
-        <a class="btn hero-ghost btn-sm" href="${activityOverviewHash(prevDay)}" title="Previous day" aria-label="Previous day">←</a>
-        <input type="date" id="act-date-pick" class="hero-date-input" value="${viewDate}" max="${today}" aria-label="Choose overview date">
-        <a class="btn hero-ghost btn-sm" href="${activityOverviewHash(nextDay)}" title="${nextDay === today ? 'Back to today' : 'Next day'}" aria-label="Next day">→</a>
-      </div>
-    </div>`
+    ${pastDayBarHtml({
+      viewDate,
+      today,
+      logged: daySteps != null,
+      hashFor: activityOverviewHash,
+      pickerId: 'act-date-pick',
+      pickerLabel: 'Choose overview date',
+    })}`
         : ''
     }
     <div class="act-hero-body">
@@ -182,12 +181,12 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
     titleHtml: `${ico('activity')} ${esc(actWeekTitleText)} <small class="muted collapsible-title-sub">${weekRangeLabel}</small>`,
     label: actWeekTitleText,
     summaryHtml: actWeekSummary,
-    headExtraHtml: `
-      <div class="act-week-nav">
-        <button type="button" class="btn btn-sm" id="act-week-prev" title="Previous week" aria-label="Previous week">←</button>
-        ${!viewedWeek.isCurrentWeek ? '<button type="button" class="btn btn-sm" id="act-week-now">This week</button>' : ''}
-        <button type="button" class="btn btn-sm" id="act-week-next" title="Next week" aria-label="Next week" ${nextMonday > currentMonday ? 'disabled' : ''}>→</button>
-      </div>`,
+    headExtraHtml: periodNavHtml({
+      unit: 'week',
+      ids: { prev: 'act-week-prev', now: 'act-week-now', next: 'act-week-next' },
+      showNow: !viewedWeek.isCurrentWeek,
+      nextDisabled: nextMonday > currentMonday,
+    }),
     bodyHtml: `
       <div class="act-pace-box">
         <div class="act-pace-top">
@@ -289,12 +288,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
 
   wireCollapsibles(main);
 
-  const actDatePick = document.getElementById('act-date-pick');
-  if (actDatePick) {
-    actDatePick.onchange = (/** @type {Event & { target: HTMLInputElement }} */ ev) => {
-      if (ev.target.value) location.hash = activityOverviewHash(ev.target.value);
-    };
-  }
+  wireDayPicker('act-date-pick', activityOverviewHash);
 
   const openEditor = (k) =>
     openStepsModal({
