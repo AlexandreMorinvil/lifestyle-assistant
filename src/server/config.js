@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LOG_FORMATS, LOG_LEVELS } from './log.js';
 
 /**
  * Values that replace environment variables, mostly for tests. Each one wins over its variable.
@@ -21,6 +22,8 @@ import { fileURLToPath } from 'node:url';
  * @property {boolean | string} [allowNoToken]
  * @property {string | string[]} [corsOrigins]
  * @property {boolean | string} [corsAllowAny]
+ * @property {string} [logLevel] `error`, `warn`, `info` (default) or `debug`.
+ * @property {string} [logFormat] `text` (default) or `json`.
  */
 
 /** @typedef {ReturnType<typeof createConfig>} Config Resolved server configuration. */
@@ -99,6 +102,12 @@ export function createConfig(overrides = {}) {
     corsOrigins: [...new Set([...DEFAULT_CORS_ORIGINS, ...extraOrigins])].filter((o) => o !== '*'),
     corsAllowAny: isFlagSet(overrides.corsAllowAny ?? env.CORS_ALLOW_ANY),
     corsWildcardIgnored: extraOrigins.includes('*'),
+    logLevel: String(overrides.logLevel ?? env.LOG_LEVEL ?? 'info')
+      .trim()
+      .toLowerCase(),
+    logFormat: String(overrides.logFormat ?? env.LOG_FORMAT ?? 'text')
+      .trim()
+      .toLowerCase(),
   };
 }
 
@@ -118,7 +127,8 @@ export function isLoopbackHost(host) {
 /**
  * Checks a config for settings that would make the server unsafe or silently misbehave.
  * `errors` must stop the server from starting; `warnings` are printed but allowed.
- * @param {Pick<Config, 'port' | 'host' | 'apiToken' | 'allowNoToken' | 'corsAllowAny' | 'corsWildcardIgnored'>} config
+ * @param {Pick<Config, 'port' | 'host' | 'apiToken' | 'allowNoToken' | 'corsAllowAny' | 'corsWildcardIgnored'>
+ *   & Partial<Pick<Config, 'logLevel' | 'logFormat'>>} config
  * @returns {{ errors: string[], warnings: string[] }}
  */
 export function validateConfig(config) {
@@ -129,6 +139,13 @@ export function validateConfig(config) {
 
   if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) {
     errors.push('PORT must be an integer from 1 to 65535.');
+  }
+
+  if (config.logLevel !== undefined && !(/** @type {readonly string[]} */ (LOG_LEVELS).includes(config.logLevel))) {
+    errors.push(`LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')}.`);
+  }
+  if (config.logFormat !== undefined && !(/** @type {readonly string[]} */ (LOG_FORMATS).includes(config.logFormat))) {
+    errors.push(`LOG_FORMAT must be one of ${LOG_FORMATS.join(', ')}.`);
   }
 
   if (!isLoopbackHost(config.host) && !config.apiToken) {

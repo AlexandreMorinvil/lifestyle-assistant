@@ -6,6 +6,15 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Database schema migrations. The server records the schema version and, at startup, applies the changes a new
+  version brings, after copying the database to `data/backups/pre-schema-v<N>-<timestamp>.db`. It refuses to start
+  on a database written by a newer version instead of changing it.
+- `LOG_LEVEL` (`error`, `warn`, `info`, `debug`) and `LOG_FORMAT` (`text`, `json`) settings. Log lines now carry a
+  timestamp and a level; at `debug`, each API request is logged with its method, path, status and duration.
+- `.env.example` lists every setting with its default.
+
 ### Changed
 
 - The systemd service is now called `lifestyle-assistant` (was `habit-tracker`), and deploys restart it by that name.
@@ -18,6 +27,10 @@ All notable changes to this project are listed here. The format follows
 - The web client builds every page with an `html` tagged template that escapes each value it is given, and writes
   markup only through one function that accepts nothing else. Before, each page had to remember to escape user text
   itself. The pages look the same.
+- API: a known path called with an unsupported method now answers 405 with an `Allow` header (it was 404 for most
+  paths). `docs/openapi.yaml` documents every status code, and a test keeps it in step with the server's routes.
+- The server forgets the ids of applied sync mutations after 30 days, at startup and then daily. A retried
+  mutation is recognised for that long; before, the ids were kept forever.
 - The web client's stylesheet `public/app.css` is now five files in `public/css/` (base, components, pages, sleep,
   move), loaded in that order. Rules for classes that no page uses were removed. The pages look the same.
 

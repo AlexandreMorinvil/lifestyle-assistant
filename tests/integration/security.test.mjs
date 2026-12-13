@@ -7,6 +7,7 @@ import path from 'node:path';
 import { CONTENT_SECURITY_POLICY } from '../../src/server/index.js';
 import { createConfig, isLoopbackHost, validateConfig } from '../../src/server/config.js';
 import { isAllowedOrigin } from '../../src/server/middleware.js';
+import { createLogger } from '../../src/server/log.js';
 import { backupBeforeReplace } from '../../src/server/storage/backup.js';
 import { jsonRequest, startTestServer } from '../helpers/server.mjs';
 
@@ -130,6 +131,40 @@ test('validateConfig warns about short tokens and wildcard CORS settings', () =>
   assert.match(any.warnings[0], /CORS_ALLOW_ANY=1/);
 });
 
+test('validateConfig accepts the log levels and formats, in any case, and rejects others', () => {
+  for (const env of [{ LOG_LEVEL: 'debug' }, { LOG_LEVEL: ' WARN ' }, { LOG_FORMAT: 'json' }, { LOG_FORMAT: 'Text' }]) {
+    assert.deepEqual(validateConfig(createConfig({ env })).errors, [], JSON.stringify(env));
+  }
+  assert.match(validateConfig(createConfig({ env: { LOG_LEVEL: 'verbose' } })).errors[0], /LOG_LEVEL/);
+  assert.match(validateConfig(createConfig({ env: { LOG_FORMAT: 'xml' } })).errors[0], /LOG_FORMAT/);
+});
+
+test('At debug level, each API request is logged once, without its body, query or Authorization header', async () => {
+  const token = 'a'.repeat(40);
+  const lines = [];
+  const srv = await startTestServer({
+    apiToken: token,
+    logger: createLogger({ level: 'debug', stdout: (l) => lines.push(l), stderr: (l) => lines.push(l) }),
+  });
+  try {
+    const res = await fetch(
+      `${srv.baseUrl}/api/v1/settings?secretQuery=1`,
+      jsonRequest('PATCH', { profile: { name: 'Body secret' } }, { Authorization: `Bearer ${token}` }),
+    );
+    assert.equal(res.status, 200);
+    await fetch(`${srv.baseUrl}/api/v1/health`);
+    // The line is written when the response closes, which can come just after the client has it.
+    for (let i = 0; i < 50 && lines.length < 2; i += 1) await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(lines.length, 2, lines.join('\n'));
+    assert.match(lines[0], /DEBUG API request method=PATCH path=\/api\/v1\/settings status=200 durationMs=[\d.]+$/);
+    assert.match(lines[1], /method=GET path=\/api\/v1\/health status=200/);
+    assert.doesNotMatch(lines.join('\n'), /Body secret|secretQuery|aaaa|Bearer/);
+  } finally {
+    await srv.cleanup();
+  }
+});
+
 test('server.js refuses to start on a non-loopback HOST without API_TOKEN, before touching the data folder', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lifestyle-startup-test-'));
   try {
@@ -160,7 +195,8 @@ test('Unexpected errors are logged server-side and answered with a generic 500',
     assert.deepEqual(JSON.parse(text), { error: 'Internal server error' });
     assert.doesNotMatch(text, /SQLITE|secret/);
     assert.equal(logged.mock.callCount(), 1);
-    assert.match(String(logged.mock.calls[0].arguments[0]?.stack), /SQLITE_IOERR/);
+    // The log line holds the stack, so the cause can be found in the server log.
+    assert.match(String(logged.mock.calls[0].arguments[0]), /SQLITE_IOERR/);
   } finally {
     logged.mock.restore();
     await srv.cleanup();

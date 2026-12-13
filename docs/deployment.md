@@ -60,6 +60,8 @@ Environment=HOST=127.0.0.1
 # Optional: require Authorization: Bearer <token> on all /api/v1/* endpoints.
 # Generate a random token with: openssl rand -hex 32
 # Environment=API_TOKEN=your-secret-token-here
+# Optional: one log line per API request (see LOG_LEVEL and LOG_FORMAT in the README).
+# Environment=LOG_LEVEL=debug
 
 [Install]
 WantedBy=multi-user.target
@@ -333,7 +335,10 @@ Every release is tagged (`v2.1.0`, …; see [CHANGELOG.md](../CHANGELOG.md)). To
   ```
 
 If a release changed the data in a way the older version cannot read (the CHANGELOG says so, and the version is a
-new major), also restore the database copy taken before that deploy:
+new major), also restore the database copy taken before that deploy. The same applies when a release migrated the
+database schema: the older version then refuses to start, and `journalctl -u lifestyle-assistant -n 20` shows
+`Could not start: The database … has schema version N`. Restore the `pre-deploy-*.db` copy of that deploy, or the
+`pre-schema-v<N>-*.db` copy the server made just before migrating:
 
 ```bash
 sudo systemctl stop lifestyle-assistant     # needs your own sudo password: the CI rule only allows restart
@@ -351,4 +356,7 @@ sudo systemctl start lifestyle-assistant
 * The server automatically saves a daily rolling JSON backup in `~/lifestyle-assistant/data/backups/` (last 30 days kept).
 * Each deploy first saves a copy of the database as `data/backups/pre-deploy-<date>-<commit>.db` (last 10 kept). To
   make one yourself while the server runs: `node scripts/backup-db.mjs data/backups/manual.db`.
+* Before changing the database schema (only when a new version brings a schema change), the server saves a copy as
+  `data/backups/pre-schema-v<N>-<timestamp>.db`, where N is the new schema version. These are not deleted
+  automatically.
 * You can also download a JSON or CSV backup anytime from the **💾 Data** tab in the web or tablet interface.
