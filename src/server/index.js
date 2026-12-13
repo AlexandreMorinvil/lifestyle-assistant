@@ -9,7 +9,10 @@ import { migrateFromJsonIfNeeded, migrateFromLegacyDbIfNeeded } from './storage/
 import { createEventHub } from './events.js';
 import { applyCorsHeaders, sendJson, sendText } from './middleware.js';
 import { HttpError } from './errors.js';
-import { createApiRouter, isValidLegacyDoc } from './router.js';
+import { createApiRouter } from './router.js';
+import { routes } from './routes.js';
+import { createHandlerContext } from './handlers/context.js';
+import { isValidLegacyDoc } from './handlers/transfer.js';
 import { createLogger } from './log.js';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
@@ -140,7 +143,7 @@ export function createApp(overrides = {}) {
     backupDir: config.backupDir,
   });
   const events = createEventHub({ heartbeatMs: overrides.heartbeatMs });
-  const handleApi = createApiRouter({ repo, events, config, log });
+  const handleApi = createApiRouter(routes, createHandlerContext({ repo, events, config, log }));
 
   const server = http.createServer(async (req, res) => {
     applyCorsHeaders(req, res, config);
