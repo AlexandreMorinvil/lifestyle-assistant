@@ -43,14 +43,6 @@ jobs:
           java-version: 21
           cache: gradle
 
-      - name: Install the Android SDK platform and build tools
-        run: |
-          if command -v android >/dev/null && android sdk list --help >/dev/null 2>&1; then
-            android sdk install "platforms/android-37.0" "build-tools/37.0.0"
-          else
-            sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
-          fi
-
       - name: Install Capacitor
         working-directory: mobile
         run: npm ci
