@@ -21,6 +21,12 @@ All notable changes to this project are listed here. The format follows
 - The `ht.serverUrl`, `ht.apiToken` and `ht.clientId` browser storage keys from the Habit Tracker era. They are still
   copied to the `la.*` keys on first read; this migration will be removed after 2027-12-11.
 
+### Fixed
+
+- Move overview: a week a little behind pace (at least 60% of the steps expected so far) shows the amber "behind
+  pace" pill and bar again. Every week 500 or more steps behind was shown in red.
+- Move goals: turning off "Show approximate walking distance" hides the unit and stride fields again.
+
 ## [2.1.0] - 2026-12-12
 
 A release about safety, tests and predictable deploys. The app looks and works as in 2.0.0, apart from the fixes
