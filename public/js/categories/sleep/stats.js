@@ -4,7 +4,7 @@ import * as S from '../../../shared/stats.js';
 import { heatmap, movingAverage, timeChart } from '../../charts.js';
 import { dashboardHash, entries, isLogged, loggedKeys } from '../../core/data.js';
 import { shortDate, todayKey } from '../../core/dates.js';
-import { esc, main } from '../../core/dom.js';
+import { esc, main, setHtml } from '../../core/dom.js';
 import { isCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, collapsibleCardInnerHtml, wireCollapsibles } from '../../ui/cards.js';
@@ -360,13 +360,15 @@ export function renderStats() {
     const open = isCardOpen('sleep.stats.weekly');
     charts.weekly = buildWeeklyChart(state.weeklySummaryMetric);
     card.classList.toggle('is-collapsed', !open);
-    card.innerHTML = collapsibleCardInnerHtml({
-      id: 'sleep.stats.weekly',
-      titleHtml: `${ico('calendar')} Weekly summary`,
-      label: 'Weekly summary',
-      summaryHtml: `${loggedWeeksCount} ${loggedWeeksCount === 1 ? 'week' : 'weeks'} logged`,
-      headClass: 'chart-card-head weekly-card-head',
-      headExtraHtml: `
+    setHtml(
+      card,
+      collapsibleCardInnerHtml({
+        id: 'sleep.stats.weekly',
+        titleHtml: `${ico('calendar')} Weekly summary`,
+        label: 'Weekly summary',
+        summaryHtml: `${loggedWeeksCount} ${loggedWeeksCount === 1 ? 'week' : 'weeks'} logged`,
+        headClass: 'chart-card-head weekly-card-head',
+        headExtraHtml: `
         <div class="weekly-card-controls">
           ${segmentedControl({
             options: [
@@ -380,16 +382,17 @@ export function renderStats() {
           })}
           ${isGraph ? `<button type="button" class="btn btn-sm chart-expand-btn" data-expand="weekly" title="Expand graph to fill page" aria-label="Expand ${esc(charts.weekly.label)}">${ico('maximize')} <span>Expand</span></button>` : ''}
         </div>`,
-      bodyHtml: isGraph
-        ? `${segmentedControl({
-            options: WEEKLY_SUMMARY_METRICS.map((m) => [m.id, m.label]),
-            active: state.weeklySummaryMetric,
-            dataAttr: 'weekly-metric',
-            className: 'weekly-metric-pills',
-            tabsLabel: 'Weekly metric',
-          })}<div id="c-weekly"></div>`
-        : `<div class="scroll-x">${weeklyTable(allWeeks)}</div>`,
-    });
+        bodyHtml: isGraph
+          ? `${segmentedControl({
+              options: WEEKLY_SUMMARY_METRICS.map((m) => [m.id, m.label]),
+              active: state.weeklySummaryMetric,
+              dataAttr: 'weekly-metric',
+              className: 'weekly-metric-pills',
+              tabsLabel: 'Weekly metric',
+            })}<div id="c-weekly"></div>`
+          : `<div class="scroll-x">${weeklyTable(allWeeks)}</div>`,
+      }),
+    );
 
     const drawWeekly = () => {
       if (isGraph) {

@@ -3,6 +3,7 @@
 // buttons of cards that show one week or month.
 import * as S from '../../shared/stats.js';
 import { ico } from './icons.js';
+import { html } from '../core/dom.js';
 
 /**
  * The bar above a past day's hero: a "Past day" badge, links to the day before and after, and a date picker.
@@ -13,12 +14,12 @@ import { ico } from './icons.js';
  * @param {(key: string) => string} options.hashFor The address of a day on this page.
  * @param {string} options.pickerId The date picker's id, for `wireDayPicker`.
  * @param {string} options.pickerLabel The date picker's accessible name.
- * @returns {string} HTML.
+ * @returns {import('../core/dom.js').SafeHtml}
  */
 export function pastDayBarHtml({ viewDate, today, logged, hashFor, pickerId, pickerLabel }) {
   const prevDay = S.addDays(viewDate, -1);
   const nextDay = S.addDays(viewDate, 1);
-  return `
+  return html`
     <div class="hero-past-bar">
       <span class="hero-past-badge">${ico('history')} ${logged ? 'Previously logged day' : 'Past day'}</span>
       <div class="hero-day-nav">
@@ -49,13 +50,13 @@ export function wireDayPicker(pickerId, hashFor) {
  * @param {{ prev: string, now: string, next: string }} options.ids
  * @param {boolean} options.showNow Show the button back to the current period.
  * @param {boolean} options.nextDisabled
- * @returns {string} HTML.
+ * @returns {import('../core/dom.js').SafeHtml}
  */
 export function periodNavHtml({ unit, ids, showNow, nextDisabled }) {
-  return `
+  return html`
       <div class="act-week-nav">
         <button type="button" class="btn btn-sm" id="${ids.prev}" title="Previous ${unit}" aria-label="Previous ${unit}">←</button>
-        ${showNow ? `<button type="button" class="btn btn-sm" id="${ids.now}">This ${unit}</button>` : ''}
+        ${showNow ? html`<button type="button" class="btn btn-sm" id="${ids.now}">This ${unit}</button>` : ''}
         <button type="button" class="btn btn-sm" id="${ids.next}" title="Next ${unit}" aria-label="Next ${unit}" ${nextDisabled ? 'disabled' : ''}>→</button>
       </div>`;
 }
