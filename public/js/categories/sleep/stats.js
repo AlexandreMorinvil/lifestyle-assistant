@@ -9,6 +9,7 @@ import { isCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, collapsibleCardInnerHtml, wireCollapsibles } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
+import { segmentedControl } from '../../ui/forms.js';
 import { closeChartModal, openChartModal } from '../../ui/modal.js';
 
 /** @typedef {import('../../../shared/types.js').Tier} Tier */
@@ -300,7 +301,7 @@ export function renderStats() {
 
   main.innerHTML = `
   <div class="page-head"><h1>${ico('chart')} Statistics</h1>
-    <div class="seg ranges">${RANGES.map(([v, l]) => `<button class="${state.statsRange === v ? 'active' : ''}" data-r="${v}">${l}</button>`).join('')}</div></div>
+    ${segmentedControl({ options: RANGES, active: state.statsRange })}</div>
   <p class="muted">${shortDate(keys[0])} → ${shortDate(/** @type {string} */ (keys.at(-1)))} · ${sum.logged} of ${sum.days} days logged (${Math.round((sum.logged / sum.days) * 100)}%)</p>
 
   ${collapsibleCard({
@@ -367,14 +368,26 @@ export function renderStats() {
       headClass: 'chart-card-head weekly-card-head',
       headExtraHtml: `
         <div class="weekly-card-controls">
-          <div class="seg ranges weekly-mode-toggle" role="tablist" aria-label="Weekly summary view">
-            <button type="button" role="tab" aria-selected="${!isGraph}" class="${!isGraph ? 'active' : ''}" data-weekly-mode="table">Table</button>
-            <button type="button" role="tab" aria-selected="${isGraph}" class="${isGraph ? 'active' : ''}" data-weekly-mode="graph">Graph</button>
-          </div>
+          ${segmentedControl({
+            options: [
+              ['table', 'Table'],
+              ['graph', 'Graph'],
+            ],
+            active: isGraph ? 'graph' : 'table',
+            dataAttr: 'weekly-mode',
+            className: 'weekly-mode-toggle',
+            tabsLabel: 'Weekly summary view',
+          })}
           ${isGraph ? `<button type="button" class="btn btn-sm chart-expand-btn" data-expand="weekly" title="Expand graph to fill page" aria-label="Expand ${esc(charts.weekly.label)}">${ico('maximize')} <span>Expand</span></button>` : ''}
         </div>`,
       bodyHtml: isGraph
-        ? `<div class="seg ranges weekly-metric-pills" role="tablist" aria-label="Weekly metric">${WEEKLY_SUMMARY_METRICS.map((m) => `<button type="button" role="tab" aria-selected="${state.weeklySummaryMetric === m.id}" class="${state.weeklySummaryMetric === m.id ? 'active' : ''}" data-weekly-metric="${m.id}">${esc(m.label)}</button>`).join('')}</div><div id="c-weekly"></div>`
+        ? `${segmentedControl({
+            options: WEEKLY_SUMMARY_METRICS.map((m) => [m.id, m.label]),
+            active: state.weeklySummaryMetric,
+            dataAttr: 'weekly-metric',
+            className: 'weekly-metric-pills',
+            tabsLabel: 'Weekly metric',
+          })}<div id="c-weekly"></div>`
         : `<div class="scroll-x">${weeklyTable(allWeeks)}</div>`,
     });
 

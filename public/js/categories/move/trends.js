@@ -9,6 +9,7 @@ import { esc, main } from '../../core/dom.js';
 import { isCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
+import { segmentedControl } from '../../ui/forms.js';
 import { ico } from '../../ui/icons.js';
 import { openChartModal } from '../../ui/modal.js';
 import { ACTIVITY_HEATMAP_LEGEND } from './heatmap.js';
@@ -288,7 +289,7 @@ export function renderActivityTrends() {
 
   <div class="page-head" style="margin-top:20px">
     <h2>${ico('chart')} Volume &amp; trends</h2>
-    <div class="seg ranges">${ACTIVITY_TREND_RANGES.map(([v, l]) => `<button type="button" class="${state.activityTrendsRange === v ? 'active' : ''}" data-r="${v}">${l}</button>`).join('')}</div>
+    ${segmentedControl({ options: ACTIVITY_TREND_RANGES, active: state.activityTrendsRange })}
   </div>
   <p class="muted small">${shortDate(bounds.start)} → ${shortDate(bounds.end)} · ${loggedTrendWeeks} active ${loggedTrendWeeks === 1 ? 'week' : 'weeks'}</p>
 

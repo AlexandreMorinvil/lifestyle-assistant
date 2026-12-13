@@ -4,6 +4,7 @@ import { hideTooltip } from '../charts.js';
 import { shortDate } from '../core/dates.js';
 import { esc } from '../core/dom.js';
 import { state } from '../core/state.js';
+import { segmentedControl } from './forms.js';
 import { ico } from './icons.js';
 
 /** @typedef {import('../core/dom.js').DataElement} DataElement */
@@ -76,7 +77,13 @@ export function openChartModal(chart, { keys, ranges, activeRange, onRangeSelect
       : '');
 
   const metricsHtml = chart.metrics?.length
-    ? `<div class="seg ranges weekly-metric-pills chart-modal-metrics" role="tablist" aria-label="Weekly metric">${chart.metrics.map((m) => `<button type="button" role="tab" aria-selected="${chart.activeMetric === m.id}" class="${chart.activeMetric === m.id ? 'active' : ''}" data-modal-metric="${m.id}">${esc(m.label)}</button>`).join('')}</div>`
+    ? segmentedControl({
+        options: chart.metrics.map((m) => [m.id, m.label]),
+        active: chart.activeMetric,
+        dataAttr: 'modal-metric',
+        className: 'weekly-metric-pills chart-modal-metrics',
+        tabsLabel: 'Weekly metric',
+      })
     : '';
 
   modal.innerHTML = `
@@ -89,7 +96,7 @@ export function openChartModal(chart, { keys, ranges, activeRange, onRangeSelect
         <button type="button" class="btn btn-sm" id="chart-modal-close" aria-label="Close expanded graph">${ico('x')} <span>Close</span></button>
       </div>
       <div class="chart-modal-bar">
-        <div class="seg ranges">${ranges.map(([v, l]) => `<button type="button" class="${activeRange === v ? 'active' : ''}" data-r="${v}">${l}</button>`).join('')}</div>
+        ${segmentedControl({ options: ranges, active: activeRange })}
         ${legendHtml ? `<div class="chart-modal-legend">${legendHtml}</div>` : ''}
       </div>
       ${metricsHtml}
