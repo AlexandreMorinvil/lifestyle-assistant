@@ -32,7 +32,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
@@ -47,7 +47,7 @@ jobs:
         working-directory: mobile
         run: npm ci
 
-      # Copies public/ into the Android project and generates the git-ignored plugin folders.
+      # Copies public/ into the Android project and updates the generated plugin configuration.
       - name: Sync the web client into the Android project
         working-directory: mobile
         run: npx cap sync android
