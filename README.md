@@ -131,7 +131,8 @@ locally, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 All settings are optional environment variables. `npm start` and `npm run dev` also read them from a `.env` file in
 the project folder, if there is one (one `NAME=value` per line; variables already set in the environment win). This
 works the same on every platform, unlike `PORT=8080 npm start`, which only works in Unix shells. `.env` is
-git-ignored: keep `API_TOKEN` there, never in the repository.
+git-ignored: keep `API_TOKEN` there, never in the repository. [`.env.example`](.env.example) lists every variable
+with its default; copy it to `.env` to start.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -141,10 +142,13 @@ git-ignored: keep `API_TOKEN` there, never in the repository.
 | `ALLOW_NO_TOKEN` | *(unset)* | Set to `1` to start on a non-loopback `HOST` without `API_TOKEN`. Anyone who can reach the address can then read and change your data |
 | `DATA_DIR` | `./data` | Folder for the database and backups |
 | `DB_FILE` | `$DATA_DIR/lifestyle.db` | SQLite database path |
+| `LEGACY_DB_FILE` | `$DATA_DIR/habits.db` | Database from before the rename to `lifestyle.db` (v2.0.0). If it exists, it is migrated once at startup |
 | `KEEP_BACKUPS` | `30` | Number of daily JSON backups to keep |
 | `MAX_BODY` | `20971520` | Maximum request body size, in bytes |
 | `CORS_ORIGINS` | *(unset)* | Comma-separated extra origins allowed to call the API from another site, matched exactly (for example `https://dev.example:5173`). This is the only way to add origins: by default only the Android app (`https://localhost`, `capacitor://localhost`) and `http://localhost`, `ionic://localhost` are allowed. The web app served by the server itself is same-origin and needs nothing here |
 | `CORS_ALLOW_ANY` | *(unset)* | Set to `1` to allow **every** origin. Dangerous: any web page open in your browser could then call the API. For debugging only. `*` in `CORS_ORIGINS` is ignored |
+| `LOG_LEVEL` | `info` | `error`, `warn`, `info` or `debug`. `debug` adds one line per API request: method, path, status and duration (never bodies, query strings or headers) |
+| `LOG_FORMAT` | `text` | `text` writes one line per message with a timestamp and level; `json` writes one JSON object per line, for log tools |
 
 The server checks these settings at startup and refuses to start, with a message, when they are unsafe or invalid.
 The recommended setups are `HOST=127.0.0.1` behind `tailscale serve`, or a non-loopback `HOST` with `API_TOKEN`.
