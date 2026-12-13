@@ -3,22 +3,22 @@
 import * as S from '../../../shared/stats.js';
 import { entries } from '../../core/data.js';
 import { shortDate, todayKey } from '../../core/dates.js';
-import { esc } from '../../core/dom.js';
+import { html } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
 import { progressBar } from '../../ui/progress.js';
 import { CHIP_ORDER, METRICS, STATUS_COLOR, objectiveText, scoreColor, scoreStatus } from './metrics.js';
 
 /** @typedef {import('../../../shared/types.js').Tier} Tier */
+/** @typedef {import('../../core/dom.js').SafeHtml} SafeHtml */
 
 /**
  * One row of the weekly objectives card: the metric, its weekly value against its target, and a progress bar.
- * @param {{ icon: string | import('../../core/dom.js').SafeHtml, label: string, value: string, target: string, progress: number, color: string,
- *   status: string | null, check?: string, title?: string, markers?: import('../../ui/progress.js').BarMarker[] }} row
- *   `icon`, `label`, `value`, `target` and `check` are trusted HTML.
+ * @param {{ icon: SafeHtml, label: string, value: string, target: string, progress: number, color: string,
+ *   status: string | null, check?: SafeHtml | '', title?: string, markers?: import('../../ui/progress.js').BarMarker[] }} row
  */
 function weekRow({ icon, label, value, target, progress, color, status, check, title, markers = [] }) {
-  return `<div class="week-row ${status ? `st-${status}` : 'st-none'}"${title ? ` title="${esc(title)}"` : ''}>
+  return html`<div class="week-row ${status ? `st-${status}` : 'st-none'}"${title ? html` title="${title}"` : ''}>
     <span class="week-ico">${icon}</span>
     <div class="week-body">
       <div class="week-top">
@@ -59,32 +59,32 @@ export function dayMarkerTooltip(key, activeMetric, all = entries(), viewDate = 
     const val = m[metric];
     const dotColor = val == null ? 'rgba(255,255,255,.28)' : metricBarState(val, S.tiers(o, metric)).color;
     const active = metric === activeMetric ? ' is-active' : '';
-    return `<div class="tt-row${active}">
+    return html`<div class="tt-row${active}">
       <span class="tt-label"><span class="dot" style="background:${dotColor}"></span>${def.label}</span>
       <b>${val == null ? '—' : def.fmt(val)}</b>
     </div>`;
-  }).join('');
+  });
 
   const tags = [];
   if (e.disrupted === true) {
     const lost =
       /** @type {number} */ (e.disruptedMin) > 0 ? ` (−${Math.round(/** @type {number} */ (e.disruptedMin))}m)` : '';
-    tags.push(`<span class="tt-tag tt-tag-bad">Disrupted${lost}</span>`);
+    tags.push(html`<span class="tt-tag tt-tag-bad">Disrupted${lost}</span>`);
   }
   const napMin = /** @type {number} */ (S.napMinutes(e)); // null when not logged: not > 0
-  if (napMin > 0) tags.push(`<span class="tt-tag">Nap ${Math.round(napMin)}m</span>`);
+  if (napMin > 0) tags.push(html`<span class="tt-tag">Nap ${Math.round(napMin)}m</span>`);
 
   const notes = [e.sleepNote, e.screenNote].filter(Boolean);
   const scoreHtml =
     sc == null
-      ? '<span class="tt-score tt-muted">No score</span>'
-      : `<span class="tt-score${activeMetric === 'score' ? ' is-active' : ''}" style="color:${scoreColor(sc)}">${Math.round(sc)}<small>/100</small></span>`;
+      ? html`<span class="tt-score tt-muted">No score</span>`
+      : html`<span class="tt-score${activeMetric === 'score' ? ' is-active' : ''}" style="color:${scoreColor(sc)}">${Math.round(sc)}<small>/100</small></span>`;
 
-  return `<div class="tt-day">
+  return html`<div class="tt-day">
     <div class="tt-head"><span class="tt-date">${shortDate(key)}<span class="tt-rel">${rel}</span></span>${scoreHtml}</div>
     <div class="tt-list">${metricRows}</div>
-    ${tags.length ? `<div class="tt-tags">${tags.join('')}</div>` : ''}
-    ${notes.length ? `<div class="tt-notes">${esc(notes.join(' · '))}</div>` : ''}
+    ${tags.length ? html`<div class="tt-tags">${tags}</div>` : ''}
+    ${notes.length ? html`<div class="tt-notes">${notes.join(' · ')}</div>` : ''}
     <div class="tt-hint">${key === viewDate ? 'Currently viewing this day' : 'Click to view day'}</div>
   </div>`;
 }
@@ -105,7 +105,7 @@ export function weeklyObjectives(week, weekKeys, e = entries()) {
     const { st, progress, status, color } = metricBarState(val, t);
     const met = st === 'ideal' || st === 'goal';
     const goalText = `${t.lowerIsBetter ? '≤ ' : '≥ '}${def.fmt(t.goal)}`;
-    const check = met ? ` <span class="t-${st}">${ico('check')}</span>` : '';
+    const check = met ? html` <span class="t-${st}">${ico('check')}</span>` : '';
     const markers = daily
       .filter((d) => d.metrics[metric] != null)
       .map((d) => {
@@ -149,7 +149,7 @@ export function weeklyObjectives(week, weekKeys, e = entries()) {
         progress: scoreP,
         color: scoreColor(week.score),
         status: scoreStatus(week.score),
-        check: week.score >= 70 ? ` <span class="${scoreCheckClass}">${ico('check')}</span>` : '',
+        check: week.score >= 70 ? html` <span class="${scoreCheckClass}">${ico('check')}</span>` : '',
         markers: scoreMarkers,
       }),
     );
@@ -161,13 +161,13 @@ export function weeklyObjectives(week, weekKeys, e = entries()) {
   if (disruptedLogged) {
     pills.push(
       week.disruptedNights
-        ? `<span class="pill pill-off">${ico('alert')} ${week.disruptedNights} disrupted ${week.disruptedNights === 1 ? 'night' : 'nights'}</span>`
-        : `<span class="pill pill-on">${ico('checkCircle')} No disrupted nights</span>`,
+        ? html`<span class="pill pill-off">${ico('alert')} ${week.disruptedNights} disrupted ${week.disruptedNights === 1 ? 'night' : 'nights'}</span>`
+        : html`<span class="pill pill-on">${ico('checkCircle')} No disrupted nights</span>`,
     );
   }
   if (napMin > 0) {
-    pills.push(`<span class="pill">${ico('moon')} Naps ${Math.round(napMin)} min</span>`);
+    pills.push(html`<span class="pill">${ico('moon')} Naps ${Math.round(napMin)} min</span>`);
   }
 
-  return `<div class="week-list">${rows.join('')}</div>${pills.length ? `<div class="glance-extra">${pills.join('')}</div>` : ''}`;
+  return html`<div class="week-list">${rows}</div>${pills.length ? html`<div class="glance-extra">${pills}</div>` : ''}`;
 }
