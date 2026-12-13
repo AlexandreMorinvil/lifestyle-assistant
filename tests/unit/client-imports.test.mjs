@@ -129,9 +129,9 @@ test('client imports follow the layers', () => {
   assert.deepEqual(violations, []);
 });
 
-test('modules in the new client folders start with // @ts-check and a description', () => {
+test('app.js and the modules in the new client folders start with // @ts-check and a description', () => {
   const bad = files
-    .filter((f) => CHECKED_DIRS.some((dir) => f.startsWith(`js/${dir}/`)))
+    .filter((f) => f === 'js/app.js' || CHECKED_DIRS.some((dir) => f.startsWith(`js/${dir}/`)))
     .filter((f) => {
       const [first, second] = fs.readFileSync(path.join(PUBLIC, f), 'utf8').split(/\r?\n/);
       return first !== '// @ts-check' || !second?.startsWith('// ');
@@ -139,8 +139,10 @@ test('modules in the new client folders start with // @ts-check and a descriptio
   assert.deepEqual(bad, []);
 });
 
-test('tsconfig.json type-checks the new client folders', () => {
+test('tsconfig.json type-checks app.js and the new client folders', () => {
   const tsconfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'tsconfig.json'), 'utf8'));
-  const missing = CHECKED_DIRS.map((dir) => `public/js/${dir}/**/*.js`).filter((g) => !tsconfig.include.includes(g));
+  const missing = ['public/js/app.js', ...CHECKED_DIRS.map((dir) => `public/js/${dir}/**/*.js`)].filter(
+    (g) => !tsconfig.include.includes(g),
+  );
   assert.deepEqual(missing, []);
 });

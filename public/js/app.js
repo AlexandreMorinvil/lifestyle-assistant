@@ -1,3 +1,5 @@
+// @ts-check
+// Startup: opens the local store, wires the live updates, the theme, the sidebar and the Android app, then routes.
 import { load, refreshStateFromStore, store } from './core/data.js';
 import { isValidDateKey } from './core/dates.js';
 import { bindView, esc, main } from './core/dom.js';
@@ -63,7 +65,7 @@ store.onRemoteChange(() => {
 
 // Register PWA Service Worker when running in browser (skip inside Capacitor native WebView)
 function registerServiceWorker() {
-  if (window.Capacitor?.isNativePlatform?.()) return;
+  if (/** @type {any} */ (window).Capacitor?.isNativePlatform?.()) return;
   if (
     'serviceWorker' in navigator &&
     (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
