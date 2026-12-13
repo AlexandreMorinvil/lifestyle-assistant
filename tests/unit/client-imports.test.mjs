@@ -1,7 +1,7 @@
 // Structure rules for the web client's ES modules (Plan step 07): no import cycles, imports that only point down the
-// layers (app.js → core/router → views and categories → ui → core → shared; only a page group's routes.js, such as
-// views/settings/routes.js, imports the pages next to it), relative paths only (Capacitor serves
-// public/ as files), and a `// @ts-check` header on every module of the new folders.
+// layers (app.js and its startup/ modules → core/router → views and categories → ui → core → shared; only a page
+// group's routes.js, such as views/settings/routes.js, imports the pages next to it), relative paths only (Capacitor
+// serves public/ as files), and a `// @ts-check` header on every module of the new folders.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import { ROOT } from '../../scripts/sync-version.mjs';
 
 const PUBLIC = path.join(ROOT, 'public');
 /** Folders under public/js whose modules must start with `// @ts-check` and a description line. */
-const CHECKED_DIRS = ['core', 'ui', 'views', 'categories'];
+const CHECKED_DIRS = ['startup', 'core', 'ui', 'views', 'categories'];
 
 /** Every .js file under public/js and public/shared, as a path relative to public/ with forward slashes. */
 function clientFiles() {
@@ -88,6 +88,7 @@ test('client modules have no import cycles', () => {
 function layerViolation(file, dep) {
   const isUnder = (/** @type {string} */ p, /** @type {string} */ dir) => p.startsWith(`${dir}/`);
   if (dep === 'js/app.js') return 'app.js is the entry point; nothing imports it';
+  if (isUnder(dep, 'js/startup') && file !== 'js/app.js') return 'startup/ is part of app.js: only app.js imports it';
   if (isUnder(file, 'shared') && !isUnder(dep, 'shared'))
     return 'shared/ is used by the server too: it imports only shared/';
   const isPage = (/** @type {string} */ p) => isUnder(p, 'js/views') || isUnder(p, 'js/categories');

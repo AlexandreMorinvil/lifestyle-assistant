@@ -67,6 +67,9 @@ export const ROUTES = {
   activity: renderActivity,
 };
 
+/** Pages that only show data: they re-render in place when another device or the Android app changes it. */
+export const READ_ONLY_VIEWS = new Set(['home', 'dashboard', 'stats', 'history', 'data']);
+
 export function currentRoute() {
   const [, name = 'home', arg, sub] = location.hash.split('/');
   return { view: ROUTES[name] ? name : 'home', arg, sub };
