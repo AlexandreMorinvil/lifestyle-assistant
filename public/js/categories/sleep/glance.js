@@ -4,7 +4,7 @@ import * as S from '../../../shared/stats.js';
 import { ring } from '../../charts.js';
 import { entries } from '../../core/data.js';
 import { todayKey } from '../../core/dates.js';
-import { esc } from '../../core/dom.js';
+import { html } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
 import { GLANCE_ORDER, METRICS, STATUS_TEXT, objectiveText, scoreColor } from './metrics.js';
@@ -44,12 +44,12 @@ export function glance(key, all = entries()) {
         ? ` (−${Math.round(/** @type {number} */ (e.disruptedMin))}m)`
         : '';
     tags.push(
-      `<span class="pill ${e.disrupted ? 'pill-off' : 'pill-on'}">${e.disrupted ? `${ico('alert')} Disrupted night${lost}` : `${ico('checkCircle')} Undisturbed night`}</span>`,
+      html`<span class="pill ${e.disrupted ? 'pill-off' : 'pill-on'}">${e.disrupted ? html`${ico('alert')} Disrupted night${lost}` : html`${ico('checkCircle')} Undisturbed night`}</span>`,
     );
   }
   const napMin = /** @type {number} */ (S.napMinutes(e)); // null when not logged: not > 0
   if (napMin > 0) {
-    tags.push(`<span class="pill">${ico('moon')} Nap ${Math.round(napMin)} min</span>`);
+    tags.push(html`<span class="pill">${ico('moon')} Nap ${Math.round(napMin)} min</span>`);
   }
 
   const rows = GLANCE_ORDER.map((metric) => {
@@ -62,7 +62,7 @@ export function glance(key, all = entries()) {
     if (glanceHints[metric]) subParts.push(glanceHints[metric]);
     subParts.push(`goal ${goalOp} ${def.fmt(t.goal)}`);
     const isPendingScreen = metric === 'screenInBed' && val == null && Boolean(prev.screenInBedPending);
-    return `<div class="glance-row ${st ? `st-${st}` : 'st-none'}" title="${esc(objectiveText(metric))}">
+    return html`<div class="glance-row ${st ? `st-${st}` : 'st-none'}" title="${objectiveText(metric)}">
       <span class="glance-ico">${def.icon}</span>
       <div class="glance-info">
         <span class="glance-name">${def.label}</span>
@@ -73,20 +73,20 @@ export function glance(key, all = entries()) {
         <span class="glance-badge${isPendingScreen ? ' is-pending' : ''}">${st ? STATUS_TEXT[st] : isPendingScreen ? 'To fill' : 'No data'}</span>
       </div>
     </div>`;
-  }).join('');
+  });
 
   const notes = [prev.screenNote, e.sleepNote].filter(Boolean);
   const hasAnyGlanceData = loggedCount > 0 || tags.length > 0 || notes.length > 0 || Boolean(prev.screenInBedPending);
 
-  return `
+  return html`
     <div class="glance-hero">
       <div class="glance-ring">${ring((s?.score ?? 0) / 100, { size: 76, stroke: 7, label: s?.score ?? '—', sub: 'score', color: scoreColor(s?.score) })}</div>
       <div class="glance-summary">
         <div class="glance-headline" style="color:${scoreColor(s?.score)}">${scoreLabel(s?.score, hasAnyGlanceData)}</div>
         <div class="glance-meta muted small">${loggedCount === GLANCE_ORDER.length ? `All ${GLANCE_ORDER.length} metrics logged` : `${loggedCount} of ${GLANCE_ORDER.length} metrics logged`}</div>
-        ${tags.length ? `<div class="glance-tags">${tags.join('')}</div>` : ''}
+        ${tags.length ? html`<div class="glance-tags">${tags}</div>` : ''}
       </div>
     </div>
     <div class="glance-list">${rows}</div>
-    ${notes.length ? `<div class="glance-notes">${ico('edit')} <span>${esc(notes.join(' · '))}</span></div>` : ''}`;
+    ${notes.length ? html`<div class="glance-notes">${ico('edit')} <span>${notes.join(' · ')}</span></div>` : ''}`;
 }
