@@ -4,7 +4,7 @@ import * as A from '../../../shared/assisted.js';
 import * as S from '../../../shared/stats.js';
 import { dashboardHash, entries, saveEntries } from '../../core/data.js';
 import { isValidDateKey, shortDate, todayKey } from '../../core/dates.js';
-import { esc, main } from '../../core/dom.js';
+import { html, main, setHtml } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
@@ -104,14 +104,12 @@ export function renderAssist(targetKey) {
     const pct = steps.length > 1 ? Math.round(((stepIndex + 1) / steps.length) * 100) : 100;
 
     const recentStrip = incompleteRecent.length
-      ? `<div class="assist-recent">
+      ? html`<div class="assist-recent">
           <span class="small muted">Also incomplete:</span>
-          ${incompleteRecent
-            .map((d) => {
-              const lbl = d.key === S.addDays(today, -1) ? 'Yesterday' : shortDate(d.key);
-              return `<a class="pill assist-recent-pill" href="#/assist/${d.key}">${esc(lbl)}</a>`;
-            })
-            .join('')}
+          ${incompleteRecent.map((d) => {
+            const lbl = d.key === S.addDays(today, -1) ? 'Yesterday' : shortDate(d.key);
+            return html`<a class="pill assist-recent-pill" href="#/assist/${d.key}">${lbl}</a>`;
+          })}
         </div>`
       : '';
 
@@ -121,14 +119,14 @@ export function renderAssist(targetKey) {
       const label = A.blockLabel(step.key, step.part, today, shortDate);
       const vals = getValues(step.blockId, step.key, step.part);
       const rows = formatBlockSummaryRows(step.part, vals);
-      bodyHtml = `
-        <div class="assist-section-pill">${step.part === 'night' ? ico('moon') : ico('sunrise')} ${esc(label)} <span class="pill pill-on">${ico('check')} Already filled</span></div>
-        <h2 class="assist-q">${esc(label)} is already logged. Still accurate?</h2>
+      bodyHtml = html`
+        <div class="assist-section-pill">${step.part === 'night' ? ico('moon') : ico('sunrise')} ${label} <span class="pill pill-on">${ico('check')} Already filled</span></div>
+        <h2 class="assist-q">${label} is already logged. Still accurate?</h2>
         <div class="assist-summary">
-          ${rows.map((r) => `<div class="assist-summary-row"><span class="muted">${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join('')}
+          ${rows.map((r) => html`<div class="assist-summary-row"><span class="muted">${r.label}</span><b>${r.value}</b></div>`)}
         </div>
         <div class="assist-nav">
-          ${stepIndex > 0 ? '<button type="button" class="btn" id="a-back">← Back</button>' : '<span></span>'}
+          ${stepIndex > 0 ? html`<button type="button" class="btn" id="a-back">← Back</button>` : html`<span></span>`}
           <div class="row">
             <button type="button" class="btn" id="a-edit-block">${ico('edit')} Edit</button>
             <button type="button" class="btn primary" id="a-next">${ico('check')} Looks good</button>
@@ -140,14 +138,15 @@ export function renderAssist(targetKey) {
       const vals = getValues(step.blockId, step.key, step.part);
       const partialNote =
         info.status === 'partial' && !expandedBlocks.has(step.blockId)
-          ? `<div class="assist-partial-note">
-            <span>Already set: ${esc(info.filled.map((f) => `${f === 'bedtime' ? 'Bedtime' : f === 'screenInBedMin' ? 'Screen' : f === 'wake' ? 'Wake' : f === 'outOfBed' ? 'Out of bed' : f === 'disrupted' ? 'Disrupted' : 'Nap'}`).join(', '))}</span>
+          ? html`<div class="assist-partial-note">
+            <span>Already set: ${info.filled.map((f) => `${f === 'bedtime' ? 'Bedtime' : f === 'screenInBedMin' ? 'Screen' : f === 'wake' ? 'Wake' : f === 'outOfBed' ? 'Out of bed' : f === 'disrupted' ? 'Disrupted' : 'Nap'}`).join(', ')}</span>
             <button type="button" class="assist-link-btn" id="a-expand-partial">Edit all</button>
           </div>`
           : '';
 
       let qTitle = '';
       let qSub = '';
+      /** @type {import('../../core/dom.js').SafeHtml | ''} */
       let inputHtml = '';
 
       if (step.field === 'bedtime') {
@@ -161,17 +160,17 @@ export function renderAssist(targetKey) {
           ...(goalBed ? [{ value: goalBed, label: `Goal ${goalBed}` }] : []),
           ...['22:30', '23:00', '23:30', '00:00', '00:30', '01:00'].map((t) => ({ value: t, label: t })),
         ]);
-        inputHtml = `
-          <input type="time" class="assist-input assist-time" id="a-input" value="${esc(vals.bedtime)}">
-          <div class="assist-chips">${chips.map((c) => `<button type="button" class="assist-chip${vals.bedtime === c.value ? ' active' : ''}" data-val="${c.value}">${esc(c.label)}</button>`).join('')}</div>`;
+        inputHtml = html`
+          <input type="time" class="assist-input assist-time" id="a-input" value="${vals.bedtime}">
+          <div class="assist-chips">${chips.map((c) => html`<button type="button" class="assist-chip${vals.bedtime === c.value ? ' active' : ''}" data-val="${c.value}">${c.label}</button>`)}</div>`;
       } else if (step.field === 'screenInBedMin') {
         const isPendingScreen = Boolean(vals.screenInBedPending && vals.screenInBedMin == null);
         if (isPendingScreen) {
           qTitle = `${label}, how long did you use your phone or screen in bed?`;
           qSub = 'You selected "I don\'t know yet" last night — enter how long you ended up using a screen.';
-          inputHtml = `
+          inputHtml = html`
             <div class="assist-pending-banner">${ico('clock')} Saved to fill in this morning</div>
-            <div class="assist-chips">${[15, 30, 45, 60, 90, 120].map((m) => `<button type="button" class="assist-chip${vals.screenInBedMin === m ? ' active' : ''}" data-val="${m}">${m} min</button>`).join('')}</div>
+            <div class="assist-chips">${[15, 30, 45, 60, 90, 120].map((m) => html`<button type="button" class="assist-chip${vals.screenInBedMin === m ? ' active' : ''}" data-val="${m}">${m} min</button>`)}</div>
             <label class="assist-custom-label">Or enter minutes<input type="number" min="0" step="1" class="assist-input" id="a-input" value="${vals.screenInBedMin ?? ''}" placeholder="0"></label>
             <div class="assist-choices assist-secondary-choice">
               <button type="button" class="assist-choice${vals.screenInBedMin === 0 ? ' active' : ''}" data-quick-advance="0">${ico('noScreen')} <span>Actually, no screen (0 min)</span></button>
@@ -179,17 +178,17 @@ export function renderAssist(targetKey) {
         } else {
           qTitle = `${label}, did you use a screen in bed?`;
           qSub = 'Phone, tablet, or laptop in bed before sleeping.';
-          inputHtml = `
+          inputHtml = html`
             <div class="assist-choices">
               <button type="button" class="assist-choice${vals.screenInBedMin === 0 ? ' active' : ''}" data-quick-advance="0">${ico('noScreen')} <span>No screen (0 min)</span></button>
             </div>
-            <div class="assist-chips">${[15, 30, 45, 60, 90, 120].map((m) => `<button type="button" class="assist-chip${vals.screenInBedMin === m ? ' active' : ''}" data-val="${m}">${m} min</button>`).join('')}</div>
+            <div class="assist-chips">${[15, 30, 45, 60, 90, 120].map((m) => html`<button type="button" class="assist-chip${vals.screenInBedMin === m ? ' active' : ''}" data-val="${m}">${m} min</button>`)}</div>
             <label class="assist-custom-label">Or enter minutes<input type="number" min="0" step="5" class="assist-input" id="a-input" value="${vals.screenInBedMin ?? ''}" placeholder="0"></label>`;
         }
       } else if (step.field === 'screenNote') {
         qTitle = 'Do you want to add a note?';
         qSub = `Optional note about ${label.toLowerCase()} (bedtime or screen use).`;
-        inputHtml = `<input type="text" class="assist-input" id="a-input" value="${esc(vals.screenNote)}" placeholder="e.g. read tablet, fell asleep quickly">`;
+        inputHtml = html`<input type="text" class="assist-input" id="a-input" value="${vals.screenNote}" placeholder="e.g. read tablet, fell asleep quickly">`;
       } else if (step.field === 'wake') {
         qTitle = `${label}, at what time did you wake up?`;
         const chips = uniqueTimeChips([
@@ -197,9 +196,9 @@ export function renderAssist(targetKey) {
           ...(goalWake ? [{ value: goalWake, label: `Goal ${goalWake}` }] : []),
           ...['06:30', '07:00', '07:30', '08:00', '08:30', '09:00'].map((t) => ({ value: t, label: t })),
         ]);
-        inputHtml = `
-          <input type="time" class="assist-input assist-time" id="a-input" value="${esc(vals.wake)}">
-          <div class="assist-chips">${chips.map((c) => `<button type="button" class="assist-chip${vals.wake === c.value ? ' active' : ''}" data-val="${c.value}">${esc(c.label)}</button>`).join('')}</div>`;
+        inputHtml = html`
+          <input type="time" class="assist-input assist-time" id="a-input" value="${vals.wake}">
+          <div class="assist-chips">${chips.map((c) => html`<button type="button" class="assist-chip${vals.wake === c.value ? ' active' : ''}" data-val="${c.value}">${c.label}</button>`)}</div>`;
       } else if (step.field === 'outOfBed') {
         qTitle = 'At what time did you actually get out of bed?';
         const wakeTime = vals.wake;
@@ -210,13 +209,13 @@ export function renderAssist(targetKey) {
               return { value: t, label: d === 0 ? `Right away (${t})` : `+${d}m (${t})` };
             })
           : ['06:45', '07:15', '07:45', '08:15', '08:45'].map((t) => ({ value: t, label: t }));
-        inputHtml = `
-          <input type="time" class="assist-input assist-time" id="a-input" value="${esc(vals.outOfBed)}">
-          <div class="assist-chips">${relChips.map((c) => `<button type="button" class="assist-chip${vals.outOfBed === c.value ? ' active' : ''}" data-val="${c.value}">${esc(c.label)}</button>`).join('')}</div>`;
+        inputHtml = html`
+          <input type="time" class="assist-input assist-time" id="a-input" value="${vals.outOfBed}">
+          <div class="assist-chips">${relChips.map((c) => html`<button type="button" class="assist-chip${vals.outOfBed === c.value ? ' active' : ''}" data-val="${c.value}">${c.label}</button>`)}</div>`;
       } else if (step.field === 'disrupted') {
         qTitle = 'Was your night disrupted?';
         qSub = 'Woken up during the night by noise, light, stress, etc.';
-        inputHtml = `
+        inputHtml = html`
           <div class="assist-choices assist-choices-2">
             <button type="button" class="assist-choice${vals.disrupted === false ? ' active' : ''}" data-bool="false">${ico('checkCircle')} <span>No, slept through</span></button>
             <button type="button" class="assist-choice${vals.disrupted === true ? ' active' : ''}" data-bool="true">${ico('alert')} <span>Yes, disrupted</span></button>
@@ -224,36 +223,36 @@ export function renderAssist(targetKey) {
       } else if (step.field === 'disruptedMin') {
         qTitle = 'About how many minutes of sleep did you lose?';
         qSub = 'Subtracted from your total overnight sleep duration.';
-        inputHtml = `
-          <div class="assist-chips">${[15, 30, 45, 60, 90, 120].map((m) => `<button type="button" class="assist-chip${vals.disruptedMin === m ? ' active' : ''}" data-val="${m}">${m} min</button>`).join('')}</div>
+        inputHtml = html`
+          <div class="assist-chips">${[15, 30, 45, 60, 90, 120].map((m) => html`<button type="button" class="assist-chip${vals.disruptedMin === m ? ' active' : ''}" data-val="${m}">${m} min</button>`)}</div>
           <label class="assist-custom-label">Or enter minutes<input type="number" min="0" step="5" class="assist-input" id="a-input" value="${vals.disruptedMin ?? ''}" placeholder="0"></label>`;
       } else if (step.field === 'napMin') {
         qTitle = 'Did you take any nap?';
-        inputHtml = `
+        inputHtml = html`
           <div class="assist-choices">
             <button type="button" class="assist-choice${vals.napMin === 0 ? ' active' : ''}" data-quick-advance="0">${ico('check')} <span>No nap (0 min)</span></button>
           </div>
-          <div class="assist-chips">${[15, 20, 30, 45, 60, 90].map((m) => `<button type="button" class="assist-chip${vals.napMin === m ? ' active' : ''}" data-val="${m}">${m} min</button>`).join('')}</div>
+          <div class="assist-chips">${[15, 20, 30, 45, 60, 90].map((m) => html`<button type="button" class="assist-chip${vals.napMin === m ? ' active' : ''}" data-val="${m}">${m} min</button>`)}</div>
           <label class="assist-custom-label">Or enter minutes<input type="number" min="0" step="5" class="assist-input" id="a-input" value="${vals.napMin ?? ''}" placeholder="0"></label>`;
       } else if (step.field === 'sleepNote') {
         qTitle = 'Do you have any notes you want to add?';
         qSub = 'Optional note about your sleep or how you felt this morning.';
-        inputHtml = `<input type="text" class="assist-input" id="a-input" value="${esc(vals.sleepNote)}" placeholder="e.g. woke up refreshed, noisy outside">`;
+        inputHtml = html`<input type="text" class="assist-input" id="a-input" value="${vals.sleepNote}" placeholder="e.g. woke up refreshed, noisy outside">`;
       }
 
       const nextLabel = step.optional ? ((vals[step.field] || '').trim() ? 'Next →' : 'No note →') : 'Next →';
 
-      bodyHtml = `
-        <div class="assist-section-pill">${step.part === 'night' ? ico('moon') : ico('sunrise')} ${esc(label)}</div>
+      bodyHtml = html`
+        <div class="assist-section-pill">${step.part === 'night' ? ico('moon') : ico('sunrise')} ${label}</div>
         ${partialNote}
-        <h2 class="assist-q">${esc(qTitle)}</h2>
-        ${qSub ? `<p class="muted assist-sub">${esc(qSub)}</p>` : ''}
+        <h2 class="assist-q">${qTitle}</h2>
+        ${qSub ? html`<p class="muted assist-sub">${qSub}</p>` : ''}
         <form id="a-form" autocomplete="off">
           <div class="assist-field-wrap">${inputHtml}</div>
           <div class="assist-nav">
-            ${stepIndex > 0 ? '<button type="button" class="btn" id="a-back">← Back</button>' : '<span></span>'}
+            ${stepIndex > 0 ? html`<button type="button" class="btn" id="a-back">← Back</button>` : html`<span></span>`}
             <div class="row">
-              ${!step.optional ? '<button type="button" class="btn assist-skip" id="a-skip">Skip</button>' : ''}
+              ${!step.optional ? html`<button type="button" class="btn assist-skip" id="a-skip">Skip</button>` : ''}
               <button type="submit" class="btn primary" id="a-next">${nextLabel}</button>
             </div>
           </div>
@@ -269,40 +268,40 @@ export function renderAssist(targetKey) {
       const changed = hasDraftChanges();
       const showPreview = blocks.some((b) => b.key === effectiveKey && b.part === 'morning');
 
-      bodyHtml = `
+      bodyHtml = html`
         <div class="assist-section-pill">${ico('checkCircle')} Review &amp; Save</div>
         <h2 class="assist-q">${changed ? 'Ready to save your check-in' : 'Everything is confirmed'}</h2>
         <div class="assist-review-blocks">
-          ${blocks
-            .map((b) => {
-              const blockId = `${b.key}:${b.part}`;
-              const lbl = A.blockLabel(b.key, b.part, today, shortDate);
-              const vals = getValues(blockId, b.key, b.part);
-              const rows = formatBlockSummaryRows(b.part, vals);
-              return `<div class="assist-review-block">
+          ${blocks.map((b) => {
+            const blockId = `${b.key}:${b.part}`;
+            const lbl = A.blockLabel(b.key, b.part, today, shortDate);
+            const vals = getValues(blockId, b.key, b.part);
+            const rows = formatBlockSummaryRows(b.part, vals);
+            return html`<div class="assist-review-block">
               <div class="assist-review-head">
-                <h4>${b.part === 'night' ? ico('moon') : ico('sunrise')} ${esc(lbl)}</h4>
+                <h4>${b.part === 'night' ? ico('moon') : ico('sunrise')} ${lbl}</h4>
                 <button type="button" class="btn btn-sm" data-edit-block="${blockId}">${ico('edit')} Edit</button>
               </div>
               <div class="assist-summary">
-                ${rows.map((r) => `<div class="assist-summary-row"><span class="muted">${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join('')}
+                ${rows.map((r) => html`<div class="assist-summary-row"><span class="muted">${r.label}</span><b>${r.value}</b></div>`)}
               </div>
             </div>`;
-            })
-            .join('')}
+          })}
         </div>
-        ${showPreview ? `<div class="assist-preview-wrap"><h4>Live sleep score preview</h4>${glance(effectiveKey, previewEntries)}</div>` : ''}
+        ${showPreview ? html`<div class="assist-preview-wrap"><h4>Live sleep score preview</h4>${glance(effectiveKey, previewEntries)}</div>` : ''}
         <div class="assist-nav">
-          ${stepIndex > 0 ? '<button type="button" class="btn" id="a-back">← Back</button>' : '<span></span>'}
-          <button type="button" class="btn primary big" id="a-save">${changed ? `${ico('save')} Save check-in` : `${ico('check')} Done`}</button>
+          ${stepIndex > 0 ? html`<button type="button" class="btn" id="a-back">← Back</button>` : html`<span></span>`}
+          <button type="button" class="btn primary big" id="a-save">${changed ? html`${ico('save')} Save check-in` : html`${ico('check')} Done`}</button>
         </div>`;
     }
 
-    main.innerHTML = `
+    setHtml(
+      main,
+      html`
       <div class="assist-wrap">
         <div class="assist-top">
           <a class="btn btn-sm" href="${dashboardHash(effectiveKey)}">← ${isPastTarget ? shortDate(effectiveKey) : 'Dashboard'}</a>
-          <span class="pill">${ico('sparkles')} ${esc(badgeText)}</span>
+          <span class="pill">${ico('sparkles')} ${badgeText}</span>
           <a class="btn btn-sm" href="#/log/${effectiveKey}">Full form</a>
         </div>
         ${recentStrip}
@@ -314,7 +313,8 @@ export function renderAssist(targetKey) {
           <div class="bar assist-bar"><div style="width:${pct}%;background:var(--accent)"></div></div>
           <div class="assist-body">${bodyHtml}</div>
         </div>
-      </div>`;
+      </div>`,
+    );
 
     // Wire common Back button
     const backBtn = document.getElementById('a-back');
