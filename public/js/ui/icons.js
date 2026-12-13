@@ -1,7 +1,8 @@
 // @ts-check
 // Inline SVG icons (Lucide-style paths) and ico(), which wraps one in an <svg> element.
+import { html, raw } from '../core/dom.js';
 
-/** @type {Record<string, string>} */
+/** SVG markup of each icon: trusted, written here. @type {Record<string, string>} */
 export const ICONS = {
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   bed: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
@@ -67,4 +68,5 @@ export const ICONS = {
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
 };
 /** @param {string} name */
-export const ico = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+export const ico = (name) =>
+  html`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${raw(ICONS[name] || '')}</svg>`;

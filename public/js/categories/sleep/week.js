@@ -13,7 +13,7 @@ import { CHIP_ORDER, METRICS, STATUS_COLOR, objectiveText, scoreColor, scoreStat
 
 /**
  * One row of the weekly objectives card: the metric, its weekly value against its target, and a progress bar.
- * @param {{ icon: string, label: string, value: string, target: string, progress: number, color: string,
+ * @param {{ icon: string | import('../../core/dom.js').SafeHtml, label: string, value: string, target: string, progress: number, color: string,
  *   status: string | null, check?: string, title?: string, markers?: import('../../ui/progress.js').BarMarker[] }} row
  *   `icon`, `label`, `value`, `target` and `check` are trusted HTML.
  */
