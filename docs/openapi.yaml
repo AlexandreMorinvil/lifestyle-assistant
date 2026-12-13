@@ -2,120 +2,32 @@ openapi: 3.1.0
 info:
   title: Lifestyle Assistant Sync API
   version: 2.1.0
+  license:
+    name: MIT
+    identifier: MIT
   description: >
     Offline-first, multi-device synchronization API for the Lifestyle Assistant web client
     and Capacitor Android tablet application.
+
+
     Errors are returned as `{ "error": "<message>" }`. Unexpected server errors return 500 with the generic
     message `Internal server error`; details are only written to the server log.
+
+
+    Request bodies must be sent with `Content-Type: application/json` (otherwise 415), and are limited to
+    `MAX_BODY` bytes (20 MiB by default; otherwise 413). When the server has an `API_TOKEN`, every route except
+    `GET /api/v1/health` requires `Authorization: Bearer <token>`, and a request without it gets 401 whatever its
+    path. An unknown path gets 404; a known path called with another method gets 405 with an `Allow` header.
+    `OPTIONS` (CORS preflight) is answered with 204 on every path, without the token.
+
+
+    The routes are declared in `src/server/routes.js`; `tests/unit/openapi-parity.test.mjs` fails when this file
+    and the route table disagree. The pre-2.0 `/api/data` endpoints were removed in 2.0.0.
 servers:
   - url: http://127.0.0.1:4321
     description: Local development
   - url: https://lifestyle-assistant.tailnet.ts.net
     description: Private Tailscale HTTPS server
-
-components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      description: Optional API token configured via the server's API_TOKEN environment variable.
-  schemas:
-    EntryRecord:
-      type: object
-      required: [dateKey, data, rev, updatedAt]
-      properties:
-        dateKey:
-          type: string
-          pattern: '^\d{4}-\d{2}-\d{2}$'
-        data:
-          type: object
-          additionalProperties: true
-        rev:
-          type: integer
-        updatedAt:
-          type: string
-          format: date-time
-        deletedAt:
-          type: [string, 'null']
-          format: date-time
-    SettingsRecord:
-      type: object
-      required: [section, value, rev, updatedAt]
-      properties:
-        section:
-          type: string
-        value: {}
-        rev:
-          type: integer
-        updatedAt:
-          type: string
-          format: date-time
-    SyncMutation:
-      type: object
-      required: [id, type, clientUpdatedAt]
-      properties:
-        id:
-          type: string
-          description: Client-generated UUID for idempotent retry deduplication.
-        type:
-          type: string
-          enum: [entry.patch, entry.delete, settings.patch]
-        dateKey:
-          type: string
-          pattern: '^\d{4}-\d{2}-\d{2}$'
-        fields:
-          type: object
-          additionalProperties: true
-          description: Map of entry fields to set, or null to clear.
-        sections:
-          type: object
-          additionalProperties: true
-          description: Map of settings sections (profile, objectives) to merge.
-        clientUpdatedAt:
-          type: string
-          format: date-time
-    SyncRequest:
-      type: object
-      properties:
-        clientId:
-          type: string
-        lastSyncedRev:
-          type: integer
-          minimum: 0
-        mutations:
-          type: array
-          items:
-            $ref: '#/components/schemas/SyncMutation'
-    SyncResponse:
-      type: object
-      required: [serverRev, appliedMutationIds, rejectedMutations, changes]
-      properties:
-        serverRev:
-          type: integer
-        appliedMutationIds:
-          type: array
-          items:
-            type: string
-        rejectedMutations:
-          type: array
-          items:
-            type: object
-            properties:
-              id:
-                type: [string, 'null']
-              error:
-                type: string
-        changes:
-          type: object
-          properties:
-            entries:
-              type: array
-              items:
-                $ref: '#/components/schemas/EntryRecord'
-            settings:
-              type: array
-              items:
-                $ref: '#/components/schemas/SettingsRecord'
 
 security:
   - bearerAuth: []
@@ -123,16 +35,30 @@ security:
 paths:
   /api/v1/health:
     get:
+      operationId: health
       summary: Server health and authentication check
+      description: Always reachable without the token, so a client can find out whether one is required.
       security: []
       responses:
         '200':
           description: Server status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/v1/sync:
     post:
+      operationId: sync
       summary: Atomic batch push of offline mutations + delta pull since lastSyncedRev
+      description: >
+        Applies the mutations in one transaction. A mutation whose `id` was already applied is acknowledged again
+        without being applied twice (ids are kept for 30 days). Invalid mutations are listed in
+        `rejectedMutations`; they do not fail the request.
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -144,91 +70,276 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SyncResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/v1/events:
     get:
+      operationId: subscribeEvents
       summary: Server-Sent Events (SSE) stream notifying clients of new server revisions
+      description: >
+        Sends `event: ready` with `{ "rev": <current revision> }` when connected, then `event: sync` with
+        `{ "rev": <new revision>, "sourceClientId": <id or null> }` after every write, and a keep-alive comment
+        every 25 seconds.
+      parameters:
+        - name: clientId
+          in: query
+          description: Identifies this device (the `X-Client-Id` header works too).
+          schema:
+            type: string
       responses:
         '200':
-          description: text/event-stream emitting `ready` and `sync` events
+          description: The event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /api/v1/entries:
     get:
-      summary: List entries (optionally filtered by sinceRev, from, to)
+      operationId: listEntries
+      summary: List entries, optionally filtered by date range or revision
       parameters:
         - name: sinceRev
           in: query
+          description: Only entries changed after this revision, deleted ones included, ordered by revision.
           schema:
             type: integer
+            minimum: 0
         - name: from
           in: query
+          description: First date key to include.
           schema:
-            type: string
+            $ref: '#/components/schemas/DateKey'
         - name: to
           in: query
+          description: Last date key to include.
           schema:
-            type: string
+            $ref: '#/components/schemas/DateKey'
+        - name: includeDeleted
+          in: query
+          description: Also return deleted entries (implied by `sinceRev`).
+          schema:
+            type: boolean
       responses:
         '200':
           description: Entry list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [serverRev, entries]
+                properties:
+                  serverRev:
+                    type: integer
+                  entries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/EntryRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/v1/entries/{dateKey}:
+    parameters:
+      - name: dateKey
+        in: path
+        required: true
+        description: A path that is not shaped like a date gives 404; an impossible date (2026-02-30) gives 400.
+        schema:
+          $ref: '#/components/schemas/DateKey'
     get:
+      operationId: getEntry
       summary: Fetch a single entry
-      parameters:
-        - name: dateKey
-          in: path
-          required: true
-          schema:
-            type: string
       responses:
         '200':
           description: Entry record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Not found
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
     patch:
-      summary: Field-level LWW upsert/update for a single day
-      parameters:
-        - name: dateKey
-          in: path
-          required: true
-          schema:
-            type: string
+      operationId: patchEntry
+      summary: Field-level last-write-wins update of one day
+      description: >
+        Each field is written only if `clientUpdatedAt` is not older than that field's last change. `null` or an
+        empty string removes a field. The body is either `{ "fields": {…}, "clientUpdatedAt": "…" }` or the fields
+        themselves.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/EntryPatch'
+                - $ref: '#/components/schemas/Entry'
       responses:
         '200':
           description: Updated entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryWriteResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
     delete:
-      summary: Soft-delete managed sleep fields for a single day (preserves archived fields)
+      operationId: deleteEntry
+      summary: Clear the sleep fields of one day
+      description: >
+        Clears only the **sleep** fields (bedtime, wake, naps, screen time, notes…). Other fields, such as `steps`
+        and fields archived from older versions, are kept. The entry is marked deleted (`deletedAt`) only when no
+        field is left.
       parameters:
-        - name: dateKey
-          in: path
-          required: true
+        - name: clientUpdatedAt
+          in: query
+          description: When the deletion was made on the client; now when missing.
           schema:
             type: string
+            format: date-time
       responses:
         '200':
-          description: Updated/tombstoned entry
+          description: Updated or deleted entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryWriteResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/v1/settings:
     get:
-      summary: Fetch merged raw settings sections
+      operationId: getSettings
+      summary: Fetch every stored settings section
       responses:
         '200':
           description: Settings object
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [serverRev, settings]
+                properties:
+                  serverRev:
+                    type: integer
+                  settings:
+                    $ref: '#/components/schemas/Settings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
     patch:
-      summary: Property-level LWW merge into settings sections
+      operationId: patchSettings
+      summary: Property-level last-write-wins merge into settings sections
+      description: >
+        The body is either `{ "sections": {…}, "clientUpdatedAt": "…" }` or the sections themselves. Within an
+        object section, `null` removes a property.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/SettingsPatch'
+                - $ref: '#/components/schemas/Settings'
       responses:
         '200':
           description: Updated settings object
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, changed, serverRev, settings]
+                properties:
+                  ok:
+                    type: boolean
+                  changed:
+                    type: boolean
+                  serverRev:
+                    type: integer
+                  settings:
+                    $ref: '#/components/schemas/Settings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/v1/export:
     get:
-      summary: Export full JSON document (compatible with legacy data.json backups)
+      operationId: exportData
+      summary: Export all data as one JSON document (compatible with legacy data.json backups)
       responses:
         '200':
           description: Full JSON document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportDocument'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/v1/import:
     post:
-      summary: Import full JSON document (merge or replace mode)
+      operationId: importData
+      summary: Import a full JSON document (merge or replace mode)
       description: >
-        In `replace` mode the server first writes the current data to
-        `data/backups/pre-import-<timestamp>.json` (the newest 10 are kept) and returns its file name in `backup`.
-        If that backup cannot be written, the import is cancelled with a 500.
+        `merge` (the default) merges field by field with last-write-wins. `replace` makes the stored data equal to
+        the document: entries missing from it are deleted and settings sections missing from it are emptied. In `replace` mode the server first writes
+        the current data to `data/backups/pre-import-<timestamp>.json` (the newest 10 are kept) and returns its
+        file name in `backup`. If that backup cannot be written, the import is cancelled with a 500.
+        The body is either `{ "document": {…}, "mode": "…", "importSettings": … }` or the document itself (merged).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/ImportRequest'
+                - $ref: '#/components/schemas/ExportDocument'
       responses:
         '200':
           description: Import result
@@ -236,6 +347,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [ok, serverRev, updatedAt, importedEntries]
                 properties:
                   ok:
                     type: boolean
@@ -251,4 +363,330 @@ paths:
                     description: File name of the pre-import backup. Only present for `replace` imports.
                     example: pre-import-2026-12-12T09-30-00.000Z.json
         '400':
-          description: Invalid JSON or invalid data document
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Optional API token configured via the server's API_TOKEN environment variable.
+
+  responses:
+    BadRequest:
+      description: Invalid JSON, or a value that fails validation (for example an impossible date).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: The server has an API_TOKEN and the request does not carry it.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: The entry does not exist or was deleted, or the path is unknown.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PayloadTooLarge:
+      description: The body is larger than `MAX_BODY` bytes. Nothing was changed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnsupportedMediaType:
+      description: 'The body was not sent with `Content-Type: application/json`. Nothing was changed.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Unexpected server error. The response only says `Internal server error`; details are logged.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    DateKey:
+      type: string
+      description: A local calendar day.
+      pattern: '^\d{4}-\d{2}-\d{2}$'
+      example: '2026-12-13'
+    ClockTime:
+      type: string
+      description: A 24-hour local time.
+      pattern: '^\d{2}:\d{2}$'
+      example: '23:15'
+    Health:
+      type: object
+      required: [ok, version, authRequired, authenticated]
+      properties:
+        ok:
+          type: boolean
+        version:
+          type: string
+          description: Server version (from package.json).
+        authRequired:
+          type: boolean
+          description: True when the server has an API_TOKEN.
+        authenticated:
+          type: boolean
+          description: True when no token is required or the request carried the right one.
+        serverRev:
+          type: integer
+          description: Current revision; only sent when `authenticated` is true.
+    Entry:
+      type: object
+      description: >
+        One day of tracked data (the `Entry` type in `public/shared/types.js`). Every field is optional. Night
+        fields describe the night that starts on this day; morning fields the morning of this day. Fields not
+        listed here (archived data from older versions) are kept untouched.
+      additionalProperties: true
+      properties:
+        bedtime:
+          $ref: '#/components/schemas/ClockTime'
+        screenInBedMin:
+          type: number
+          description: Minutes of screen use in bed.
+        screenInBedPending:
+          type: boolean
+          description: Bedtime was stamped and the screen time is still to be asked.
+        screenNote:
+          type: string
+        wake:
+          $ref: '#/components/schemas/ClockTime'
+        outOfBed:
+          $ref: '#/components/schemas/ClockTime'
+        napMin:
+          type: number
+          description: Nap duration of the day, in minutes.
+        napHours:
+          type: number
+          description: Legacy nap duration in hours, replaced by `napMin`. Read-only.
+        disrupted:
+          type: boolean
+          description: The previous night was interrupted.
+        disruptedMin:
+          type: number
+          description: Minutes of sleep lost to interruptions (only when `disrupted`).
+        sleepNote:
+          type: string
+        steps:
+          type: number
+          description: Step count for the day (0 counts as logged).
+    EntryRecord:
+      type: object
+      description: An entry as sent by the server.
+      required: [dateKey, data, rev, updatedAt, deletedAt]
+      properties:
+        dateKey:
+          $ref: '#/components/schemas/DateKey'
+        data:
+          $ref: '#/components/schemas/Entry'
+        rev:
+          type: integer
+          description: Server revision of the last change.
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: [string, 'null']
+          format: date-time
+          description: Set when the entry no longer holds any field; `data` is then empty.
+    EntryPatch:
+      type: object
+      required: [fields]
+      properties:
+        fields:
+          $ref: '#/components/schemas/Entry'
+        clientUpdatedAt:
+          type: string
+          format: date-time
+          description: When the change was made on the client; now when missing.
+    EntryWriteResult:
+      type: object
+      required: [ok, changed, serverRev, entry]
+      properties:
+        ok:
+          type: boolean
+        changed:
+          type: boolean
+          description: False when the request changed nothing (for example older than the stored values).
+        serverRev:
+          type: integer
+        entry:
+          oneOf:
+            - $ref: '#/components/schemas/EntryRecord'
+            - type: 'null'
+    Settings:
+      type: object
+      description: >
+        Settings sections by name, as stored (the `StoredSettings` type in `public/shared/types.js`). Any section or
+        field may be missing; the client fills in defaults. Unknown sections are kept.
+      additionalProperties: true
+      properties:
+        profile:
+          type: object
+          additionalProperties: true
+          properties:
+            name:
+              type: string
+              description: Display name used in greetings.
+        objectives:
+          type: object
+          additionalProperties: true
+          description: >
+            Sleep and Move objectives: `sleepHours`, `sleepNeed`, `bedtime`, `wake`, `outOfBed`, `screenInBed` and
+            `steps` (see the `Objectives` type).
+    SettingsPatch:
+      type: object
+      required: [sections]
+      properties:
+        sections:
+          $ref: '#/components/schemas/Settings'
+        clientUpdatedAt:
+          type: string
+          format: date-time
+    SettingsRecord:
+      type: object
+      description: A settings section as sent by the server.
+      required: [section, value, rev, updatedAt]
+      properties:
+        section:
+          type: string
+          description: Section name, for example `profile` or `objectives`.
+        value: {}
+        rev:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+    SyncMutation:
+      type: object
+      required: [id, type]
+      properties:
+        id:
+          type: string
+          description: Client-generated UUID, so a retried mutation is applied only once.
+        type:
+          type: string
+          enum: [entry.patch, entry.delete, settings.patch]
+        dateKey:
+          $ref: '#/components/schemas/DateKey'
+        fields:
+          type: object
+          additionalProperties: true
+          description: For `entry.patch`, the entry fields to set; `null` clears a field.
+        sections:
+          type: object
+          additionalProperties: true
+          description: For `settings.patch`, the settings sections to merge.
+        clientUpdatedAt:
+          type: string
+          format: date-time
+          description: When the change was made on the client. Used for last-write-wins; now when missing.
+    SyncRequest:
+      type: object
+      properties:
+        clientId:
+          type: string
+          description: Identifies the sending device (first 128 characters kept).
+        lastSyncedRev:
+          type: integer
+          minimum: 0
+          description: Highest server revision the client already has; 0 for a full pull.
+        mutations:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncMutation'
+    SyncResponse:
+      type: object
+      required: [serverRev, appliedMutationIds, rejectedMutations, changes]
+      properties:
+        serverRev:
+          type: integer
+          description: Current server revision; the client's next `lastSyncedRev`.
+        appliedMutationIds:
+          type: array
+          description: Mutations applied now or earlier; remove them from the outbox.
+          items:
+            type: string
+        rejectedMutations:
+          type: array
+          items:
+            type: object
+            required: [id, error]
+            properties:
+              id:
+                type: [string, 'null']
+              error:
+                type: string
+        changes:
+          type: object
+          required: [entries, settings]
+          description: Everything newer than `lastSyncedRev`.
+          properties:
+            entries:
+              type: array
+              items:
+                $ref: '#/components/schemas/EntryRecord'
+            settings:
+              type: array
+              items:
+                $ref: '#/components/schemas/SettingsRecord'
+    ExportDocument:
+      type: object
+      required: [entries]
+      description: Full data export. Only `entries` is required on import.
+      properties:
+        version:
+          type: integer
+          description: Format version, currently 1.
+        rev:
+          type: integer
+          description: Server revision at export time.
+        updatedAt:
+          type: string
+          format: date-time
+          description: Time of the most recent change.
+        settings:
+          $ref: '#/components/schemas/Settings'
+        entries:
+          type: object
+          description: Entries by date key.
+          propertyNames:
+            $ref: '#/components/schemas/DateKey'
+          additionalProperties:
+            $ref: '#/components/schemas/Entry'
+    ImportRequest:
+      type: object
+      required: [document]
+      properties:
+        document:
+          $ref: '#/components/schemas/ExportDocument'
+        mode:
+          type: string
+          enum: [merge, replace]
+          default: merge
+        importSettings:
+          type: boolean
+          default: true
+          description: Set to false to import only the entries.
