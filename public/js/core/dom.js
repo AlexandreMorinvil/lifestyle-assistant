@@ -15,6 +15,9 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAPE
 /**
  * A piece of HTML that is safe to put in the page. Only html`` (which escapes every value it is given) and raw()
  * (which says "this is trusted markup") make one, and setHtml() takes nothing else.
+ *
+ * It refuses to turn into a string implicitly (a plain template literal, `+`, `Array.join`): that markup would be
+ * escaped by the next html`` or written unchecked. Build it with html`` and joinHtml() instead.
  */
 export class SafeHtml {
   #html;
@@ -22,21 +25,24 @@ export class SafeHtml {
   constructor(markup) {
     this.#html = markup;
   }
-  toString() {
+  /** The markup, for tests and setHtml(). */
+  get markup() {
     return this.#html;
+  }
+  toString() {
+    throw new TypeError('SafeHtml used as a string: build markup with html`` or joinHtml(), not a plain template');
   }
 }
 
 /** @param {unknown} value */
 function htmlValue(value) {
-  if (value instanceof SafeHtml) return value.toString();
+  if (value instanceof SafeHtml) return value.markup;
   if (Array.isArray(value)) return value.map(htmlValue).join('');
   return esc(value);
 }
 
 /**
- * Content a helper puts in its markup: SafeHtml is inserted as it is, a string is text. (While 7f converts the pages,
- * some helpers still treat a string as trusted HTML; they say so.)
+ * Content a helper puts in its markup: SafeHtml is inserted as it is, a string is text.
  * @typedef {SafeHtml | string} Markup
  */
 
@@ -82,7 +88,7 @@ export function raw(markup) {
  */
 export function setHtml(el, content) {
   if (!(content instanceof SafeHtml)) throw new TypeError('setHtml() takes html`` or raw() markup');
-  el.innerHTML = content.toString();
+  el.innerHTML = content.markup;
 }
 
 /**

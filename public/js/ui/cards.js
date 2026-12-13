@@ -1,11 +1,11 @@
 // @ts-check
 // Collapsible cards: their HTML, and wiring the head click that opens and closes them (state kept in prefs).
 import { hideTooltip } from '../charts.js';
-import { html, main, raw } from '../core/dom.js';
+import { html, main } from '../core/dom.js';
 import { isCardOpen, setCardOpen } from '../core/prefs.js';
 import { ico } from './icons.js';
 
-/** @typedef {import('../core/dom.js').Markup} Markup For now, a string is trusted HTML. */
+/** @typedef {import('../core/dom.js').Markup} Markup A string is shown as text. */
 
 /**
  * @typedef {object} CollapsibleCardParts
@@ -37,21 +37,21 @@ export function collapsibleCardInnerHtml({
   const open = isCardOpen(id);
   const bodyId = `cbody-${id.replace(/[^a-z0-9_-]/gi, '-')}`;
   const actionLabel = `${open ? 'Collapse' : 'Expand'} ${label}`;
-  const summary = raw(summaryHtml);
-  const headExtra = raw(headExtraHtml);
+  const summary = html`${summaryHtml}`;
+  const headExtra = html`${headExtraHtml}`;
   return html`
     <div class="card-head collapsible-head${headClass ? ` ${headClass}` : ''}">
       <div class="collapsible-head-main">
         <div class="collapsible-title">
-          <h3>${raw(titleHtml)}</h3>
-          ${String(summary) ? html`<span class="collapsible-summary"${open ? ' hidden' : ''}>${summary}</span>` : ''}
+          <h3>${titleHtml}</h3>
+          ${summary.markup ? html`<span class="collapsible-summary"${open ? ' hidden' : ''}>${summary}</span>` : ''}
         </div>
-        ${String(headExtra) ? html`<div class="collapsible-head-extra"${open ? '' : ' hidden'}>${headExtra}</div>` : ''}
+        ${headExtra.markup ? html`<div class="collapsible-head-extra"${open ? '' : ' hidden'}>${headExtra}</div>` : ''}
       </div>
       <button type="button" class="collapse-chevron-btn" aria-expanded="${open}" aria-controls="${bodyId}" aria-label="${actionLabel}" title="${actionLabel}">${ico('chevronDown')}</button>
     </div>
     <div id="${bodyId}" class="collapsible-body${bodyClass ? ` ${bodyClass}` : ''}"${open ? '' : ' hidden'}>
-      ${raw(bodyHtml)}
+      ${bodyHtml}
     </div>`;
 }
 

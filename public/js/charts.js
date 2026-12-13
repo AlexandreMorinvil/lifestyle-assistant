@@ -1,6 +1,6 @@
 // Tiny dependency-free SVG chart helpers.
 import { fromKey } from '../shared/stats.js';
-import { html, raw, setHtml } from './core/dom.js';
+import { html, setHtml } from './core/dom.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -14,7 +14,7 @@ function el(tag, attrs = {}, parent) {
 let tooltip;
 /**
  * Shows the shared chart tooltip near a point of the page.
- * @param {import('./core/dom.js').SafeHtml | string} content Markup; a string is trusted HTML.
+ * @param {import('./core/dom.js').Markup} content A string is shown as text.
  * @param {number} x
  * @param {number} y
  * @param {{ centered?: boolean, flipBelowY?: number }} [options] `flipBelowY`: where to show it instead when there
@@ -26,7 +26,7 @@ export function showTooltip(content, x, y, { centered = false, flipBelowY } = {}
     tooltip.className = 'chart-tooltip';
     document.body.appendChild(tooltip);
   }
-  setHtml(tooltip, raw(content));
+  setHtml(tooltip, html`${content}`);
   tooltip.style.display = 'block';
   const r = tooltip.getBoundingClientRect();
   const rawLeft = centered ? x - r.width / 2 : x + 14;
@@ -259,7 +259,7 @@ export function timeChart(
  * @param {Record<string, number | null>} options.values
  * @param {(key: string) => void} [options.onClick]
  * @param {(v: number, key: string) => import('./core/dom.js').Markup} [options.label] Tooltip of a cell with a value
- *   (for now, a string is trusted HTML).
+ *   (a string is shown as text).
  * @param {(v: number | null) => string} [options.classFor] CSS class of a cell.
  * @param {boolean} [options.fit] Size the cells to fill the container.
  * @param {string | null} [options.selectedKey]
@@ -330,7 +330,7 @@ export function heatmap(
     );
     rect.addEventListener('mousemove', (ev) =>
       showTooltip(
-        html`<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${isSelected ? ' · Selected' : ''}</div>${v == null ? 'Not logged' : raw(label(v, k))}`,
+        html`<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${isSelected ? ' · Selected' : ''}</div>${v == null ? 'Not logged' : label(v, k)}`,
         ev.clientX,
         ev.clientY,
       ),

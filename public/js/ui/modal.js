@@ -2,7 +2,7 @@
 // Shared modal behaviour: the page scroll lock while an overlay is open, and the expanded chart dialog.
 import { hideTooltip } from '../charts.js';
 import { shortDate } from '../core/dates.js';
-import { html, raw, setHtml } from '../core/dom.js';
+import { html, setHtml } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { segmentedControl } from './forms.js';
 import { ico } from './icons.js';
@@ -13,11 +13,11 @@ import { ico } from './icons.js';
 /**
  * A chart that can be drawn in its card or expanded into the chart dialog.
  * @typedef {object} ExpandableChart
- * @property {Markup} title For now, a string is trusted HTML.
+ * @property {Markup} title A string is shown as text.
  * @property {string} label Plain text, for labels.
  * @property {'time' | 'heatmap'} kind
  * @property {{ name: string, color: string, line?: boolean, dashed?: boolean }[]} [legend]
- * @property {Markup} [legendHtml] Used instead of `legend`. For now, a string is trusted HTML.
+ * @property {Markup} [legendHtml] Used instead of `legend`.
  * @property {{ id: string, label: string }[]} [metrics] Metric buttons shown in the dialog.
  * @property {string} [activeMetric]
  * @property {(id: string) => void} [onMetricSelect]
@@ -63,7 +63,7 @@ export function openChartModal(chart, { keys, ranges, activeRange, onRangeSelect
   document.body.classList.add('modal-open');
 
   const legendHtml = chart.legendHtml
-    ? raw(chart.legendHtml)
+    ? chart.legendHtml
     : chart.legend?.length
       ? chart.legend.map(
           (item) =>
@@ -91,7 +91,7 @@ export function openChartModal(chart, { keys, ranges, activeRange, onRangeSelect
     <div class="chart-modal-panel">
       <div class="chart-modal-head">
         <div class="chart-modal-title">
-          <h2>${raw(chart.title)}</h2>
+          <h2>${chart.title}</h2>
           <span class="muted small">${shortDate(keys[0])} → ${shortDate(/** @type {string} */ (keys.at(-1)))}</span>
         </div>
         <button type="button" class="btn btn-sm" id="chart-modal-close" aria-label="Close expanded graph">${ico('x')} <span>Close</span></button>

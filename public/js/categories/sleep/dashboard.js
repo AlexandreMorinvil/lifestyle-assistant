@@ -261,7 +261,7 @@ export function renderDashboard(dateKey) {
     titleHtml: html`${ico('bulb')} Insights`,
     label: 'Insights',
     summaryHtml: insightsSummary,
-    bodyHtml: `
+    bodyHtml: html`
       ${focus ? html`<div class="focus"><b>Focus of the week: ${focus.label}</b> <span class="muted">(avg ${focus.score}/100)</span><p>${focus.tip}</p></div>` : ''}
       ${ins.length ? html`<ul class="insights">${ins.map((i) => html`<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${i.text}</li>`)}</ul>` : !focus ? html`<p class="muted">Keep logging for a couple of weeks to unlock personalised insights.</p>` : ''}`,
   })}`,

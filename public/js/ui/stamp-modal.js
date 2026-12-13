@@ -1,7 +1,7 @@
 // @ts-check
 // The bedtime "stamp" dialog (defer, screen-in-bed questions) and the confirmation shown after a quick log.
 import * as A from '../../shared/assisted.js';
-import { html, joinHtml, raw, setHtml } from '../core/dom.js';
+import { html, joinHtml, setHtml } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { ico } from './icons.js';
 import { syncModalScrollLock } from './modal.js';
@@ -19,7 +19,7 @@ export function closeStampConfirm() {
 /**
  * Shows the "registered" card for a quick stamp, which hides itself after `durationMs` or on click.
  * @param {{ mode: string, time: string, detailHtml?: import('../core/dom.js').Markup, durationMs?: number }} options
- *   `mode` is `wake`, `outOfBed` or `sleep`. For now, a `detailHtml` string is trusted HTML.
+ *   `mode` is `wake`, `outOfBed` or `sleep`; a `detailHtml` string is shown as text.
  */
 export function showStampConfirm({ mode, time, detailHtml = '', durationMs = 1800 }) {
   closeStampConfirm();
@@ -30,7 +30,7 @@ export function showStampConfirm({ mode, time, detailHtml = '', durationMs = 180
         ? { icon: 'outOfBed', title: 'Out of bed registered', sub: "You're all set — have a great day!" }
         : { icon: 'moonStars', title: 'Bedtime registered', sub: "You're all set — sleep well!" };
 
-  const detail = raw(detailHtml);
+  const detail = html`${detailHtml}`;
   const el = document.createElement('div');
   el.id = 'stamp-confirm';
   el.className = 'stamp-confirm';
@@ -47,7 +47,7 @@ export function showStampConfirm({ mode, time, detailHtml = '', durationMs = 180
       </div>
       <h2 class="stamp-confirm-title">${meta.title}</h2>
       <div class="stamp-confirm-time">${time}</div>
-      ${String(detail) ? html`<div class="stamp-confirm-detail">${detail}</div>` : ''}
+      ${detail.markup ? html`<div class="stamp-confirm-detail">${detail}</div>` : ''}
       <p class="stamp-confirm-sub">${meta.sub}</p>
       <div class="stamp-confirm-timer" aria-hidden="true"><span></span></div>
     </div>`,

@@ -7,11 +7,11 @@ import * as periodNav from '../../public/js/ui/period-nav.js';
 
 // The helpers return SafeHtml (html``); the tests compare its markup.
 const segmentedControl = (/** @type {Parameters<typeof forms.segmentedControl>[0]} */ o) =>
-  String(forms.segmentedControl(o));
+  forms.segmentedControl(o).markup;
 const periodNavHtml = (/** @type {Parameters<typeof periodNav.periodNavHtml>[0]} */ o) =>
-  String(periodNav.periodNavHtml(o));
+  periodNav.periodNavHtml(o).markup;
 const pastDayBarHtml = (/** @type {Parameters<typeof periodNav.pastDayBarHtml>[0]} */ o) =>
-  String(periodNav.pastDayBarHtml(o));
+  periodNav.pastDayBarHtml(o).markup;
 
 const RANGES = /** @type {const} */ ([
   ['7', '7 days'],

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { html, joinHtml, raw, setHtml, SafeHtml } from '../../public/js/core/dom.js';
 
-const str = (/** @type {SafeHtml} */ h) => h.toString();
+const str = (/** @type {SafeHtml} */ h) => h.markup;
 
 test('html escapes every interpolated value, in text and in attributes', () => {
   const name = `<img src=x onerror="alert('x')"> & co`;
@@ -55,7 +55,11 @@ test('raw() wraps trusted markup once and returns SafeHtml unchanged', () => {
 test('SafeHtml cannot be confused with a string', () => {
   const h = html`<b>x</b>`;
   assert.equal(typeof h, 'object');
-  assert.equal(`${h}`, '<b>x</b>');
+  // A plain template, concatenation or join would hand its markup to code that escapes it again, or to none.
+  assert.throws(() => `${h}`, TypeError);
+  assert.throws(() => 'a' + h, TypeError);
+  assert.throws(() => [h, h].join(''), TypeError);
+  assert.throws(() => String(h), TypeError);
   assert.equal(str(html`${'<b>x</b>'}`), '&lt;b&gt;x&lt;/b&gt;');
 });
 
