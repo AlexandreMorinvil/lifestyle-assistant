@@ -26,6 +26,8 @@ All notable changes to this project are listed here. The format follows
 - Move overview: a week a little behind pace (at least 60% of the steps expected so far) shows the amber "behind
   pace" pill and bar again. Every week 500 or more steps behind was shown in red.
 - Move goals: turning off "Show approximate walking distance" hides the unit and stride fields again.
+- Backend connection settings: no more "Updated from another device" message when the page is opened on a new
+  device. That page shows none of the synced data.
 
 ## [2.1.0] - 2026-12-12
 

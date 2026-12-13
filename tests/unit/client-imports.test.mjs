@@ -1,6 +1,7 @@
 // Structure rules for the web client's ES modules (Plan step 07): no import cycles, imports that only point down the
-// layers (app.js → core/router → views and categories → ui → core → shared), relative paths only (Capacitor serves
-// public/ as files), and a `// @ts-check` header on every module of the new folders.
+// layers (app.js and its startup/ modules → core/router → views and categories → ui → core → shared; only a page
+// group's routes.js, such as views/settings/routes.js, imports the pages next to it), relative paths only (Capacitor
+// serves public/ as files), and a `// @ts-check` header on every module of the new folders.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ import { ROOT } from '../../scripts/sync-version.mjs';
 
 const PUBLIC = path.join(ROOT, 'public');
 /** Folders under public/js whose modules must start with `// @ts-check` and a description line. */
-const CHECKED_DIRS = ['core', 'ui', 'views', 'categories'];
+const CHECKED_DIRS = ['startup', 'core', 'ui', 'views', 'categories'];
 
 /** Every .js file under public/js and public/shared, as a path relative to public/ with forward slashes. */
 function clientFiles() {
@@ -87,6 +88,7 @@ test('client modules have no import cycles', () => {
 function layerViolation(file, dep) {
   const isUnder = (/** @type {string} */ p, /** @type {string} */ dir) => p.startsWith(`${dir}/`);
   if (dep === 'js/app.js') return 'app.js is the entry point; nothing imports it';
+  if (isUnder(dep, 'js/startup') && file !== 'js/app.js') return 'startup/ is part of app.js: only app.js imports it';
   if (isUnder(file, 'shared') && !isUnder(dep, 'shared'))
     return 'shared/ is used by the server too: it imports only shared/';
   const isPage = (/** @type {string} */ p) => isUnder(p, 'js/views') || isUnder(p, 'js/categories');
@@ -101,7 +103,12 @@ function layerViolation(file, dep) {
     return 'ui/ widgets do not import pages or the router';
   }
   if (isUnder(file, 'js/views') && isUnder(dep, 'js/views')) {
-    return 'views do not import other views: move the shared code into ui/ or core/';
+    // A page group's routes.js (views/settings/routes.js) picks one of the pages next to it.
+    const folder = path.posix.dirname(file);
+    const isGroupRouter = folder !== 'js/views' && path.posix.basename(file) === 'routes.js';
+    if (!isGroupRouter || path.posix.dirname(dep) !== folder) {
+      return 'views do not import other views: move the shared code into ui/ or core/';
+    }
   }
   if (isUnder(file, 'js/categories')) {
     const category = file.split('/')[2];
@@ -122,9 +129,9 @@ test('client imports follow the layers', () => {
   assert.deepEqual(violations, []);
 });
 
-test('modules in the new client folders start with // @ts-check and a description', () => {
+test('app.js and the modules in the new client folders start with // @ts-check and a description', () => {
   const bad = files
-    .filter((f) => CHECKED_DIRS.some((dir) => f.startsWith(`js/${dir}/`)))
+    .filter((f) => f === 'js/app.js' || CHECKED_DIRS.some((dir) => f.startsWith(`js/${dir}/`)))
     .filter((f) => {
       const [first, second] = fs.readFileSync(path.join(PUBLIC, f), 'utf8').split(/\r?\n/);
       return first !== '// @ts-check' || !second?.startsWith('// ');
@@ -132,8 +139,10 @@ test('modules in the new client folders start with // @ts-check and a descriptio
   assert.deepEqual(bad, []);
 });
 
-test('tsconfig.json type-checks the new client folders', () => {
+test('tsconfig.json type-checks app.js and the new client folders', () => {
   const tsconfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'tsconfig.json'), 'utf8'));
-  const missing = CHECKED_DIRS.map((dir) => `public/js/${dir}/**/*.js`).filter((g) => !tsconfig.include.includes(g));
+  const missing = ['public/js/app.js', ...CHECKED_DIRS.map((dir) => `public/js/${dir}/**/*.js`)].filter(
+    (g) => !tsconfig.include.includes(g),
+  );
   assert.deepEqual(missing, []);
 });
