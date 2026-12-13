@@ -1,5 +1,5 @@
 // @ts-check
-// The Sleep daily log form (#/log/<date>).
+// The Sleep daily log form (#/sleep/log/<date>).
 import * as S from '../../../shared/stats.js';
 import { dashboardHash, entries, isLogged, saveEntries } from '../../core/data.js';
 import { dayHeading, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
@@ -26,11 +26,11 @@ export function renderLog(key) {
     main,
     html`
   <div class="log-head">
-    <a class="btn" href="#/log/${prev}" title="Previous day">←</a>
+    <a class="btn" href="#/sleep/log/${prev}" title="Previous day">←</a>
     <div class="log-title"><h1>${dayHeading(key, today)}</h1><input type="date" id="pick" value="${key}" max="${today}"></div>
-    <a class="btn ${key >= today ? 'disabled' : ''}" href="#/log/${next}" title="Next day">→</a>
+    <a class="btn ${key >= today ? 'disabled' : ''}" href="#/sleep/log/${next}" title="Next day">→</a>
   </div>
-  <p class="muted center">${longDate(key)} ${logged ? html`· <span class="saved-tag">saved</span>` : '· not logged yet'} · <a href="#/assist/${key}" class="assist-inline-link">${ico('sparkles')} Assisted fill</a> · <a href="${dashboardHash(key)}" class="assist-inline-link">View on dashboard</a></p>
+  <p class="muted center">${longDate(key)} ${logged ? html`· <span class="saved-tag">saved</span>` : '· not logged yet'} · <a href="#/sleep/assist/${key}" class="assist-inline-link">${ico('sparkles')} Assisted fill</a> · <a href="${dashboardHash(key)}" class="assist-inline-link">View on dashboard</a></p>
 
   <form id="log" class="log-grid" autocomplete="off">
     <fieldset class="card">
@@ -78,7 +78,7 @@ export function renderLog(key) {
   /** @type {HTMLInputElement} */ (document.getElementById('pick')).onchange = (
     /** @type {Event & { target: HTMLInputElement }} */ ev,
   ) => {
-    if (ev.target.value) location.hash = `#/log/${ev.target.value}`;
+    if (ev.target.value) location.hash = `#/sleep/log/${ev.target.value}`;
   };
   form.querySelectorAll('.quick').forEach((/** @type {HTMLElement} */ q) =>
     q.addEventListener('click', (ev) => {

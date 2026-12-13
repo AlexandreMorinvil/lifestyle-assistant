@@ -2,6 +2,7 @@
 // Pure sleep statistics / scoring logic. No DOM access so it can be unit-tested with `node --test`.
 
 /** @import { EntriesByDate, Entry, Objectives, Settings, StoredSettings, Tier } from './types.js' */
+import { DEFAULT_OBJECTIVES as COMBINED_OBJECTIVES, MOVE_CATEGORY, SLEEP_CATEGORY } from './categories.js';
 
 /**
  * Sleep metric values of one day or night. Clock times are minutes since midnight (bedtimes after midnight are
@@ -37,33 +38,13 @@
  */
 
 /** @type {Omit<Objectives, 'steps'>} */
-export const DEFAULT_SLEEP_OBJECTIVES = {
-  sleepHours: { ideal: 8, goal: 7, critical: 4 },
-  sleepNeed: 7,
-  bedtime: { ideal: '22:30', goal: '23:00', critical: '01:00' },
-  wake: { ideal: '05:30', goal: '07:00', critical: '10:00' },
-  outOfBed: { ideal: 1, goal: 5, critical: 30 },
-  screenInBed: { ideal: 0, goal: 15, critical: 90 },
-};
+export const DEFAULT_SLEEP_OBJECTIVES = /** @type {Omit<Objectives, 'steps'>} */ (SLEEP_CATEGORY.defaultObjectives);
 
 /** @type {Pick<Objectives, 'steps'>} */
-export const DEFAULT_ACTIVITY_OBJECTIVES = {
-  steps: {
-    goal: 7000,
-    ideal: 10000,
-    weeklySteps: 49000,
-    activeDaysPerWeek: 5,
-    showDistance: true,
-    distanceUnit: 'km',
-    strideCm: 76,
-  },
-};
+export const DEFAULT_ACTIVITY_OBJECTIVES = /** @type {Pick<Objectives, 'steps'>} */ (MOVE_CATEGORY.defaultObjectives);
 
 /** @type {Objectives} */
-export const DEFAULT_OBJECTIVES = {
-  ...DEFAULT_SLEEP_OBJECTIVES,
-  ...DEFAULT_ACTIVITY_OBJECTIVES,
-};
+export const DEFAULT_OBJECTIVES = COMBINED_OBJECTIVES;
 
 /** @type {Settings} */
 export const DEFAULT_SETTINGS = {
@@ -97,12 +78,15 @@ export const SCORE_WEIGHTS = {
  * @param {StoredSettings} [settings]
  * @returns {Settings}
  */
-export function mergeSettings(settings = {}) {
-  const objectives = { ...DEFAULT_OBJECTIVES };
-  for (const k of Object.keys(DEFAULT_OBJECTIVES)) {
+export function mergeSettings(settings = {}, defaultObjectives = DEFAULT_OBJECTIVES) {
+  const objectives = { ...defaultObjectives };
+  for (const k of Object.keys(defaultObjectives)) {
     const v = settings.objectives?.[k];
     if (v == null) continue;
-    objectives[k] = typeof v === 'object' ? { ...DEFAULT_OBJECTIVES[k], ...validThresholds(k, v) } : v;
+    objectives[k] =
+      typeof v === 'object' && !Array.isArray(v) && typeof defaultObjectives[k] === 'object'
+        ? { ...defaultObjectives[k], ...validThresholds(k, v) }
+        : v;
   }
   return {
     profile: { ...DEFAULT_SETTINGS.profile, ...(settings.profile || {}) },

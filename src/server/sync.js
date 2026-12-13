@@ -56,7 +56,19 @@ export function processSync(repo, payload = {}, { log = createLogger() } = {}) {
           if (!isValidDateKey(m.dateKey)) {
             throw new ValidationError(`Invalid dateKey: ${m.dateKey}`);
           }
-          result = repo.deleteEntrySleepFields(m.dateKey, m.clientUpdatedAt);
+          if (m.category != null && m.fields != null) {
+            throw new ValidationError('Specify either category or fields, not both');
+          }
+          if (m.fields != null) {
+            result = repo.deleteEntryFields(m.dateKey, m.fields, m.clientUpdatedAt);
+          } else if (m.category != null) {
+            if (typeof m.category !== 'string') {
+              throw new ValidationError(`Unknown category: ${m.category}`);
+            }
+            result = repo.deleteEntryCategory(m.dateKey, m.category, m.clientUpdatedAt);
+          } else {
+            result = repo.deleteEntryCategory(m.dateKey, 'sleep', m.clientUpdatedAt);
+          }
         } else if (m.type === 'settings.patch') {
           result = repo.patchSettings(m.sections || {}, m.clientUpdatedAt);
         } else {

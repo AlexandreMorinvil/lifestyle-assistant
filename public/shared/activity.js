@@ -2,6 +2,7 @@
 // Pure Activity domain logic: daily + stretch goals, weekly pace & streaks,
 // monthly calendar grids, personal records, distance estimates, and insights.
 // No DOM access so everything can be unit-tested with `node --test`.
+import { MOVE_CATEGORY } from './categories.js';
 import {
   addDays,
   compareBy,
@@ -78,7 +79,7 @@ import {
  */
 
 /** Entry fields managed by the Activity category. Sleep and archived fields are preserved untouched. */
-export const ACTIVITY_FIELDS = ['steps'];
+export const ACTIVITY_FIELDS = [...MOVE_CATEGORY.fields];
 
 /**
  * Step count with thousands separators, or '—' when missing.

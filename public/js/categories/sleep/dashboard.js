@@ -1,5 +1,5 @@
 // @ts-check
-// The Sleep dashboard (#/dashboard and #/dashboard/<date>): today's or a past day's score, metrics and streaks.
+// The Sleep dashboard (#/sleep/dashboard and #/sleep/dashboard/<date>): today's or a past day's score, metrics and streaks.
 import * as A from '../../../shared/assisted.js';
 import * as I from '../../../shared/insights.js';
 import * as S from '../../../shared/stats.js';
@@ -81,7 +81,7 @@ export function renderDashboard(dateKey) {
     : viewDate === yesterday
       ? 'Yesterday at a glance'
       : `${shortDate(viewDate)} at a glance`;
-  const glanceHeaderLink = html`<a href="#/log/${viewDate}" class="small glance-link">${hasGlanceData ? 'Edit log →' : isPastDay ? 'Log day →' : 'Log today →'}</a>`;
+  const glanceHeaderLink = html`<a href="#/sleep/log/${viewDate}" class="small glance-link">${hasGlanceData ? 'Edit log →' : isPastDay ? 'Log day →' : 'Log today →'}</a>`;
   const weekCardTitle = isPastDay ? `Week of ${shortDate(weekStartKey)}` : 'This week';
   const hmEndDate = viewDate >= S.addDays(today, -364) ? today : viewDate;
   const hmTitle =
@@ -102,9 +102,9 @@ export function renderDashboard(dateKey) {
         <p class="muted">${longDate(viewDate)}</p>
         <p class="motivation">${pastMessage}</p>
         <div class="hero-actions">
-          <a class="btn primary big" href="#/assist/${viewDate}">${ico('sparkles')} Assisted fill</a>
-          <a class="btn hero-ghost big" href="#/log/${viewDate}">${hasDayData ? html`${ico('edit')} Edit this day` : html`${ico('plus')} Full form`}</a>
-          <a class="btn hero-ghost big" href="#/dashboard">${ico('arrowLeft')} Back to today</a>
+          <a class="btn primary big" href="#/sleep/assist/${viewDate}">${ico('sparkles')} Assisted fill</a>
+          <a class="btn hero-ghost big" href="#/sleep/log/${viewDate}">${hasDayData ? html`${ico('edit')} Edit this day` : html`${ico('plus')} Full form`}</a>
+          <a class="btn hero-ghost big" href="#/sleep/dashboard">${ico('arrowLeft')} Back to today</a>
         </div>
       </div>
     </section>`
@@ -114,8 +114,8 @@ export function renderDashboard(dateKey) {
         <p class="muted">${longDate(today)}</p>
         <p class="motivation">${I.motivationMessage(ctx)}</p>
         <div class="hero-actions">
-          <a class="btn primary big" href="#/assist">${ico('sparkles')} Assisted fill</a>
-          <a class="btn hero-ghost big" href="#/log/${today}">${isLogged(today) ? html`${ico('edit')} Edit today` : html`${ico('plus')} Full form`}</a>
+          <a class="btn primary big" href="#/sleep/assist">${ico('sparkles')} Assisted fill</a>
+          <a class="btn hero-ghost big" href="#/sleep/log/${today}">${isLogged(today) ? html`${ico('edit')} Edit today` : html`${ico('plus')} Full form`}</a>
         </div>
       </div>
       ${
@@ -222,8 +222,8 @@ export function renderDashboard(dateKey) {
                 : 'Record last night’s bedtime and this morning’s wake-up to see today’s breakdown.'
             }</p>
             <div class="glance-empty-actions">
-              <a class="btn btn-sm primary" href="#/assist${isPastDay ? `/${viewDate}` : ''}">${ico('sparkles')} Assisted fill</a>
-              <a class="btn btn-sm" href="#/log/${viewDate}">${ico('plus')} Full form</a>
+              <a class="btn btn-sm primary" href="#/sleep/assist${isPastDay ? `/${viewDate}` : ''}">${ico('sparkles')} Assisted fill</a>
+              <a class="btn btn-sm" href="#/sleep/log/${viewDate}">${ico('plus')} Full form</a>
             </div>
           </div>`,
     })}

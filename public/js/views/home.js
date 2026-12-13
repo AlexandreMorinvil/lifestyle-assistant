@@ -1,20 +1,16 @@
 // @ts-check
-// The home page (#/home): greeting, then each category as a card with today's figures or as a 12-month summary.
-import * as Act from '../../shared/activity.js';
+// The home page (#/home): greeting, then each registered category as a card or 12-month summary.
 import * as I from '../../shared/insights.js';
-import * as S from '../../shared/stats.js';
 import { hideTooltip } from '../charts.js';
-import { context, entries } from '../core/data.js';
 import { longDate, todayKey } from '../core/dates.js';
 import { html, main, setHtml } from '../core/dom.js';
 import { saveHomeView } from '../core/prefs.js';
 import { state } from '../core/state.js';
 import { ico } from '../ui/icons.js';
 import { connectionBannerHtml } from '../ui/sync-status.js';
-import { ACTIVITY_HEATMAP_LEGEND, renderActivityHeatmap } from '../categories/move/heatmap.js';
-import { SLEEP_HEATMAP_LEGEND, renderSleepHeatmap } from '../categories/sleep/heatmap.js';
-import { scoreTrendTitle } from '../categories/sleep/metrics.js';
+import { categories, defaultCategoryHash } from '../categories/registry.js';
 /** @typedef {import('../core/dom.js').DataElement} DataElement */
+/** @typedef {import('../../shared/types.js').CategoryDefinition} CategoryDefinition */
 
 const TREND_META = {
   up: { icon: 'trendUp', label: 'Trending up' },
@@ -22,93 +18,28 @@ const TREND_META = {
   flat: { icon: 'trendFlat', label: 'Stable' },
 };
 
-// Add future categories (and their landing-page summaries) here as they are implemented.
-const CATEGORIES = [
-  {
-    id: 'sleep',
-    name: 'Sleep',
-    icon: 'moon',
-    route: '#/dashboard',
-    metrics: () => {
-      const ctx = context();
-      const today = todayKey();
-      const score = ctx.scores[today];
-      const trend = S.recentScoreTrend(entries(), state.settings, today);
-      return [
-        { label: 'Score', value: score == null ? '—' : `${score}` },
-        {
-          label: '14-day avg',
-          value: trend.average == null ? '—' : `${Math.round(trend.average)}`,
-          trend: trend.direction
-            ? {
-                direction: trend.direction,
-                title: scoreTrendTitle(trend, today),
-              }
-            : null,
-        },
-      ];
-    },
-    summary: {
-      subtitle: 'Sleep score – last 12 months',
-      legendHtml: SLEEP_HEATMAP_LEGEND,
-      render: (container) => renderSleepHeatmap(container),
-    },
-  },
-  {
-    id: 'activity',
-    name: 'Move',
-    icon: 'activity',
-    route: '#/move/overview',
-    metrics: () => {
-      const today = todayKey();
-      const obj = Act.activityObjectives(state.settings);
-      const todaySteps = Act.daySteps(entries(), today);
-      const week = Act.weekSummary(entries(), S.weekStart(today), state.settings, today);
-      const paceTrend =
-        week.loggedDays > 0
-          ? week.weeklyGoalMet || week.paceDelta >= 500
-            ? {
-                direction: 'up',
-                title: week.weeklyGoalMet
-                  ? `Weekly goal reached (${Act.formatSteps(week.totalSteps)} steps)`
-                  : `${Act.formatSteps(week.paceDelta)} steps ahead of weekly pace`,
-              }
-            : week.paceDelta > -1500
-              ? {
-                  direction: 'flat',
-                  title: `On pace (${week.activeDays}/${obj.activeDaysPerWeek} active days this week)`,
-                }
-              : null
-          : null;
-      return [
-        { label: 'Today', value: todaySteps == null ? '—' : Act.formatSteps(todaySteps) },
-        {
-          label: 'This week',
-          value: `${Act.formatCompactSteps(week.totalSteps)} / ${Act.formatCompactSteps(obj.weeklySteps)}`,
-          trend: paceTrend,
-        },
-      ];
-    },
-    summary: {
-      subtitle: 'Daily steps – last 12 months',
-      legendHtml: ACTIVITY_HEATMAP_LEGEND,
-      render: (container) => renderActivityHeatmap(container),
-    },
-  },
-];
-
+/** @param {CategoryDefinition} cat */
 function categoryCard(cat) {
-  const metrics = cat.metrics
-    ? html`<div class="cat-metrics">${cat.metrics().map((m) => {
-        const meta = m.trend && TREND_META[m.trend.direction];
-        const tip = meta ? m.trend.title || meta.label : '';
-        const arrow = meta
-          ? html`<span class="cat-trend cat-trend-${m.trend.direction}" title="${tip}" aria-label="${tip}">${ico(meta.icon)}</span>`
-          : '';
+  const href = defaultCategoryHash(cat);
+  const bg = cat.theme.cardBg;
+  const metrics = cat.homeCard?.metrics
+    ? html`<div class="cat-metrics">${cat.homeCard.metrics().map((m) => {
+        const trend = m.trend;
+        const meta = trend && TREND_META[trend.direction];
+        const tip = meta && trend ? trend.title || meta.label : '';
+        const arrow =
+          meta && trend
+            ? html`<span class="cat-trend cat-trend-${trend.direction}" title="${tip}" aria-label="${tip}">${ico(meta.icon)}</span>`
+            : '';
         return html`<div class="cat-metric"><span>${m.label}</span><b>${m.value}${arrow}</b></div>`;
       })}</div>`
     : '';
-  return html`<a href="${cat.route}" class="cat-card cat-${cat.id}" data-category="${cat.id}">
+  return html`<a
+    href="${href}"
+    class="cat-card ${cat.theme.className}${bg ? ' cat-themed' : ''}"
+    data-category="${cat.id}"
+    style="${bg ? `--cat-bg: ${bg}` : ''}"
+  >
     <div class="cat-head">
       <span class="cat-icon">${ico(cat.icon)}</span>
       <h3>${cat.name}</h3>
@@ -117,24 +48,32 @@ function categoryCard(cat) {
   </a>`;
 }
 
+/** @param {CategoryDefinition} cat */
 function summaryCard(cat) {
-  const hasSummary = Boolean(cat.summary?.render);
-  return html`<article class="card summary-card summary-${cat.id}" data-summary="${cat.id}">
-    <a href="${cat.route}" class="summary-head">
+  const href = defaultCategoryHash(cat);
+  const bg = cat.theme.cardBg;
+  const summary = cat.homeCard?.summary;
+  const hasSummary = Boolean(summary?.render);
+  return html`<article
+    class="card summary-card summary-${cat.id}${bg ? ' cat-themed' : ''}"
+    data-summary="${cat.id}"
+    style="${bg ? `--cat-bg: ${bg}` : ''}"
+  >
+    <a href="${href}" class="summary-head">
       <div class="summary-title">
         <span class="summary-icon">${ico(cat.icon)}</span>
         <div class="summary-title-text">
           <h3>${cat.name}</h3>
-          ${cat.summary?.subtitle ? html`<span class="summary-sub">${cat.summary.subtitle}</span>` : ''}
+          ${summary?.subtitle ? html`<span class="summary-sub">${summary.subtitle}</span>` : ''}
         </div>
       </div>
       <span class="summary-open"><span>Open</span>${ico('chevronRight')}</span>
     </a>
     ${
-      hasSummary
+      hasSummary && summary
         ? html`
     <div class="summary-body">
-      ${cat.summary.legendHtml ? html`<div class="summary-legend">${cat.summary.legendHtml}</div>` : ''}
+      ${summary.legendHtml ? html`<div class="summary-legend">${summary.legendHtml}</div>` : ''}
       <div id="home-summary-${cat.id}" class="scroll-x"></div>
     </div>`
         : ''
@@ -169,8 +108,8 @@ export function renderHome() {
     </div>
     ${
       isSummary
-        ? html`<div class="summary-stack">${CATEGORIES.map(summaryCard)}</div>`
-        : html`<div class="category-grid">${CATEGORIES.map(categoryCard)}</div>`
+        ? html`<div class="summary-stack">${categories.map(summaryCard)}</div>`
+        : html`<div class="category-grid">${categories.map(categoryCard)}</div>`
     }
   </section>`,
   );
@@ -185,9 +124,9 @@ export function renderHome() {
   });
 
   if (isSummary) {
-    for (const cat of CATEGORIES) {
-      if (cat.summary?.render) {
-        cat.summary.render(document.getElementById(`home-summary-${cat.id}`));
+    for (const cat of categories) {
+      if (cat.homeCard?.summary?.render) {
+        cat.homeCard.summary.render(document.getElementById(`home-summary-${cat.id}`));
       }
     }
   }

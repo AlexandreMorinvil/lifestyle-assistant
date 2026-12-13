@@ -1,17 +1,12 @@
 // @ts-check
-// The settings hub (#/settings): one card per settings page, with its current status.
-import * as Act from '../../../shared/activity.js';
+// The settings hub (#/settings): one card per registered category with settings, plus Android and backend cards.
 import { store } from '../../core/data.js';
 import { html, main, setHtml } from '../../core/dom.js';
-import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
 import { androidPermissionsSummaryBadge, backendStatusBadge, refreshAndroidBadgeSlot } from '../../ui/status-badges.js';
-import { sleepRemindersStatusBadge } from '../../categories/sleep/reminders-settings.js';
+import { categories } from '../../categories/registry.js';
 
 export function renderSettingsHub() {
-  const sleepBadge = sleepRemindersStatusBadge();
-  const actObj = Act.activityObjectives(state.settings);
-  const activityBadge = html`<span class="rem-badge rem-badge-muted">${Act.formatCompactSteps(actObj.dailyGoal)}/day · ${Act.formatCompactSteps(actObj.weeklySteps)}/wk</span>`;
   const androidBadge = androidPermissionsSummaryBadge();
   const cfg = store.getConnectionConfig();
   const syncInfo = store.getStatus();
@@ -25,6 +20,25 @@ export function renderSettingsHub() {
     }
   }
 
+  const categoryCards = categories
+    .filter((cat) => Boolean(cat.settings))
+    .map((cat) => {
+      const settings = /** @type {NonNullable<typeof cat.settings>} */ (cat.settings);
+      const bg = cat.theme.cardBg;
+      return html`
+      <a href="#/settings/${cat.id}" class="settings-card">
+        <span class="settings-card-ico${bg ? ' cat-themed' : ''}" style="${bg ? `--cat-bg: ${bg}` : ''}">${ico(cat.icon)}</span>
+        <div class="settings-card-body">
+          <div class="settings-card-head">
+            <h3>${settings.hubTitle}</h3>
+            ${settings.hubBadge ? settings.hubBadge() : ''}
+          </div>
+          <p class="muted small">${settings.hubDescription}</p>
+        </div>
+        <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
+      </a>`;
+    });
+
   setHtml(
     main,
     html`
@@ -33,29 +47,7 @@ export function renderSettingsHub() {
     <p class="muted">Choose a settings category to configure this device.</p>
 
     <div class="settings-list">
-      <a href="#/settings/sleep" class="settings-card">
-        <span class="settings-card-ico is-sleep">${ico('moon')}</span>
-        <div class="settings-card-body">
-          <div class="settings-card-head">
-            <h3>Sleep settings</h3>
-            ${sleepBadge}
-          </div>
-          <p class="muted small">Sleep objectives, Android wind-down &amp; bedtime reminders, overnight sleep guard, and permissions.</p>
-        </div>
-        <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
-      </a>
-
-      <a href="#/settings/move" class="settings-card">
-        <span class="settings-card-ico is-activity">${ico('activity')}</span>
-        <div class="settings-card-body">
-          <div class="settings-card-head">
-            <h3>Move goals</h3>
-            ${activityBadge}
-          </div>
-          <p class="muted small">Daily &amp; peak step goals, weekly volume and active-days rhythm, and distance estimates.</p>
-        </div>
-        <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
-      </a>
+      ${categoryCards}
 
       <a href="#/settings/android" class="settings-card">
         <span class="settings-card-ico is-android">${ico('smartphone')}</span>

@@ -23,8 +23,9 @@ import { renderAndroidPermissionsContent } from '../views/settings/permissions.j
 
 function handleNativeSleepAction(action) {
   if (action !== 'log_sleep') return;
-  if (currentRoute().view !== 'dashboard' || currentRoute().arg) {
-    location.hash = '#/dashboard';
+  const cur = currentRoute();
+  if (cur.category?.id !== 'sleep' || cur.route?.path !== 'dashboard' || cur.arg) {
+    location.hash = '#/sleep/dashboard';
   }
   const now = new Date();
   const nightKey = R.currentNightKey(now);

@@ -14,6 +14,11 @@ All notable changes to this project are listed here. The format follows
 - `LOG_LEVEL` (`error`, `warn`, `info`, `debug`) and `LOG_FORMAT` (`text`, `json`) settings. Log lines now carry a
   timestamp and a level; at `debug`, each API request is logged with its method, path, status and duration.
 - `.env.example` lists every setting with its default.
+- Category architecture: Sleep and Move are now defined through the `CategoryDefinition` contract in
+  `public/shared/categories.js` and `public/js/categories/registry.js`, driving the router, sidebar, home page, theme,
+  settings hub and CSV export without category-specific branches. See `docs/adding-a-category.md`.
+- API: `DELETE /api/v1/entries/:dateKey` now accepts `?category=<id>` (for example `sleep` or `move`) or
+  `?fields=a,b`, and the `entry.delete` sync mutation accepts optional `category` or `fields`.
 
 ### Changed
 
@@ -33,11 +38,18 @@ All notable changes to this project are listed here. The format follows
   mutation is recognised for that long; before, the ids were kept forever.
 - The web client's stylesheet `public/app.css` is now five files in `public/css/` (base, components, pages, sleep,
   move), loaded in that order. Rules for classes that no page uses were removed. The pages look the same.
+- Sleep pages now live under `#/sleep/<page>` (`#/sleep/dashboard`, `#/sleep/stats`, `#/sleep/history`, `#/sleep/log`,
+  `#/sleep/assist`), matching Move (`#/move/overview`, `#/move/trends`). Every previous address (`#/dashboard`,
+  `#/stats`, `#/history`, `#/log`, `#/assist`, `#/goals`, `#/activity/*`, `#/move/stats`, `#/move/history`,
+  `#/settings/activity`) still works and redirects cleanly to its canonical address.
 
 ### Deprecated
 
 - The `ht.serverUrl`, `ht.apiToken` and `ht.clientId` browser storage keys from the Habit Tracker era. They are still
   copied to the `la.*` keys on first read; this migration will be removed after 2027-12-11.
+- Calling `DELETE /api/v1/entries/:dateKey` (or the `entry.delete` sync mutation) without `category` or `fields`. It
+  still clears `sleep` fields for backwards compatibility; pass `?category=sleep` (or `category: "sleep"`) explicitly
+  instead.
 
 ### Fixed
 

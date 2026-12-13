@@ -1533,11 +1533,8 @@ body.modal-open {
   color: var(--app-accent);
   font-size: 1.15rem;
 }
-.sidebar-item[data-sidebar-route='sleep'] .sidebar-item-ico {
-  color: var(--sleep-accent);
-}
-.sidebar-item[data-sidebar-route='move'] .sidebar-item-ico {
-  color: var(--move-accent);
+.sidebar-item[data-sidebar-cat] .sidebar-item-ico {
+  color: var(--cat-accent, var(--accent));
 }
 .sidebar-item.active .sidebar-item-ico {
   background: var(--accent);

@@ -76,12 +76,8 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.summary-sleep .summary-head {
-  background: var(--cat-sleep-bg);
-  color: #fff;
-}
-.summary-activity .summary-head {
-  background: var(--cat-activity-bg);
+.summary-card.cat-themed .summary-head {
+  background: var(--cat-bg, var(--accent-soft));
   color: #fff;
 }
 .summary-title {
@@ -185,17 +181,12 @@
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.cat-sleep {
-  background: var(--cat-sleep-bg);
+.cat-card.cat-themed {
+  background: var(--cat-bg, var(--card));
   border-color: transparent;
   color: #fff;
 }
-.cat-activity {
-  background: var(--cat-activity-bg);
-  border-color: transparent;
-  color: #fff;
-}
-.cat-activity:hover {
+.cat-move:hover {
   box-shadow: 0 12px 28px rgba(153, 27, 27, 0.32);
 }
 .cat-head {
@@ -328,12 +319,8 @@
   justify-content: center;
   font-size: 1.4rem;
 }
-.settings-card-ico.is-sleep {
-  background: var(--cat-sleep-bg);
-  color: #fff;
-}
-.settings-card-ico.is-activity {
-  background: var(--cat-activity-bg);
+.settings-card-ico.cat-themed {
+  background: var(--cat-bg, var(--accent-soft));
   color: #fff;
 }
 .settings-card-ico.is-android {
