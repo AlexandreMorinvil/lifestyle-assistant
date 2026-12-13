@@ -5,7 +5,7 @@ import * as R from '../../shared/reminders.js';
 import * as Reminders from '../reminders.js';
 import { entries, refreshStateFromStore, saveEntries, store, syncAndroidRemindersSoon } from '../core/data.js';
 import { clockTime } from '../core/dates.js';
-import { READ_ONLY_VIEWS, ROUTES, currentRoute } from '../core/router.js';
+import { currentRoute, rerenderIfReadOnly } from '../core/router.js';
 import { closeTopOverlay } from '../ui/overlays.js';
 import {
   bedtimeConfirmDetail,
@@ -80,8 +80,7 @@ async function drainPendingSleepGuardEvents() {
 
   if (Object.keys(localUpdates).length) {
     await saveEntries(localUpdates);
-    const { view, arg } = currentRoute();
-    if (READ_ONLY_VIEWS.has(view)) ROUTES[view](arg);
+    rerenderIfReadOnly();
     toast(summaries.length === 1 ? summaries[0] : `Applied ${summaries.length} overnight sleep updates`);
   }
 
@@ -89,8 +88,7 @@ async function drainPendingSleepGuardEvents() {
     const ok = await store.syncNow();
     if (ok) {
       refreshStateFromStore();
-      const { view, arg } = currentRoute();
-      if (READ_ONLY_VIEWS.has(view)) ROUTES[view](arg);
+      rerenderIfReadOnly();
     }
   }
 }
