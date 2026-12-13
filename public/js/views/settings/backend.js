@@ -2,7 +2,7 @@
 // Backend connection (#/settings/backend): server URL, API token, connection test and manual sync.
 import { normalizeServerUrl } from '../../config.js';
 import { refreshStateFromStore, store } from '../../core/data.js';
-import { esc, main } from '../../core/dom.js';
+import { html, main, setHtml } from '../../core/dom.js';
 import { ico } from '../../ui/icons.js';
 import { backendStatusBadge } from '../../ui/status-badges.js';
 import { syncNowWithToast } from '../../ui/sync-status.js';
@@ -14,31 +14,33 @@ export function renderBackendSettings() {
   const lastSyncLabel = syncInfo.lastSyncedAt ? new Date(syncInfo.lastSyncedAt).toLocaleString() : 'Never';
   const badge = backendStatusBadge(syncInfo);
 
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   <div class="settings-nav-top">
     <a class="btn btn-sm" href="#/settings">${ico('arrowLeft')} Settings</a>
   </div>
   <div class="page-head">
     <h1>${ico('server')} Backend connection</h1>
-    <span class="rem-badge ${badge.cls}">${esc(badge.label)}</span>
+    <span class="rem-badge ${badge.cls}">${badge.label}</span>
   </div>
   <section class="card">
     <div class="card-head">
       <h3>Server connection &amp; multi-device sync</h3>
-      <span class="small muted">Rev ${syncInfo.lastSyncedRev} · Pending: ${syncInfo.pendingCount} · Last synced: ${esc(lastSyncLabel)}</span>
+      <span class="small muted">Rev ${syncInfo.lastSyncedRev} · Pending: ${syncInfo.pendingCount} · Last synced: ${lastSyncLabel}</span>
     </div>
     <p class="muted small">${
       cfg.isNative
-        ? 'Enter your private Tailscale server URL (e.g. <code>https://lifestyle-assistant.&lt;tailnet&gt;.ts.net</code>) to synchronize this tablet with your server.'
+        ? html`Enter your private Tailscale server URL (e.g. <code>https://lifestyle-assistant.&lt;tailnet&gt;.ts.net</code>) to synchronize this tablet with your server.`
         : 'Leave Server URL blank when opening this app directly from your server. On a tablet app, enter your Tailscale HTTPS URL.'
     }</p>
     <form id="conn-form" class="conn-form">
       <div class="grid cards2">
         <label>Server URL
-          <input type="url" name="serverUrl" value="${esc(cfg.serverUrl)}" placeholder="${cfg.isNative ? 'https://lifestyle-assistant.tailnet.ts.net' : 'Same origin (blank)'}">
+          <input type="url" name="serverUrl" value="${cfg.serverUrl}" placeholder="${cfg.isNative ? 'https://lifestyle-assistant.tailnet.ts.net' : 'Same origin (blank)'}">
         </label>
         <label>API Bearer Token <span class="muted small">(optional)</span>
-          <input type="password" name="apiToken" value="${esc(cfg.apiToken)}" placeholder="Leave blank if API_TOKEN is not set" autocomplete="off">
+          <input type="password" name="apiToken" value="${cfg.apiToken}" placeholder="Leave blank if API_TOKEN is not set" autocomplete="off">
         </label>
       </div>
       <div class="row">
@@ -46,9 +48,10 @@ export function renderBackendSettings() {
         <button type="button" class="btn" id="conn-test">Test connection</button>
         <button type="button" class="btn" id="conn-sync">Sync now</button>
       </div>
-      <p class="muted small" id="conn-msg">Device ID: <code>${esc(cfg.clientId)}</code>${syncInfo.lastError ? ` · Last issue: ${esc(syncInfo.lastError)}` : ''}</p>
+      <p class="muted small" id="conn-msg">Device ID: <code>${cfg.clientId}</code>${syncInfo.lastError ? ` · Last issue: ${syncInfo.lastError}` : ''}</p>
     </form>
-  </section>`;
+  </section>`,
+  );
 
   const connForm = /** @type {HTMLFormElement} */ (document.getElementById('conn-form'));
   const connMsg = /** @type {HTMLElement} */ (document.getElementById('conn-msg'));

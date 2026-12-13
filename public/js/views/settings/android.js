@@ -1,7 +1,7 @@
 // @ts-check
 // Android settings (#/settings/android): links to the Android pages, such as permissions.
 import * as P from '../../../shared/permissions.js';
-import { esc, main } from '../../core/dom.js';
+import { html, main, setHtml } from '../../core/dom.js';
 import { ico } from '../../ui/icons.js';
 import { androidPermissionsSummaryBadge, refreshAndroidBadgeSlot } from '../../ui/status-badges.js';
 
@@ -10,7 +10,9 @@ export function renderAndroidSettingsHub() {
   const groupTitles = P.listPermissionGroups().map((g) => g.title);
   const groupSummary = groupTitles.length ? `Currently used by: ${groupTitles.join(', ')}.` : '';
 
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   <div class="settings-hub">
     <div class="settings-nav-top">
       <a class="btn btn-sm" href="#/settings">${ico('arrowLeft')} Settings</a>
@@ -28,12 +30,13 @@ export function renderAndroidSettingsHub() {
             <h3>Permissions</h3>
             <span id="android-perms-hub-badge">${androidBadge}</span>
           </div>
-          <p class="muted small">Centralized Android permissions requested across all features of the app. ${esc(groupSummary)}</p>
+          <p class="muted small">Centralized Android permissions requested across all features of the app. ${groupSummary}</p>
         </div>
         <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
       </a>
     </div>
-  </div>`;
+  </div>`,
+  );
 
   refreshAndroidBadgeSlot('android-perms-hub-badge');
 }
