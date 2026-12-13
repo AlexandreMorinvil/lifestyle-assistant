@@ -43,7 +43,7 @@ test('Static files are served with the right MIME type and cache policy', async 
       ['/', 'text/html; charset=utf-8', 'no-store'],
       ['/index.html', 'text/html; charset=utf-8', 'no-store'],
       ['/js/app.js', 'text/javascript; charset=utf-8', 'no-store'],
-      ['/app.css', 'text/css; charset=utf-8', 'no-store'],
+      ['/css/base.css', 'text/css; charset=utf-8', 'no-store'],
       ['/manifest.webmanifest', 'application/manifest+json', 'no-store'],
       ['/icon.svg', 'image/svg+xml', 'no-store'],
       // The service worker must be revalidated so updates are picked up.

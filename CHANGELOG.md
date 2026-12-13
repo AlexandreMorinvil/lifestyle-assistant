@@ -18,6 +18,8 @@ All notable changes to this project are listed here. The format follows
 - The web client builds every page with an `html` tagged template that escapes each value it is given, and writes
   markup only through one function that accepts nothing else. Before, each page had to remember to escape user text
   itself. The pages look the same.
+- The web client's stylesheet `public/app.css` is now five files in `public/css/` (base, components, pages, sleep,
+  move), loaded in that order. Rules for classes that no page uses were removed. The pages look the same.
 
 ### Deprecated
 
