@@ -149,7 +149,7 @@ test('Move goals saves to the server, and resets to the defaults', async ({ page
   // The switch's input is visually hidden: click its label, as a person would.
   await page.locator('label.rem-toggle', { has: page.locator('#act-show-dist') }).click();
   await expect(page.locator('#act-show-dist')).not.toBeChecked();
-  await expect(page.locator('#act-dist-options')).toHaveAttribute('hidden');
+  await expect(page.locator('#act-dist-options')).toBeHidden();
   await form.locator('[name="dailyGoal"]').fill('8000');
   await page.locator('#act-sync-7x').click();
   await expect(page.locator('#act-weekly-steps')).toHaveValue('56000');
@@ -160,13 +160,13 @@ test('Move goals saves to the server, and resets to the defaults', async ({ page
   await expect
     .poll(objectives)
     .toMatchObject({ goal: 8000, weeklySteps: 56000, activeDaysPerWeek: 4, showDistance: false });
-  await expect(page.locator('#act-dist-options')).toHaveAttribute('hidden');
+  await expect(page.locator('#act-dist-options')).toBeHidden();
 
   page.once('dialog', (dialog) => dialog.accept());
   await page.locator('#reset').click();
   await expect(page.locator('#toasts')).toContainText('Move goals reset');
   await expect(form.locator('[name="dailyGoal"]')).toHaveValue('7000');
-  await expect(page.locator('#act-dist-options')).not.toHaveAttribute('hidden');
+  await expect(page.locator('#act-dist-options')).toBeVisible();
   // A reset removes the stored Move goals, so the defaults apply again.
   await expect.poll(objectives).toBeNull();
 });
