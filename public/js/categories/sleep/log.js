@@ -128,7 +128,7 @@ export function renderLog(key) {
     try {
       await saveEntries({ [prevKey]: nextPrev, [key]: nextCur });
     } catch (err) {
-      return toast(`Could not save: ${esc(err.message)}`, 'error');
+      return toast(`Could not save: ${err.message}`, 'error');
     }
     toast('Saved!');
     renderLog(key);
@@ -154,7 +154,7 @@ export function renderLog(key) {
         toast('Day deleted');
         renderLog(key);
       } catch (err) {
-        toast(`Could not delete: ${esc(err.message)}`, 'error');
+        toast(`Could not delete: ${err.message}`, 'error');
       }
     };
 }

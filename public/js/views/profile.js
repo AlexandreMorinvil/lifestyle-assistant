@@ -32,7 +32,7 @@ export function renderProfile() {
       await saveSettings({ profile: { name: String(f.get('name') || '').trim() } });
       toast('Profile saved');
     } catch (err) {
-      toast(`Could not save: ${esc(err.message)}`, 'error');
+      toast(`Could not save: ${err.message}`, 'error');
     }
   };
   form.onsubmit = (ev) => {

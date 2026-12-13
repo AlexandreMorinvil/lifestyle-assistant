@@ -69,7 +69,7 @@ export function renderGoals() {
       await saveSettings({ objectives: objectivesPatch });
       toast('Objectives saved');
     } catch (err) {
-      toast(`Could not save: ${esc(err.message)}`, 'error');
+      toast(`Could not save: ${err.message}`, 'error');
     }
   };
 }

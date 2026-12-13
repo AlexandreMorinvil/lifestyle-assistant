@@ -375,7 +375,7 @@ export function renderDashboard(dateKey) {
         await commitQuickStamp(liveAction);
       } catch (err) {
         quickBtn.disabled = false;
-        toast(`Could not save: ${esc(err.message)}`, 'error');
+        toast(`Could not save: ${err.message}`, 'error');
       }
     };
   }

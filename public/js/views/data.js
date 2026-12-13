@@ -92,10 +92,10 @@ export function renderData() {
       const res = await store.importBackup(doc, { importSettings });
       refreshStateFromStore();
       const msg = res.mode === 'offline-queued' ? `Imported ${n} days offline (queued to sync)` : `Imported ${n} days`;
-      toast(res.backup ? `${msg}. Previous data saved as ${esc(res.backup)}` : msg);
+      toast(res.backup ? `${msg}. Previous data saved as ${res.backup}` : msg);
       renderData();
     } catch (err) {
-      toast(`Import failed: ${esc(err.message)}`, 'error');
+      toast(`Import failed: ${err.message}`, 'error');
     }
   };
 }

@@ -168,7 +168,7 @@ export function openSleepScreenModal({ time, startWithDefer = false, onComplete,
           n.disabled = false;
         },
       );
-      toast(`Could not save: ${esc(err.message)}`, 'error');
+      toast(`Could not save: ${err.message}`, 'error');
     }
   };
 

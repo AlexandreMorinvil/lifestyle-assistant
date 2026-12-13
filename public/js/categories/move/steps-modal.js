@@ -128,7 +128,7 @@ export function openStepsModal({ key, onSaved }) {
         modal.querySelectorAll('button, input').forEach((/** @type {HTMLButtonElement | HTMLInputElement} */ n) => {
           n.disabled = false;
         });
-        toast(`Could not save: ${esc(err.message)}`, 'error');
+        toast(`Could not save: ${err.message}`, 'error');
       }
     };
 

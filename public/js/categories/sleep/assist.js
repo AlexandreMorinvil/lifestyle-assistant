@@ -444,7 +444,7 @@ export function renderAssist(targetKey) {
       try {
         await saveEntries(touched);
       } catch (err) {
-        return toast(`Could not save: ${esc(err.message)}`, 'error');
+        return toast(`Could not save: ${err.message}`, 'error');
       }
       toast('Saved!');
       location.hash = dashboardHash(effectiveKey);

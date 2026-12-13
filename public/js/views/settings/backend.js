@@ -64,7 +64,7 @@ export function renderBackendSettings() {
       renderBackendSettings();
     } else {
       const msg = res.status?.lastError || 'Could not sync with server';
-      toast(esc(msg), 'warn');
+      toast(msg, 'warn');
       renderBackendSettings();
     }
   };
@@ -84,7 +84,7 @@ export function renderBackendSettings() {
       }
     } catch (err) {
       connMsg.textContent = `Connection failed: ${err.message}`;
-      toast(`Connection failed: ${esc(err.message)}`, 'error');
+      toast(`Connection failed: ${err.message}`, 'error');
     }
   };
   /** @type {HTMLElement} */ (document.getElementById('conn-sync')).onclick = async () => {
