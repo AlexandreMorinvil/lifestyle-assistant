@@ -14,6 +14,10 @@ import { renderHistory } from '../categories/sleep/history.js';
 import { renderLog } from '../categories/sleep/log.js';
 import { renderGoals } from '../categories/sleep/objectives.js';
 import { renderStats } from '../categories/sleep/stats.js';
+import { renderData } from '../views/data.js';
+import { renderHome } from '../views/home.js';
+import { renderProfile } from '../views/profile.js';
+import { renderSettings } from '../views/settings/routes.js';
 
 const CATEGORY_NAV_TABS = {
   sleep: [
@@ -46,10 +50,13 @@ function syncCategoryNav(category, activeView) {
 
 /**
  * Page renderers by the first hash segment (`#/dashboard` → `dashboard`), each called as `render(arg, sub)`.
- * Pages that are still in app.js are added by registerRoutes() at startup.
  * @type {Record<string, (arg?: string, sub?: string) => unknown>}
  */
 export const ROUTES = {
+  home: renderHome,
+  profile: renderProfile,
+  data: renderData,
+  settings: renderSettings,
   dashboard: renderDashboard,
   log: renderLog,
   assist: renderAssist,
@@ -59,11 +66,6 @@ export const ROUTES = {
   move: renderActivity,
   activity: renderActivity,
 };
-
-/** @param {Record<string, (arg?: string, sub?: string) => unknown>} routes */
-export function registerRoutes(routes) {
-  Object.assign(ROUTES, routes);
-}
 
 export function currentRoute() {
   const [, name = 'home', arg, sub] = location.hash.split('/');

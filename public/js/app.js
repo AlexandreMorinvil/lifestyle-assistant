@@ -5,7 +5,7 @@ import { entries, load, refreshStateFromStore, saveEntries, store, syncAndroidRe
 import { isValidDateKey } from './core/dates.js';
 import { bindView, esc, main } from './core/dom.js';
 import { loadPrefs } from './core/prefs.js';
-import { ROUTES, currentRoute, registerRoutes, route, setupResizeRerender } from './core/router.js';
+import { ROUTES, currentRoute, route, setupResizeRerender } from './core/router.js';
 import { state } from './core/state.js';
 import { ico } from './ui/icons.js';
 import { setupKeyBindings } from './ui/keys.js';
@@ -20,25 +20,14 @@ import { renderActivityOverview } from './categories/move/overview.js';
 import { renderDashboard } from './categories/sleep/dashboard.js';
 import { renderAndroidRemindersCard } from './categories/sleep/reminders-settings.js';
 import { renderSleepSettingsHub } from './categories/sleep/settings.js';
-import { renderData } from './views/data.js';
-import { renderHome } from './views/home.js';
-import { renderProfile } from './views/profile.js';
 import { renderSettingsHub } from './views/settings/hub.js';
 import { renderAndroidPermissionsContent } from './views/settings/permissions.js';
-import { renderSettings } from './views/settings/routes.js';
 
 // ---------------- startup ----------------
 
 bindView();
 
 loadPrefs();
-
-registerRoutes({
-  home: renderHome,
-  profile: renderProfile,
-  data: renderData,
-  settings: renderSettings,
-});
 
 window.addEventListener('hashchange', route);
 
