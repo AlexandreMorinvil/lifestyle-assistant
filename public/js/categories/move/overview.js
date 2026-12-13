@@ -1,6 +1,7 @@
 // @ts-check
 // The Move overview (#/move/overview and #/move/overview/<date>): a day's steps, the week's bars and pace, the weekly streak.
 import * as Act from '../../../shared/activity.js';
+import * as I from '../../../shared/insights.js';
 import * as S from '../../../shared/stats.js';
 import { ring } from '../../charts.js';
 import { activityOverviewHash, entries } from '../../core/data.js';
@@ -49,7 +50,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
 
   const name = state.settings.profile.name;
   const hour = new Date().getHours();
-  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greet = I.greeting(hour, name);
   const yesterday = S.addDays(today, -1);
   const prevDay = S.addDays(viewDate, -1);
   const nextDay = S.addDays(viewDate, 1);
@@ -146,7 +147,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
     <div class="act-hero-body">
       <div class="act-hero-left">
         <div class="act-hero-head">
-          <h1>${isPastDay ? esc(pastHeading) : `${greet}${name ? `, ${esc(name)}` : ''}`}</h1>
+          <h1>${esc(isPastDay ? pastHeading : greet)}</h1>
           <p class="muted act-hero-date">${longDate(viewDate)}</p>
         </div>
         <button type="button" id="act-today-edit" class="act-hero-count-btn" title="${isPastDay ? 'Tap to log or update steps for this day' : "Tap to log or update today's steps"}">

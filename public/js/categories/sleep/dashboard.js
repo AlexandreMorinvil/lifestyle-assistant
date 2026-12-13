@@ -56,7 +56,7 @@ export function renderDashboard(dateKey) {
   const now = new Date();
   const hour = now.getHours();
   const nowHHMM = `${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greet = I.greeting(hour, name);
   const quickAction = isPastDay ? null : A.quickStampAction(e, { today, hour, time: nowHHMM });
   const quickIcon = quickAction?.mode === 'wake' ? 'sun' : quickAction?.mode === 'outOfBed' ? 'outOfBed' : 'moonStars';
 
@@ -111,7 +111,7 @@ export function renderDashboard(dateKey) {
     </section>`
     : `<section class="hero hero-sleep${quickAction ? ' hero-split' : ''}">
       <div class="hero-main">
-        <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
+        <h1>${esc(greet)}</h1>
         <p class="muted">${longDate(today)}</p>
         <p class="motivation">${I.motivationMessage(ctx)}</p>
         <div class="hero-actions">
