@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { openLocalDb } from '../../public/js/db.js';
+import { replaySleepEvent } from '../../public/js/reminders.js';
 import { createSyncStore } from '../../public/js/sync.js';
 import { jsonRequest, startTestServer } from '../helpers/server.mjs';
 
@@ -348,4 +349,46 @@ test('updateConnection to another server clears the cached data but keeps pendin
     store.destroy();
     await other.cleanup();
   }
+});
+
+test('Sleep Guard queues failed reads in order with the screen-off time and retries each id once', async () => {
+  const store = await openStore();
+  net.offline = true;
+  const morningKey = '2026-12-10';
+  const first = {
+    id: 'screen-1',
+    morningKey,
+    durationMin: 4,
+    note: 'One',
+    endedAtMs: Date.parse('2026-12-10T01:05:02Z'),
+  };
+  const second = { ...first, id: 'screen-2', durationMin: 3, note: 'Two', endedAtMs: first.endedAtMs + 900000 };
+  await replaySleepEvent(store, first);
+  await replaySleepEvent(store, first);
+  await replaySleepEvent(store, second);
+  assert.equal(store.doc.entries[morningKey].disruptedMin, 7);
+  assert.equal(store.doc.entries[morningKey].sleepNote, 'One · Two');
+  const snapshot = await (await openLocalDb()).loadSnapshot();
+  assert.deepEqual(snapshot.outbox.map((m) => m.id).sort(), ['screen-1', 'screen-2']);
+  assert.equal(snapshot.outbox.find((m) => m.id === 'screen-1').clientUpdatedAt, '2026-12-10T01:05:02.000Z');
+  store.destroy();
+  net.offline = false;
+  await openStore();
+  assert.equal((await serverEntry(morningKey)).disruptedMin, 7);
+});
+
+test('Sleep Guard replays an unanswered PATCH without doubling minutes or replacing a later edit', async () => {
+  const targetKey = '2026-12-10';
+  const fields = { disrupted: true, disruptedMin: 9, sleepNote: 'Phone' };
+  const edit = '2026-12-10T01:01:00.000Z';
+  const url = srv.baseUrl + '/api/v1/entries/' + targetKey;
+  await realFetch(url, jsonRequest('PATCH', { fields, clientUpdatedAt: edit }));
+  await realFetch(
+    url,
+    jsonRequest('PATCH', { fields: { sleepNote: 'Later' }, clientUpdatedAt: '2026-12-10T02:00:00.000Z' }),
+  );
+  const store = await openStore();
+  await replaySleepEvent(store, { id: 'lost-response', endedAtMs: Date.parse(edit), targetKey, fields });
+  await store.syncNow();
+  assert.deepEqual(await serverEntry(targetKey), { ...fields, sleepNote: 'Later' });
 });

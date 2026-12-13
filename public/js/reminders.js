@@ -156,15 +156,46 @@ export async function consumePendingSleepAction() {
   }
 }
 
-export async function consumePendingSleepEvents() {
+export async function getPendingSleepEvents() {
   const plugin = getPlugin();
   if (!plugin) return [];
   try {
-    const res = await plugin.consumePendingSleepEvents();
+    const res = await plugin.getPendingSleepEvents();
     return Array.isArray(res?.events) ? res.events : [];
   } catch {
     return [];
   }
+}
+
+export async function acknowledgeSleepEvents(ids) {
+  await getPlugin()?.acknowledgeSleepEvents({ ids });
+}
+
+// Reuse absolute fields after a lost PATCH response. When GET failed, add the session
+// to the current local morning instead. Older APKs queued only the raw event.
+export async function replaySleepEvent(store, event) {
+  const entries = store.doc.entries;
+  let { targetKey, fields } = event;
+  let summary;
+  if (fields && targetKey) {
+    summary = fields.bedtime ? 'Updated bedtime to ' + fields.bedtime : 'Logged overnight sleep interruption';
+  } else if (event.durationMin != null && event.morningKey && event.note) {
+    targetKey = event.morningKey;
+    fields = R.interruptionFields(entries[targetKey], event.durationMin, event.note);
+    summary = 'Logged overnight sleep interruption';
+  } else {
+    const result = R.applySleepGuardEvent(entries, event);
+    if (!result) return null;
+    targetKey = result.targetKey;
+    summary = result.summary;
+    const updated = result.updatedEntries[targetKey];
+    fields =
+      result.kind === 'bedtime_updated'
+        ? { bedtime: updated.bedtime }
+        : { disrupted: true, disruptedMin: updated.disruptedMin, sleepNote: updated.sleepNote };
+  }
+  await store.commitEntryPatch(targetKey, fields, event.id, event.endedAtMs);
+  return summary;
 }
 
 export function onAndroidSleepAction(callback) {

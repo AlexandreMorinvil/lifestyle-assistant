@@ -54,42 +54,32 @@ function handleNativeSleepAction(action) {
   });
 }
 
+let draining = false;
+
 async function drainPendingSleepGuardEvents() {
-  if (!Reminders.isAndroidRemindersSupported()) return;
-  const events = await Reminders.consumePendingSleepEvents();
-  if (!events.length) return;
-
-  let needsServerPull = false;
-  const workingEntries = { ...entries() };
-  const localUpdates = {};
-  const summaries = [];
-
-  for (const ev of events) {
-    if (ev.pushedToServer) {
-      needsServerPull = true;
-      continue;
+  if (draining || !Reminders.isAndroidRemindersSupported()) return;
+  draining = true;
+  try {
+    const events = await Reminders.getPendingSleepEvents();
+    if (!events.length) return;
+    if (events.some((event) => event.pushedToServer)) await store.syncNow();
+    const summaries = [];
+    for (const event of events) {
+      if (event.pushedToServer) continue;
+      const summary = await Reminders.replaySleepEvent(store, event);
+      if (summary) summaries.push(summary);
     }
-    const res = R.applySleepGuardEvent(workingEntries, ev);
-    if (!res) continue;
-    for (const [k, updated] of Object.entries(res.updatedEntries)) {
-      workingEntries[k] = updated;
-      localUpdates[k] = updated;
-    }
-    if (res.summary) summaries.push(res.summary);
-  }
-
-  if (Object.keys(localUpdates).length) {
-    await saveEntries(localUpdates);
+    // Only remove the events we read, after IndexedDB has accepted their mutations.
+    await Reminders.acknowledgeSleepEvents(events.map((event) => event.id));
+    refreshStateFromStore();
     rerenderIfReadOnly();
-    toast(summaries.length === 1 ? summaries[0] : `Applied ${summaries.length} overnight sleep updates`);
-  }
-
-  if (needsServerPull) {
-    const ok = await store.syncNow();
-    if (ok) {
-      refreshStateFromStore();
-      rerenderIfReadOnly();
+    if (summaries.length) {
+      toast(summaries.length === 1 ? summaries[0] : `Applied ${summaries.length} overnight sleep updates`);
     }
+  } catch {
+    toast('Could not save overnight sleep updates. Will retry on resume.');
+  } finally {
+    draining = false;
   }
 }
 

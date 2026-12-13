@@ -195,14 +195,12 @@ public class SleepReminderPlugin extends Plugin {
     @PluginMethod
     public void openOverlaySettings(PluginCall call) {
         Context ctx = getContext();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Intent intent = new Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:" + ctx.getPackageName())
-            );
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(intent);
-        }
+        Intent intent = new Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:" + ctx.getPackageName())
+        );
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(intent);
         call.resolve();
     }
 
@@ -223,19 +221,17 @@ public class SleepReminderPlugin extends Plugin {
     @PluginMethod
     public void openBatterySettings(PluginCall call) {
         Context ctx = getContext();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Intent intent = new Intent(
-                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                Uri.parse("package:" + ctx.getPackageName())
-            );
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try {
-                ctx.startActivity(intent);
-            } catch (Exception ignored) {
-                Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
-                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(fallback);
-            }
+        Intent intent = new Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:" + ctx.getPackageName())
+        );
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            ctx.startActivity(intent);
+        } catch (Exception ignored) {
+            Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(fallback);
         }
         call.resolve();
     }
@@ -250,12 +246,23 @@ public class SleepReminderPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void consumePendingSleepEvents(PluginCall call) {
+    public void getPendingSleepEvents(PluginCall call) {
         SleepReminderStore store = new SleepReminderStore(getContext());
-        JSONArray events = store.consumePendingSleepEvents();
+        JSONArray events = store.getPendingSleepEventsArray();
         JSObject res = new JSObject();
         res.put("events", events);
         call.resolve(res);
+    }
+
+    @PluginMethod
+    public void acknowledgeSleepEvents(PluginCall call) {
+        JSArray ids = call.getArray("ids");
+        Set<String> done = new HashSet<>();
+        if (ids != null) {
+            for (int i = 0; i < ids.length(); i++) done.add(ids.optString(i));
+        }
+        new SleepReminderStore(getContext()).acknowledgeSleepEvents(done);
+        call.resolve();
     }
 
     @PluginMethod
@@ -306,13 +313,8 @@ public class SleepReminderPlugin extends Plugin {
 
     private void openAppNotificationSettings(Context ctx) {
         Intent intent = new Intent();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
-            intent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
-        } else {
-            intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-            intent.setData(Uri.parse("package:" + ctx.getPackageName()));
-        }
+        intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+        intent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ctx.startActivity(intent);
     }

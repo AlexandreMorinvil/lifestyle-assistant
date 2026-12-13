@@ -22,7 +22,7 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.Calendar;
+import java.time.ZoneId;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -94,7 +94,7 @@ public class SleepReminderReceiver extends BroadcastReceiver {
         SleepReminderStore store = new SleepReminderStore(appContext);
         if (!isTest && !store.isWindDownEnabled()) return;
 
-        String nightKey = SleepReminderStore.nightKeyForCalendar(Calendar.getInstance());
+        String nightKey = ReminderTimes.night(System.currentTimeMillis(), ZoneId.systemDefault()).toString();
         if (!isTest && store.isNightLogged(nightKey)) return;
 
         if (isTest || store.getServerUrl().isEmpty()) {
@@ -123,7 +123,7 @@ public class SleepReminderReceiver extends BroadcastReceiver {
         // Core requirement: if the device screen is already off, stay quiet and do NOT wake the screen.
         if (!isScreenOn(appContext)) return;
 
-        String nightKey = SleepReminderStore.nightKeyForCalendar(Calendar.getInstance());
+        String nightKey = ReminderTimes.night(System.currentTimeMillis(), ZoneId.systemDefault()).toString();
         if (!isTest && store.isNightLogged(nightKey)) return;
 
         if (isTest || store.getServerUrl().isEmpty()) {
@@ -160,10 +160,7 @@ public class SleepReminderReceiver extends BroadcastReceiver {
 
         Intent openIntent = new Intent(context, MainActivity.class);
         openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent contentIntent = PendingIntent.getActivity(context, 4201, openIntent, flags);
 
         String body = store.getWindDownBody();
@@ -178,7 +175,11 @@ public class SleepReminderReceiver extends BroadcastReceiver {
             .setAutoCancel(true)
             .setContentIntent(contentIntent);
 
-        NotificationManagerCompat.from(context).notify(SleepReminderScheduler.NOTIF_ID_WIND_DOWN, builder.build());
+        try {
+            NotificationManagerCompat.from(context).notify(SleepReminderScheduler.NOTIF_ID_WIND_DOWN, builder.build());
+        } catch (SecurityException revoked) {
+            // Notification permission was revoked after the check.
+        }
     }
 
     public static void triggerBedtimeAlertScreen(Context context, SleepReminderStore store) {
@@ -211,10 +212,7 @@ public class SleepReminderReceiver extends BroadcastReceiver {
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP
         );
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent contentIntent = PendingIntent.getActivity(context, 4202, openAlert, flags);
 
         String goalBedtime = store.getGoalBedtime();
@@ -233,11 +231,14 @@ public class SleepReminderReceiver extends BroadcastReceiver {
             .setAutoCancel(true)
             .setContentIntent(contentIntent);
 
-        NotificationManagerCompat.from(context).notify(SleepReminderScheduler.NOTIF_ID_BEDTIME_FALLBACK, builder.build());
+        try {
+            NotificationManagerCompat.from(context).notify(SleepReminderScheduler.NOTIF_ID_BEDTIME_FALLBACK, builder.build());
+        } catch (SecurityException revoked) {
+            // Notification permission was revoked after the check.
+        }
     }
 
     public static boolean canDrawOverlays(Context context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
         return Settings.canDrawOverlays(context);
     }
 
