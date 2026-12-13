@@ -3,7 +3,7 @@
 import * as S from '../../../shared/stats.js';
 import { dashboardHash, entries, isLogged, saveEntries } from '../../core/data.js';
 import { dayHeading, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
-import { esc, main } from '../../core/dom.js';
+import { html, main, setHtml } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { radio } from '../../ui/forms.js';
 import { ico } from '../../ui/icons.js';
@@ -16,26 +16,28 @@ export function renderLog(key) {
     next = S.addDays(key, 1);
   const prevEntry = entries()[prev] || {};
   const e = entries()[key] || {};
-  const vp = (k) => esc(prevEntry[k] ?? '');
-  const v = (k) => esc(e[k] ?? '');
+  const vp = (k) => prevEntry[k] ?? '';
+  const v = (k) => e[k] ?? '';
   const today = todayKey();
   const isToday = key === today;
   const logged = S.hasNightLog(entries(), key) || isLogged(key);
 
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   <div class="log-head">
     <a class="btn" href="#/log/${prev}" title="Previous day">←</a>
     <div class="log-title"><h1>${dayHeading(key, today)}</h1><input type="date" id="pick" value="${key}" max="${today}"></div>
     <a class="btn ${key >= today ? 'disabled' : ''}" href="#/log/${next}" title="Next day">→</a>
   </div>
-  <p class="muted center">${longDate(key)} ${logged ? '· <span class="saved-tag">saved</span>' : '· not logged yet'} · <a href="#/assist/${key}" class="assist-inline-link">${ico('sparkles')} Assisted fill</a> · <a href="${dashboardHash(key)}" class="assist-inline-link">View on dashboard</a></p>
+  <p class="muted center">${longDate(key)} ${logged ? html`· <span class="saved-tag">saved</span>` : '· not logged yet'} · <a href="#/assist/${key}" class="assist-inline-link">${ico('sparkles')} Assisted fill</a> · <a href="${dashboardHash(key)}" class="assist-inline-link">View on dashboard</a></p>
 
   <form id="log" class="log-grid" autocomplete="off">
     <fieldset class="card">
       <legend>${ico('moon')} ${isToday ? 'Yesterday night' : `Night of ${shortDate(prev)}`}</legend>
       <label>Went to sleep at <small class="muted">(${isToday ? 'last night' : shortDate(prev)} – after midnight is fine)</small><input type="time" name="prevBedtime" value="${vp('bedtime')}"></label>
-      <label>Screen in bed (minutes)${prevEntry.screenInBedPending && prevEntry.screenInBedMin == null ? `<span class="pill-pending">${ico('clock')} Pending from last night</span>` : ''}<input type="number" min="0" step="5" name="prevScreenInBedMin" value="${vp('screenInBedMin')}"></label>
-      <div class="quick" data-target="prevScreenInBedMin">${[0, 15, 30, 60, 90].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
+      <label>Screen in bed (minutes)${prevEntry.screenInBedPending && prevEntry.screenInBedMin == null ? html`<span class="pill-pending">${ico('clock')} Pending from last night</span>` : ''}<input type="number" min="0" step="5" name="prevScreenInBedMin" value="${vp('screenInBedMin')}"></label>
+      <div class="quick" data-target="prevScreenInBedMin">${[0, 15, 30, 60, 90].map((m) => html`<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`)}</div>
       <label>Screen note<input name="prevScreenNote" value="${vp('screenNote')}" placeholder="e.g. tablet, phone"></label>
     </fieldset>
 
@@ -46,20 +48,20 @@ export function renderLog(key) {
       <div class="field"><span>Was the night disrupted?</span>
         <div class="seg">${radio('disrupted', 'no', 'No', e.disrupted === false)}${radio('disrupted', 'yes', 'Yes', e.disrupted === true)}</div></div>
       <div id="disrupted-min-wrap" ${e.disrupted === true ? '' : 'hidden'}>
-        <label>Sleep lost (minutes)<input type="number" min="0" step="5" name="disruptedMin" value="${esc(e.disruptedMin ?? 0)}"></label>
-        <div class="quick" data-target="disruptedMin">${[0, 15, 30, 45, 60, 90].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
+        <label>Sleep lost (minutes)<input type="number" min="0" step="5" name="disruptedMin" value="${e.disruptedMin ?? 0}"></label>
+        <div class="quick" data-target="disruptedMin">${[0, 15, 30, 45, 60, 90].map((m) => html`<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`)}</div>
       </div>
       <label>Sleep note<input name="sleepNote" value="${v('sleepNote')}" placeholder="e.g. woken up by noise"></label>
-      <label>Nap (minutes)<input type="number" step="5" min="0" name="napMin" value="${esc(S.napMinutes(e) ?? 0)}"></label>
-      <div class="quick" data-target="napMin">${[0, 15, 30, 45, 60].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
+      <label>Nap (minutes)<input type="number" step="5" min="0" name="napMin" value="${S.napMinutes(e) ?? 0}"></label>
+      <div class="quick" data-target="napMin">${[0, 15, 30, 45, 60].map((m) => html`<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`)}</div>
     </fieldset>
 
     <fieldset class="card log-tonight">
       <legend>${ico('moon')} ${isToday ? 'This night' : `Night of ${shortDate(key)}`}</legend>
       <p class="log-box-note">${isToday ? "Counts toward tomorrow's sleep score (not today's)." : `Counts toward ${shortDate(next)}'s sleep score.`}</p>
       <label>Went to sleep at <small class="muted">(${isToday ? 'tonight' : shortDate(key)} – after midnight is fine)</small><input type="time" name="tonightBedtime" value="${v('bedtime')}"></label>
-      <label>Screen in bed (minutes)${e.screenInBedPending && e.screenInBedMin == null ? `<span class="pill-pending">${ico('clock')} Ask tomorrow morning</span>` : ''}<input type="number" min="0" step="5" name="tonightScreenInBedMin" value="${v('screenInBedMin')}"></label>
-      <div class="quick" data-target="tonightScreenInBedMin">${[0, 15, 30, 60, 90].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
+      <label>Screen in bed (minutes)${e.screenInBedPending && e.screenInBedMin == null ? html`<span class="pill-pending">${ico('clock')} Ask tomorrow morning</span>` : ''}<input type="number" min="0" step="5" name="tonightScreenInBedMin" value="${v('screenInBedMin')}"></label>
+      <div class="quick" data-target="tonightScreenInBedMin">${[0, 15, 30, 60, 90].map((m) => html`<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`)}</div>
       <label>Screen note<input name="tonightScreenNote" value="${v('screenNote')}" placeholder="e.g. tablet, phone"></label>
     </fieldset>
   </form>
@@ -67,9 +69,10 @@ export function renderLog(key) {
   <div class="card glance-card preview" id="preview"></div>
 
   <div class="actions sticky">
-    ${logged ? '<button class="btn danger" id="del">Delete day</button>' : '<span></span>'}
+    ${logged ? html`<button class="btn danger" id="del">Delete day</button>` : html`<span></span>`}
     <button class="btn primary big" id="save">${ico('save')} Save ${isToday ? 'today' : shortDate(key)}</button>
-  </div>`;
+  </div>`,
+  );
 
   const form = /** @type {HTMLFormElement} */ (document.getElementById('log'));
   /** @type {HTMLInputElement} */ (document.getElementById('pick')).onchange = (
@@ -108,12 +111,15 @@ export function renderLog(key) {
     else delete tmp[prevKey];
     if (nextCur) tmp[key] = nextCur;
     else delete tmp[key];
-    /** @type {HTMLElement} */ (document.getElementById('preview')).innerHTML = `
+    setHtml(
+      /** @type {HTMLElement} */ (document.getElementById('preview')),
+      html`
       <div class="card-head">
         <h3>Live sleep score preview</h3>
         <span class="small muted">${isToday ? "Yesterday night's bedtime through this morning's wake-up" : "Previous night's bedtime through this morning's wake-up"}</span>
       </div>
-      ${glance(key, tmp)}`;
+      ${glance(key, tmp)}`,
+    );
   }
   form.addEventListener('input', updatePreview);
   form.addEventListener('change', updatePreview);
