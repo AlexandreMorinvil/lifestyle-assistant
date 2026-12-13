@@ -1,7 +1,7 @@
 // @ts-check
 // The bedtime "stamp" dialog (defer, screen-in-bed questions) and the confirmation shown after a quick log.
 import * as A from '../../shared/assisted.js';
-import { esc } from '../core/dom.js';
+import { html, joinHtml, raw, setHtml } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { ico } from './icons.js';
 import { syncModalScrollLock } from './modal.js';
@@ -18,8 +18,8 @@ export function closeStampConfirm() {
 
 /**
  * Shows the "registered" card for a quick stamp, which hides itself after `durationMs` or on click.
- * @param {{ mode: string, time: string, detailHtml?: string, durationMs?: number }} options
- *   `mode` is `wake`, `outOfBed` or `sleep`; `detailHtml` is trusted HTML.
+ * @param {{ mode: string, time: string, detailHtml?: import('../core/dom.js').Markup, durationMs?: number }} options
+ *   `mode` is `wake`, `outOfBed` or `sleep`. For now, a `detailHtml` string is trusted HTML.
  */
 export function showStampConfirm({ mode, time, detailHtml = '', durationMs = 1800 }) {
   closeStampConfirm();
@@ -30,24 +30,28 @@ export function showStampConfirm({ mode, time, detailHtml = '', durationMs = 180
         ? { icon: 'outOfBed', title: 'Out of bed registered', sub: "You're all set — have a great day!" }
         : { icon: 'moonStars', title: 'Bedtime registered', sub: "You're all set — sleep well!" };
 
+  const detail = raw(detailHtml);
   const el = document.createElement('div');
   el.id = 'stamp-confirm';
   el.className = 'stamp-confirm';
   el.setAttribute('role', 'status');
   el.setAttribute('aria-live', 'polite');
   el.style.setProperty('--confirm-duration', `${durationMs}ms`);
-  el.innerHTML = `
-    <div class="stamp-confirm-card stamp-confirm-${esc(mode)}">
+  setHtml(
+    el,
+    html`
+    <div class="stamp-confirm-card stamp-confirm-${mode}">
       <div class="stamp-confirm-badge">
         ${ico(meta.icon)}
         <span class="stamp-confirm-check" aria-hidden="true">${ico('check')}</span>
       </div>
-      <h2 class="stamp-confirm-title">${esc(meta.title)}</h2>
-      <div class="stamp-confirm-time">${esc(time)}</div>
-      ${detailHtml ? `<div class="stamp-confirm-detail">${detailHtml}</div>` : ''}
-      <p class="stamp-confirm-sub">${esc(meta.sub)}</p>
+      <h2 class="stamp-confirm-title">${meta.title}</h2>
+      <div class="stamp-confirm-time">${time}</div>
+      ${String(detail) ? html`<div class="stamp-confirm-detail">${detail}</div>` : ''}
+      <p class="stamp-confirm-sub">${meta.sub}</p>
       <div class="stamp-confirm-timer" aria-hidden="true"><span></span></div>
-    </div>`;
+    </div>`,
+  );
   document.body.appendChild(el);
 
   const dismiss = () => {
@@ -98,15 +102,15 @@ export function sleepScreenFields({ screenInBedMin, screenInBedPending }) {
  * The detail line of a bedtime confirmation, such as "In 10 min · Screen: 30 min".
  * @param {number} delayMin Minutes between the stamp and the logged bedtime.
  * @param {Record<string, any> | null} fields The fields saved with the bedtime (see `sleepScreenFields`).
- * @returns {string} HTML.
+ * @returns {import('../core/dom.js').SafeHtml}
  */
 export function bedtimeConfirmDetail(delayMin, fields) {
   const parts = [];
-  if (delayMin > 0) parts.push(`${ico('clock')} In ${delayMin} min`);
-  if (fields?.screenInBedMin === 0) parts.push(`${ico('noScreen')} No screen in bed`);
-  else if (fields?.screenInBedMin > 0) parts.push(`${ico('screen')} Screen: ${fields?.screenInBedMin} min`);
-  else if (fields?.screenInBedPending) parts.push(`${ico('screen')} Screen time: ask tomorrow`);
-  return parts.join(' · ');
+  if (delayMin > 0) parts.push(html`${ico('clock')} In ${delayMin} min`);
+  if (fields?.screenInBedMin === 0) parts.push(html`${ico('noScreen')} No screen in bed`);
+  else if (fields?.screenInBedMin > 0) parts.push(html`${ico('screen')} Screen: ${fields?.screenInBedMin} min`);
+  else if (fields?.screenInBedPending) parts.push(html`${ico('screen')} Screen time: ask tomorrow`);
+  return joinHtml(parts, ' · ');
 }
 
 /**
@@ -176,18 +180,16 @@ export function openSleepScreenModal({ time, startWithDefer = false, onComplete,
     const isDeferred = delayMin > 0;
     const pillHtml =
       step === 'defer'
-        ? `${ico('clock')} Deferred bedtime · Now ${esc(time)}`
-        : `${ico('moonStars')} Bedtime · ${esc(selectedTime)}${isDeferred ? ` (+${delayMin}m)` : ''}`;
+        ? html`${ico('clock')} Deferred bedtime · Now ${time}`
+        : html`${ico('moonStars')} Bedtime · ${selectedTime}${isDeferred ? ` (+${delayMin}m)` : ''}`;
 
     let bodyHtml;
     if (step === 'defer') {
-      const deferChoices = [5, 10, 15]
-        .map((m) => {
-          const target = A.addMinutesToTime(time, m) || time;
-          return `<button type="button" class="stamp-defer-btn" data-delay="${m}"><strong>+${m} min</strong><small>at ${esc(target)}</small></button>`;
-        })
-        .join('');
-      bodyHtml = `
+      const deferChoices = [5, 10, 15].map((m) => {
+        const target = A.addMinutesToTime(time, m) || time;
+        return html`<button type="button" class="stamp-defer-btn" data-delay="${m}"><strong>+${m} min</strong><small>at ${target}</small></button>`;
+      });
+      bodyHtml = html`
         <div class="stamp-modal-head">
           <h2 id="stamp-modal-title">In how many minutes are you going to sleep?</h2>
           <p>Your bedtime will be registered automatically for that time.</p>
@@ -195,10 +197,10 @@ export function openSleepScreenModal({ time, startWithDefer = false, onComplete,
         <div class="stamp-defer-grid">${deferChoices}</div>
         <button type="button" class="stamp-now-btn" id="stamp-defer-now">
           <span class="stamp-now-btn-main">${ico('moonStars')} I am going to sleep right now</span>
-          <span class="stamp-now-btn-time">at ${esc(time)}</span>
+          <span class="stamp-now-btn-time">at ${time}</span>
         </button>`;
     } else if (step === 'choice') {
-      bodyHtml = `
+      bodyHtml = html`
         <div class="stamp-modal-head">
           <h2 id="stamp-modal-title">${isDeferred ? 'Will you use a screen in bed?' : 'Did you use a screen in bed?'}</h2>
           <p>Phone, tablet, or laptop before going to sleep.</p>
@@ -214,17 +216,17 @@ export function openSleepScreenModal({ time, startWithDefer = false, onComplete,
           </button>
         </div>
         <div class="stamp-modal-foot${startWithDefer ? '' : ' is-single'}">
-          ${startWithDefer ? '<button type="button" class="stamp-foot-link" id="stamp-back">← Back</button>' : ''}
+          ${startWithDefer ? html`<button type="button" class="stamp-foot-link" id="stamp-back">← Back</button>` : ''}
           <button type="button" class="stamp-foot-link" id="stamp-skip">Skip — just log bedtime</button>
         </div>`;
     } else {
-      bodyHtml = `
+      bodyHtml = html`
         <div class="stamp-modal-head">
           <h2 id="stamp-modal-title">${isDeferred ? 'How long will you use a screen?' : 'How long did you use a screen?'}</h2>
           <p>Tap a duration, enter exact minutes, or decide tomorrow morning.</p>
         </div>
         <div class="stamp-duration-grid">
-          ${[15, 30, 45, 60, 90, 120].map((m) => `<button type="button" class="stamp-dur-btn" data-min="${m}">${m} min</button>`).join('')}
+          ${[15, 30, 45, 60, 90, 120].map((m) => html`<button type="button" class="stamp-dur-btn" data-min="${m}">${m} min</button>`)}
         </div>
         <form id="stamp-custom-form" class="stamp-custom-form" autocomplete="off">
           <label for="stamp-custom-min">Or enter exact minutes</label>
@@ -246,14 +248,17 @@ export function openSleepScreenModal({ time, startWithDefer = false, onComplete,
         </div>`;
     }
 
-    modal.innerHTML = `
+    setHtml(
+      modal,
+      html`
       <div class="stamp-modal-panel">
         <div class="stamp-modal-top">
           <span class="stamp-time-pill">${pillHtml}</span>
           <button type="button" class="stamp-modal-close" id="stamp-modal-close" aria-label="Cancel">${ico('x')}</button>
         </div>
         ${bodyHtml}
-      </div>`;
+      </div>`,
+    );
 
     /** @type {HTMLElement} */ (document.getElementById('stamp-modal-close')).onclick = () =>
       closeStampModal({ cancelled: true });
@@ -303,9 +308,9 @@ export function openSleepScreenModal({ time, startWithDefer = false, onComplete,
       const customInput = /** @type {HTMLInputElement} */ (document.getElementById('stamp-custom-min'));
       customForm.onsubmit = (ev) => {
         ev.preventDefault();
-        const raw = customInput.value.trim();
-        const val = Number(raw);
-        if (raw === '' || Number.isNaN(val) || val < 0) {
+        const typed = customInput.value.trim();
+        const val = Number(typed);
+        if (typed === '' || Number.isNaN(val) || val < 0) {
           customInput.focus();
           return;
         }

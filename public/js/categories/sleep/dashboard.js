@@ -283,6 +283,7 @@ export function renderDashboard(dateKey) {
       await saveEntries({ [targetKey]: updatedEntry });
       closeStampModal({ cancelled: false });
       renderDashboard();
+      /** @type {import('../../core/dom.js').Markup} */
       let detailHtml = '';
       if (liveAction.mode === 'outOfBed') {
         const wakeMin = S.toMinutes(updatedEntry.wake);

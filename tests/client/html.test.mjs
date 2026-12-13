@@ -1,7 +1,7 @@
 // The html`` tagged template of public/js/core/dom.js: every value is escaped unless it is already SafeHtml.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { html, raw, setHtml, SafeHtml } from '../../public/js/core/dom.js';
+import { html, joinHtml, raw, setHtml, SafeHtml } from '../../public/js/core/dom.js';
 
 const str = (/** @type {SafeHtml} */ h) => h.toString();
 
@@ -32,6 +32,13 @@ test('html joins arrays, handling each item like a single value', () => {
   assert.equal(str(html`<ul>${items.map((i) => html`<li>${i}</li>`)}</ul>`), '<ul><li>&lt;x&gt;</li><li>y</li></ul>');
   assert.equal(str(html`${['<a>', raw('<b>'), [1, [2]]]}`), '&lt;a&gt;<b>12');
   assert.equal(str(html`<ul>${[]}</ul>`), '<ul></ul>');
+});
+
+test('joinHtml joins markup and text with a separator, escaping the text', () => {
+  assert.equal(str(joinHtml([html`<b>1</b>`, 'a<b', 2], ' · ')), '<b>1</b> · a&lt;b · 2');
+  assert.equal(str(joinHtml([html`<i>x</i>`, html`<i>y</i>`], html`<br>`)), '<i>x</i><br><i>y</i>');
+  assert.equal(str(joinHtml(['a', 'b'], '&')), 'a&amp;b');
+  assert.equal(str(joinHtml([], ' · ')), '');
 });
 
 test('html prints numbers and booleans, and nothing for null and undefined', () => {

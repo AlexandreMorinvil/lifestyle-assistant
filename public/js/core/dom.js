@@ -56,6 +56,16 @@ export function html(strings, ...values) {
 }
 
 /**
+ * Joins values into one piece of HTML, like `Array.join`, handling each value and the separator as html`` does.
+ * @param {readonly unknown[]} items
+ * @param {unknown} separator
+ * @returns {SafeHtml}
+ */
+export function joinHtml(items, separator) {
+  return new SafeHtml(items.map(htmlValue).join(htmlValue(separator)));
+}
+
+/**
  * Marks markup as trusted, so html`` inserts it without escaping. Only for markup the app writes itself, such as
  * the icon paths: never for data a person typed or a server sent.
  * @param {string | SafeHtml} markup
