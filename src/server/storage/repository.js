@@ -548,6 +548,44 @@ export function createRepository(db) {
   }
 
   /**
+   * Row-level writes that skip merging and revision bumps, for migrations that copy rows from another database as
+   * they are. Arguments use the column names, so rows read from a database of the same schema can be passed directly.
+   */
+  const raw = {
+    /** @param {string} key */
+    getMeta(key) {
+      const row = stmts.getMeta.get(key);
+      return row ? String(row.value) : null;
+    },
+    /**
+     * @param {string} key
+     * @param {string} value
+     */
+    setMeta(key, value) {
+      stmts.setMeta.run(key, value);
+    },
+    /** @param {{ date_key: any, data_json: any, field_ts_json: any, rev: any, updated_at: any, deleted_at?: any }} row */
+    upsertEntryRow(row) {
+      stmts.upsertEntry.run(
+        row.date_key,
+        row.data_json,
+        row.field_ts_json,
+        row.rev,
+        row.updated_at,
+        row.deleted_at ?? null,
+      );
+    },
+    /** @param {{ section: any, value_json: any, field_ts_json: any, rev: any, updated_at: any }} row */
+    upsertSettingsRow(row) {
+      stmts.upsertSettings.run(row.section, row.value_json, row.field_ts_json, row.rev, row.updated_at);
+    },
+    /** @param {{ mutation_id: any, client_id: any, applied_at: any }} row */
+    insertMutationRow(row) {
+      stmts.insertMutation.run(row.mutation_id, row.client_id, row.applied_at);
+    },
+  };
+
+  /**
    * Forgets applied mutation ids older than `maxAgeDays`.
    * @param {number} [maxAgeDays]
    */
@@ -574,5 +612,6 @@ export function createRepository(db) {
     hasMutation,
     recordMutation,
     pruneOldMutations,
+    raw,
   };
 }

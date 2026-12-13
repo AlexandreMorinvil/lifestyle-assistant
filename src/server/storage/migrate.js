@@ -90,8 +90,7 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
     return { migrated: false, reason: 'same-db-file' };
   }
 
-  const already = repo.db.prepare('SELECT value FROM sync_meta WHERE key = ?').get(LEGACY_DB_MIGRATED_META_KEY);
-  if (already) {
+  if (repo.raw.getMeta(LEGACY_DB_MIGRATED_META_KEY) != null) {
     return { migrated: false, reason: 'already-migrated' };
   }
 
@@ -120,60 +119,27 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
       return { migrated: false, reason: 'empty-legacy-db' };
     }
 
-    const setMeta = repo.db.prepare(
-      'INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-    );
-    const insertMutation = repo.db.prepare(
-      'INSERT OR IGNORE INTO applied_mutations (mutation_id, client_id, applied_at) VALUES (?, ?, ?)',
-    );
     const migratedAt = new Date().toISOString();
 
     const targetEmpty = repo.getCurrentRev() === 0 && repo.getEntryCount() === 0 && repo.listSettings().length === 0;
 
     if (targetEmpty) {
-      const insertEntry = repo.db.prepare(`
-        INSERT INTO entries (date_key, data_json, field_ts_json, rev, updated_at, deleted_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(date_key) DO UPDATE SET
-          data_json = excluded.data_json,
-          field_ts_json = excluded.field_ts_json,
-          rev = excluded.rev,
-          updated_at = excluded.updated_at,
-          deleted_at = excluded.deleted_at
-      `);
-      const insertSetting = repo.db.prepare(`
-        INSERT INTO settings (section, value_json, field_ts_json, rev, updated_at)
-        VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(section) DO UPDATE SET
-          value_json = excluded.value_json,
-          field_ts_json = excluded.field_ts_json,
-          rev = excluded.rev,
-          updated_at = excluded.updated_at
-      `);
-
       const finalRev = repo.transaction(() => {
         let maxRev = legacyRev;
         for (const row of legacyEntries) {
-          insertEntry.run(
-            row.date_key,
-            row.data_json,
-            row.field_ts_json,
-            row.rev,
-            row.updated_at,
-            row.deleted_at ?? null,
-          );
+          repo.raw.upsertEntryRow(row);
           if (Number(row.rev) > maxRev) maxRev = Number(row.rev);
         }
         for (const row of legacySettings) {
-          insertSetting.run(row.section, row.value_json, row.field_ts_json, row.rev, row.updated_at);
+          repo.raw.upsertSettingsRow(row);
           if (Number(row.rev) > maxRev) maxRev = Number(row.rev);
         }
         for (const row of legacyMutations) {
-          insertMutation.run(row.mutation_id, row.client_id, row.applied_at);
+          repo.raw.insertMutationRow(row);
         }
         const resolvedRev = Math.max(maxRev, legacyEntries.length || legacySettings.length ? 1 : 0);
-        setMeta.run('current_rev', String(resolvedRev));
-        setMeta.run(LEGACY_DB_MIGRATED_META_KEY, migratedAt);
+        repo.raw.setMeta('current_rev', String(resolvedRev));
+        repo.raw.setMeta(LEGACY_DB_MIGRATED_META_KEY, migratedAt);
         return resolvedRev;
       });
 
@@ -225,14 +191,14 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
       }
 
       for (const row of legacyMutations) {
-        insertMutation.run(row.mutation_id, row.client_id, row.applied_at);
+        repo.raw.insertMutationRow(row);
       }
 
       const finalRev = changedEntries > 0 || changedSettings > 0 ? nextRev : repo.getCurrentRev();
       if (finalRev !== repo.getCurrentRev()) {
-        setMeta.run('current_rev', String(finalRev));
+        repo.raw.setMeta('current_rev', String(finalRev));
       }
-      setMeta.run(LEGACY_DB_MIGRATED_META_KEY, migratedAt);
+      repo.raw.setMeta(LEGACY_DB_MIGRATED_META_KEY, migratedAt);
 
       return {
         migrated: true,
