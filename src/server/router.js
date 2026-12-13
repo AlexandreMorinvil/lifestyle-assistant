@@ -3,6 +3,7 @@ import { isValidDateKey } from '../../public/shared/dates.js';
 import { backupBeforeReplace, backupOncePerDay } from './storage/backup.js';
 import { HttpError, ValidationError } from './errors.js';
 import { processSync } from './sync.js';
+import { toEntryDto } from './dto.js';
 import { readJsonBody, sendJson, verifyBearerToken } from './middleware.js';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
@@ -129,13 +130,7 @@ export function createApiRouter({ repo, events, config }) {
       const from = url.searchParams.get('from');
       const to = url.searchParams.get('to');
       const includeDeleted = url.searchParams.get('includeDeleted') === 'true' || sinceRev != null;
-      const entries = repo.listEntries({ sinceRev, from, to, includeDeleted }).map((e) => ({
-        dateKey: e.dateKey,
-        data: e.data,
-        rev: e.rev,
-        updatedAt: e.updatedAt,
-        deletedAt: e.deletedAt,
-      }));
+      const entries = repo.listEntries({ sinceRev, from, to, includeDeleted }).map(toEntryDto);
       return sendJson(res, 200, { serverRev: repo.getCurrentRev(), entries });
     }
 
@@ -149,13 +144,7 @@ export function createApiRouter({ repo, events, config }) {
       if (method === 'GET') {
         const entry = repo.getEntry(dateKey);
         if (!entry || entry.deletedAt) return sendJson(res, 404, { error: 'Entry not found' });
-        return sendJson(res, 200, {
-          dateKey: entry.dateKey,
-          data: entry.data,
-          rev: entry.rev,
-          updatedAt: entry.updatedAt,
-          deletedAt: entry.deletedAt,
-        });
+        return sendJson(res, 200, toEntryDto(entry));
       }
       if (method === 'PATCH') {
         const body = await readJsonBody(req, config.maxBodyBytes);
@@ -167,15 +156,7 @@ export function createApiRouter({ repo, events, config }) {
           ok: true,
           changed: result.changed,
           serverRev: repo.getCurrentRev(),
-          entry: result.entry
-            ? {
-                dateKey: result.entry.dateKey,
-                data: result.entry.data,
-                rev: result.entry.rev,
-                updatedAt: result.entry.updatedAt,
-                deletedAt: result.entry.deletedAt,
-              }
-            : null,
+          entry: result.entry ? toEntryDto(result.entry) : null,
         });
       }
       if (method === 'DELETE') {
@@ -186,15 +167,7 @@ export function createApiRouter({ repo, events, config }) {
           ok: true,
           changed: result.changed,
           serverRev: repo.getCurrentRev(),
-          entry: result.entry
-            ? {
-                dateKey: result.entry.dateKey,
-                data: result.entry.data,
-                rev: result.entry.rev,
-                updatedAt: result.entry.updatedAt,
-                deletedAt: result.entry.deletedAt,
-              }
-            : null,
+          entry: result.entry ? toEntryDto(result.entry) : null,
         });
       }
       return sendJson(res, 405, { error: 'Method not allowed' });

@@ -1,6 +1,7 @@
 // @ts-check
 import { isValidDateKey } from '../../public/shared/dates.js';
 import { ValidationError } from './errors.js';
+import { toEntryDto, toSettingsDto } from './dto.js';
 
 /** @import { Repository } from './storage/repository.js' */
 /** @import { SyncResponse } from '../../public/shared/types.js' */
@@ -73,19 +74,8 @@ export function processSync(repo, payload = {}) {
     }
 
     const serverRev = repo.getCurrentRev();
-    const entries = repo.listEntries({ sinceRev: lastSyncedRev }).map((e) => ({
-      dateKey: e.dateKey,
-      data: e.data,
-      rev: e.rev,
-      updatedAt: e.updatedAt,
-      deletedAt: e.deletedAt,
-    }));
-    const settings = repo.listSettings({ sinceRev: lastSyncedRev }).map((s) => ({
-      section: s.section,
-      value: s.value,
-      rev: s.rev,
-      updatedAt: s.updatedAt,
-    }));
+    const entries = repo.listEntries({ sinceRev: lastSyncedRev }).map(toEntryDto);
+    const settings = repo.listSettings({ sinceRev: lastSyncedRev }).map(toSettingsDto);
 
     return {
       serverRev,
