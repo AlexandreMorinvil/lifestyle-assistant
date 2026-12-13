@@ -93,6 +93,9 @@ test('openLocalDb keeps the outbox in order and applies sync results', async () 
     outbox: [],
     lastSyncedRev: 0,
     lastSyncedAt: null,
+    moveDays: {},
+    moveMeta: {},
+    moveConflicts: [],
   });
 
   await db.saveOutboxMutation({ id: 'b', createdAt: 2, type: 'entry.patch', dateKey: '2026-06-02', fields: {} });
@@ -331,7 +334,7 @@ test('without a server URL in the Android app the store reports "unconfigured"',
   }
 });
 
-test('updateConnection to another server clears the cached data but keeps pending edits', async () => {
+test('updateConnection to another server clears cached data and isolates the previous backend outbox', async () => {
   const store = await openStore();
   await store.commitEntries({ '2026-06-01': { wake: '07:00' } });
   await waitFor(settled(store), 'first edit not synced');
@@ -344,7 +347,14 @@ test('updateConnection to another server clears the cached data but keeps pendin
     await store.updateConnection({ serverUrl: other.baseUrl, apiToken: '' });
     await waitFor(settled(store), 'not synced with the new server');
     assert.equal(storage.get('la.serverUrl'), other.baseUrl);
-    assert.deepEqual(Object.keys(store.doc.entries), ['2026-06-02']);
+    assert.deepEqual(Object.keys(store.doc.entries), [], 'previous server outbox is not leaked to the new server');
+    const otherRes = await realFetch(`${other.baseUrl}/api/v1/entries/2026-06-02`);
+    assert.equal(otherRes.status, 404);
+
+    // Switching back to the original server restores its isolated outbox and syncs it cleanly.
+    await store.updateConnection({ serverUrl: srv.baseUrl, apiToken: '' });
+    await waitFor(settled(store), 'original server outbox not synced after switching back');
+    assert.deepEqual(await serverEntry('2026-06-02'), { wake: '06:00' });
   } finally {
     store.destroy();
     await other.cleanup();

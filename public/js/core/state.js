@@ -4,6 +4,8 @@
 /** @typedef {import('../../shared/types.js').Settings} Settings */
 /** @typedef {import('../../shared/types.js').EntriesByDate} EntriesByDate */
 /** @typedef {import('../../shared/types.js').StoredSettings} StoredSettings */
+/** @typedef {import('../../shared/types.js').MoveDayState} MoveDayState */
+/** @typedef {import('../../shared/types.js').MoveSourceState} MoveSourceState */
 
 /**
  * An open stamp or steps dialog: its element, and what to call if it is closed without an answer.

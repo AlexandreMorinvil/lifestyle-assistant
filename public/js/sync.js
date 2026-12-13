@@ -1,8 +1,17 @@
-// Offline-first store + bidirectional sync engine (outbox push, delta pull, live SSE).
+// Offline-first store + bidirectional sync engine (outbox push, delta pull, Move reconciliation, live SSE).
 import { categoryManagedFields } from '../shared/categories.js';
+import {
+  applyLegacyStepWrite,
+  applyMoveClear,
+  applyMoveCorrection,
+  applyMoveSnapshot,
+  applyMoveTransfer,
+  computeMeasuredSteps,
+  emptyMoveSource,
+} from '../shared/move-reconcile.js';
 import { getConnectionConfig, resolveBaseUrl, saveConnectionConfig } from './config.js';
 import { apiRequest, checkHealth, importDocument, streamEvents, syncBatch } from './api.js';
-import { openLocalDb } from './db.js';
+import { computeBackendKey, openLocalDb } from './db.js';
 
 function genId() {
   return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -12,6 +21,35 @@ function genId() {
 
 function deepClone(v) {
   return v == null ? v : JSON.parse(JSON.stringify(v));
+}
+
+function stripLocalFields(mutation) {
+  const wire = { ...mutation };
+  delete wire.createdAt;
+  delete wire.backendKey;
+  return wire;
+}
+
+export function isMoveMutation(mutation) {
+  const t = mutation?.type;
+  return t === 'move.snapshot' || t === 'move.correct' || t === 'move.clear' || t === 'move.transfer';
+}
+
+function normalizeCapabilities(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return { moveDays: false, moveTransfer: false };
+  }
+  return {
+    moveDays: Boolean(raw.moveDays),
+    moveTransfer: Boolean(raw.moveTransfer),
+  };
+}
+
+export function isMutationSupportedByServer(mutation, capabilities) {
+  if (!isMoveMutation(mutation)) return true;
+  if (capabilities == null) return true;
+  if (mutation.type === 'move.transfer') return Boolean(capabilities.moveTransfer);
+  return Boolean(capabilities.moveDays);
 }
 
 /**
@@ -35,8 +73,49 @@ export function diffEntryPatch(oldEntry, nextEntry) {
   return Object.keys(fields).length ? fields : null;
 }
 
+function projectStepsOntoEntries(doc, dateKey, publicSteps) {
+  if (publicSteps == null) {
+    if (!doc.entries[dateKey]) return;
+    const cur = { ...doc.entries[dateKey] };
+    delete cur.steps;
+    if (Object.keys(cur).length) doc.entries[dateKey] = cur;
+    else delete doc.entries[dateKey];
+  } else {
+    doc.entries[dateKey] = { ...(doc.entries[dateKey] || {}), steps: publicSteps };
+  }
+}
+
 /**
- * Applies a single local mutation optimistically onto a mutable `{ entries, settings }` doc.
+ * Coalesces a pending `move.snapshot` into `outbox` when an unsent, non-in-flight snapshot for the same
+ * `(dateKey, generation, sourceEpoch)` exists with no intervening ordering barriers (`move.correct`, `move.clear`,
+ * `move.transfer`, or entry mutations on the same date). Never reorders edits, clears, or transfers.
+ */
+export function coalesceSnapshotIntoOutbox(outbox, candidate, inFlightIds = new Set()) {
+  for (let i = outbox.length - 1; i >= 0; i -= 1) {
+    const item = outbox[i];
+    if (item.type === 'move.transfer') break;
+    if (item.dateKey !== candidate.dateKey) continue;
+    if (item.type !== 'move.snapshot') break;
+    if (inFlightIds.has(item.id)) break;
+    if (item.generation === candidate.generation && item.sourceEpoch === candidate.sourceEpoch) {
+      if (candidate.seq <= item.seq && candidate.measuredSteps <= item.measuredSteps) {
+        return { action: 'noop', index: i, removeId: null, mutation: item };
+      }
+      const merged = {
+        ...candidate,
+        seq: Math.max(item.seq, candidate.seq),
+        measuredSteps: Math.max(item.measuredSteps, candidate.measuredSteps),
+        createdAt: item.createdAt,
+      };
+      return { action: 'replace', index: i, removeId: item.id, mutation: merged };
+    }
+    break;
+  }
+  return { action: 'append', index: outbox.length, removeId: null, mutation: candidate };
+}
+
+/**
+ * Applies a single local mutation optimistically onto a mutable `{ entries, settings, moveDays, moveSource }` doc.
  */
 function applyMutationToDoc(doc, mutation) {
   if (mutation.type === 'entry.patch') {
@@ -47,6 +126,13 @@ function applyMutationToDoc(doc, mutation) {
     }
     if (Object.keys(cur).length) doc.entries[mutation.dateKey] = cur;
     else delete doc.entries[mutation.dateKey];
+    if (mutation.fields && Object.prototype.hasOwnProperty.call(mutation.fields, 'steps')) {
+      const existingDay = doc.moveDays?.[mutation.dateKey];
+      if (existingDay) {
+        const legacy = applyLegacyStepWrite(existingDay, mutation.fields.steps, { now: mutation.clientUpdatedAt });
+        if (legacy.day) doc.moveDays[mutation.dateKey] = legacy.day;
+      }
+    }
   } else if (mutation.type === 'entry.delete') {
     const cur = { ...(doc.entries[mutation.dateKey] || {}) };
     const fields = Array.isArray(mutation.fields)
@@ -55,6 +141,13 @@ function applyMutationToDoc(doc, mutation) {
     for (const f of fields) delete cur[f];
     if (Object.keys(cur).length) doc.entries[mutation.dateKey] = cur;
     else delete doc.entries[mutation.dateKey];
+    if (fields.includes('steps')) {
+      const existingDay = doc.moveDays?.[mutation.dateKey];
+      if (existingDay) {
+        const legacy = applyLegacyStepWrite(existingDay, null, { now: mutation.clientUpdatedAt });
+        if (legacy.day) doc.moveDays[mutation.dateKey] = legacy.day;
+      }
+    }
   } else if (mutation.type === 'settings.patch') {
     for (const [section, incoming] of Object.entries(mutation.sections || {})) {
       if (incoming && typeof incoming === 'object' && !Array.isArray(incoming)) {
@@ -71,21 +164,96 @@ function applyMutationToDoc(doc, mutation) {
         doc.settings[section] = incoming;
       }
     }
+  } else if (mutation.type === 'move.snapshot') {
+    try {
+      const res = applyMoveSnapshot(doc.moveDays[mutation.dateKey], mutation, {
+        activeSource: doc.moveSource,
+        existingSteps: doc.entries[mutation.dateKey]?.steps,
+      });
+      if (res.applied) {
+        doc.moveDays[mutation.dateKey] = res.day;
+        projectStepsOntoEntries(doc, mutation.dateKey, res.publicSteps);
+      }
+    } catch {
+      // Invalid optimistic snapshot is left for server validation.
+    }
+  } else if (mutation.type === 'move.correct') {
+    try {
+      const res = applyMoveCorrection(doc.moveDays[mutation.dateKey], mutation, {
+        existingSteps: doc.entries[mutation.dateKey]?.steps,
+      });
+      if (res.applied) {
+        doc.moveDays[mutation.dateKey] = res.day;
+        projectStepsOntoEntries(doc, mutation.dateKey, res.publicSteps);
+      }
+    } catch {
+      // Invalid optimistic correction is left for server validation.
+    }
+  } else if (mutation.type === 'move.clear') {
+    try {
+      const res = applyMoveClear(doc.moveDays[mutation.dateKey], mutation, {
+        existingSteps: doc.entries[mutation.dateKey]?.steps,
+        now: mutation.clientUpdatedAt,
+      });
+      if (res.applied) {
+        doc.moveDays[mutation.dateKey] = res.day;
+        projectStepsOntoEntries(doc, mutation.dateKey, null);
+      }
+    } catch {
+      // Invalid optimistic clear is left for server validation.
+    }
+  } else if (mutation.type === 'move.transfer') {
+    try {
+      const res = applyMoveTransfer(doc.moveSource, Object.values(doc.moveDays), mutation, {
+        now: mutation.clientUpdatedAt,
+      });
+      if (res.applied) {
+        doc.moveSource = res.source;
+        for (const day of res.updatedDays) {
+          doc.moveDays[day.dateKey] = day;
+        }
+      }
+    } catch {
+      // Invalid optimistic transfer is left for server validation.
+    }
   }
 }
 
 export function createSyncStore() {
   let db = null;
-  let baseDoc = { entries: {}, settings: {} };
-  let viewDoc = { version: 1, entries: {}, settings: {} };
+  let baseDoc = { entries: {}, settings: {}, moveDays: {}, moveSource: emptyMoveSource() };
+  let viewDoc = {
+    version: 1,
+    rev: 0,
+    updatedAt: null,
+    entries: {},
+    settings: {},
+    moveDays: {},
+    moveSource: emptyMoveSource(),
+  };
   let outbox = [];
+  let moveConflicts = [];
+  let serverCapabilities = null;
+  let moveBackfilled = false;
+  let activeBackendKey = computeBackendKey('', false);
+  let installationId = null;
+
   let lastSyncedRev = 0;
   let lastSyncedAt = null;
+  let lastCreatedAt = 0;
   let status = 'idle'; // idle | syncing | synced | offline | auth-required | unconfigured | error
+
+  function nextCreatedAt() {
+    const now = Date.now();
+    lastCreatedAt = now > lastCreatedAt ? now : lastCreatedAt + 1;
+    return lastCreatedAt;
+  }
   let lastError = null;
 
   let syncing = false;
   let syncAgain = false;
+  let inFlightIds = new Set();
+  let connectionGen = 0;
   let syncTimer = null;
   let retryTimer = null;
   let retryMs = 2000;
@@ -96,6 +264,7 @@ export function createSyncStore() {
 
   const statusListeners = new Set();
   const remoteChangeListeners = new Set();
+  const moveChangeListeners = new Set();
 
   function rebuildViewDoc() {
     const next = {
@@ -104,6 +273,8 @@ export function createSyncStore() {
       updatedAt: lastSyncedAt,
       entries: deepClone(baseDoc.entries),
       settings: deepClone(baseDoc.settings),
+      moveDays: deepClone(baseDoc.moveDays),
+      moveSource: deepClone(baseDoc.moveSource || emptyMoveSource()),
     };
     for (const m of outbox) {
       applyMutationToDoc(next, m);
@@ -111,13 +282,26 @@ export function createSyncStore() {
     viewDoc = next;
   }
 
+  function countDeferredMoveMutations() {
+    if (serverCapabilities == null) return 0;
+    let count = 0;
+    for (const m of outbox) {
+      if (!isMutationSupportedByServer(m, serverCapabilities)) count += 1;
+    }
+    return count;
+  }
+
   function emitStatus() {
     const snapshot = getStatus();
     for (const fn of statusListeners) fn(snapshot);
   }
 
-  function emitRemoteChange() {
-    for (const fn of remoteChangeListeners) fn(viewDoc);
+  function emitRemoteChange(meta = null) {
+    for (const fn of remoteChangeListeners) fn(viewDoc, meta);
+  }
+
+  function emitMoveChange(event) {
+    for (const fn of moveChangeListeners) fn({ doc: viewDoc, ...event });
   }
 
   function setStatus(nextStatus, errMsg = null) {
@@ -127,9 +311,14 @@ export function createSyncStore() {
   }
 
   function getStatus() {
+    const deferredMoveCount = countDeferredMoveMutations();
     return {
       status,
       pendingCount: outbox.length,
+      deferredMoveCount,
+      waitingForServerUpdate: deferredMoveCount > 0,
+      conflictCount: moveConflicts.length,
+      capabilities: serverCapabilities ? { ...serverCapabilities } : null,
       lastSyncedRev,
       lastSyncedAt,
       lastError,
@@ -152,7 +341,30 @@ export function createSyncStore() {
     retryMs = Math.min(60_000, retryMs * 2);
   }
 
-  async function syncNow() {
+  async function hydrateFromSnapshot(snap, cfg) {
+    baseDoc = {
+      entries: snap.entries || {},
+      settings: snap.settings || {},
+      moveDays: snap.moveDays || {},
+      moveSource: snap.moveMeta?.moveSource || emptyMoveSource(),
+    };
+    outbox = snap.outbox || [];
+    for (const m of outbox) {
+      if (Number(m.createdAt) > lastCreatedAt) lastCreatedAt = Number(m.createdAt);
+    }
+    moveConflicts = snap.moveConflicts || [];
+    lastSyncedRev = snap.lastSyncedRev || 0;
+    lastSyncedAt = snap.lastSyncedAt || null;
+    serverCapabilities = snap.moveMeta?.capabilities ?? null;
+    moveBackfilled = Boolean(snap.moveMeta?.moveBackfilled);
+    installationId = snap.moveMeta?.installationId || cfg.clientId || genId();
+    if (db && !snap.moveMeta?.installationId) {
+      await db.saveMoveMeta({ installationId });
+    }
+    rebuildViewDoc();
+  }
+
+  async function syncNow({ forceFullPull = false } = {}) {
     if (!db) return false;
     const cfg = getConnectionConfig();
     if (resolveBaseUrl(cfg) === null) {
@@ -168,74 +380,174 @@ export function createSyncStore() {
       return false;
     }
 
+    const myGen = connectionGen;
     syncing = true;
     clearTimeout(retryTimer);
     setStatus('syncing');
 
-    const batch = [...outbox];
-    const previousRev = lastSyncedRev;
+    let nextForceFullPull = forceFullPull;
+    let pass = 0;
 
     try {
-      const res = await syncBatch({
-        clientId: cfg.clientId,
-        lastSyncedRev,
-        mutations: batch.map(({ createdAt: _createdAt, ...m }) => m),
-      });
+      while (pass < 2) {
+        pass += 1;
+        const sendable = outbox.filter((m) => isMutationSupportedByServer(m, serverCapabilities));
+        inFlightIds = new Set(sendable.map((m) => m.id));
+        const previousRev = lastSyncedRev;
+        const pullSinceRev = nextForceFullPull ? 0 : lastSyncedRev;
+        const wasMoveCapable = Boolean(serverCapabilities?.moveDays);
 
-      const appliedIds = res.appliedMutationIds || [];
-      // The server refuses a mutation only when it can never succeed (an impossible date, an unknown type…):
-      // sending it again would fail the same way, so it leaves the outbox and the reason is reported.
-      const batchIds = new Set(batch.map((m) => m.id));
-      const rejected = (res.rejectedMutations || []).filter((r) => r && batchIds.has(r.id));
-      const doneIds = [...appliedIds, ...rejected.map((r) => r.id)];
-      const syncedAt = new Date().toISOString();
+        const res = await syncBatch({
+          clientId: cfg.clientId,
+          lastSyncedRev: pullSinceRev,
+          mutations: sendable.map(stripLocalFields),
+        });
 
-      await db.applySyncResult({
-        appliedMutationIds: doneIds,
-        changes: res.changes,
-        serverRev: res.serverRev,
-        syncedAt,
-      });
-
-      // Update local in-memory baseDoc and outbox
-      const doneSet = new Set(doneIds);
-      outbox = outbox.filter((m) => !doneSet.has(m.id));
-
-      const entryChanges = res.changes?.entries || [];
-      const settingChanges = res.changes?.settings || [];
-      for (const e of entryChanges) {
-        if (e.deletedAt || !e.data || Object.keys(e.data).length === 0) {
-          delete baseDoc.entries[e.dateKey];
-        } else {
-          baseDoc.entries[e.dateKey] = e.data;
+        // Connection changed while the request was in flight: discard stale backend response.
+        if (myGen !== connectionGen) {
+          return false;
         }
+
+        const nextCapabilities = normalizeCapabilities(res.capabilities);
+        const nowMoveCapable = nextCapabilities.moveDays;
+        const appliedIds = res.appliedMutationIds || [];
+        const sendableById = new Map(sendable.map((m) => [m.id, m]));
+        const rawRejected = (res.rejectedMutations || []).filter((r) => r && sendableById.has(r.id));
+
+        const doneIds = [...appliedIds];
+        const newConflicts = [];
+        const fatalRejected = [];
+
+        for (const r of rawRejected) {
+          const orig = sendableById.get(r.id);
+          if (isMoveMutation(orig) && !isMutationSupportedByServer(orig, nextCapabilities)) {
+            // Older server does not support this Move mutation yet: retain durably in outbox.
+            continue;
+          }
+          if (r.conflict) {
+            doneIds.push(r.id);
+            newConflicts.push({
+              id: r.id,
+              type: orig.type,
+              dateKey: orig.dateKey || null,
+              reason: r.reason || 'edit_rev_conflict',
+              error: r.error || 'Move conflict; review before applying.',
+              mutation: stripLocalFields(orig),
+              serverState: r.serverState ?? null,
+              currentEpoch: r.currentEpoch ?? null,
+              createdAt: Date.now(),
+            });
+          } else {
+            doneIds.push(r.id);
+            fatalRejected.push(r);
+          }
+        }
+
+        const syncedAt = new Date().toISOString();
+        const moveSource = res.moveSource !== undefined ? res.moveSource : undefined;
+
+        await db.applySyncResult({
+          appliedMutationIds: doneIds,
+          changes: res.changes,
+          serverRev: res.serverRev,
+          syncedAt,
+          moveSource,
+          capabilities: nextCapabilities,
+          conflicts: newConflicts,
+        });
+
+        const doneSet = new Set(doneIds);
+        outbox = outbox.filter((m) => !doneSet.has(m.id));
+        if (newConflicts.length) {
+          const existingIds = new Set(moveConflicts.map((c) => c.id));
+          for (const c of newConflicts) {
+            if (!existingIds.has(c.id)) moveConflicts.push(c);
+          }
+        }
+
+        const entryChanges = res.changes?.entries || [];
+        const settingChanges = res.changes?.settings || [];
+        const moveDayChanges = res.changes?.moveDays || [];
+        const prevSourceJson = JSON.stringify(baseDoc.moveSource || emptyMoveSource());
+
+        for (const e of entryChanges) {
+          if (e.deletedAt || !e.data || Object.keys(e.data).length === 0) {
+            delete baseDoc.entries[e.dateKey];
+          } else {
+            baseDoc.entries[e.dateKey] = e.data;
+          }
+        }
+        for (const s of settingChanges) {
+          baseDoc.settings[s.section] = s.value;
+        }
+        for (const d of moveDayChanges) {
+          if (d && d.dateKey) baseDoc.moveDays[d.dateKey] = d;
+        }
+        if (moveSource !== undefined) {
+          baseDoc.moveSource = moveSource || emptyMoveSource();
+        }
+        const moveSourceChanged =
+          moveSource !== undefined && JSON.stringify(baseDoc.moveSource || emptyMoveSource()) !== prevSourceJson;
+
+        serverCapabilities = nextCapabilities;
+        lastSyncedRev = res.serverRev;
+        lastSyncedAt = syncedAt;
+        retryMs = 2000;
+
+        const upgradedToMove = !wasMoveCapable && nowMoveCapable;
+        const shouldBackfillMove =
+          nowMoveCapable && !moveBackfilled && ((upgradedToMove && previousRev > 0) || pullSinceRev > 0);
+        const newlyUnblockedMove =
+          upgradedToMove && outbox.some((m) => isMoveMutation(m) && isMutationSupportedByServer(m, serverCapabilities));
+
+        if (nowMoveCapable && pullSinceRev === 0) {
+          moveBackfilled = true;
+          await db.saveMoveMeta({ moveBackfilled: true });
+        }
+
+        rebuildViewDoc();
+
+        if (pass === 1 && (shouldBackfillMove || newlyUnblockedMove)) {
+          nextForceFullPull = shouldBackfillMove;
+          continue;
+        }
+
+        const deferredCount = countDeferredMoveMutations();
+        const errMsg = fatalRejected.length
+          ? `The server refused ${fatalRejected.length} change(s), which were discarded: ${fatalRejected[0].error}`
+          : deferredCount > 0
+            ? 'Waiting for server update to sync automatic step history'
+            : null;
+        setStatus('synced', errMsg);
+
+        const receivedRemoteData =
+          (entryChanges.length > 0 || settingChanges.length > 0 || moveDayChanges.length > 0 || moveSourceChanged) &&
+          (res.serverRev > previousRev || sendable.length === 0 || pullSinceRev === 0);
+
+        if (moveDayChanges.length > 0 || moveSourceChanged || newConflicts.length > 0) {
+          emitMoveChange({
+            changedDates: moveDayChanges.map((d) => d.dateKey),
+            sourceChanged: moveSourceChanged,
+            conflictsChanged: newConflicts.length > 0,
+            reason: newConflicts.length > 0 ? 'conflict' : 'remote',
+          });
+        }
+
+        if (receivedRemoteData || fatalRejected.length > 0 || newConflicts.length > 0) {
+          emitRemoteChange({
+            entriesChanged: entryChanges.length > 0,
+            settingsChanged: settingChanges.length > 0,
+            moveDaysChanged: moveDayChanges.length > 0,
+            moveSourceChanged,
+            conflictsChanged: newConflicts.length > 0,
+          });
+        }
+
+        return true;
       }
-      for (const s of settingChanges) {
-        baseDoc.settings[s.section] = s.value;
-      }
-
-      lastSyncedRev = res.serverRev;
-      lastSyncedAt = syncedAt;
-      retryMs = 2000;
-
-      rebuildViewDoc();
-      setStatus(
-        'synced',
-        rejected.length
-          ? `The server refused ${rejected.length} change(s), which were discarded: ${rejected[0].error}`
-          : null,
-      );
-
-      // Notify UI if server sent updates we hadn't seen (either initial sync or remote edits), or if a refused
-      // change was taken out of the local view.
-      const receivedRemoteData =
-        (entryChanges.length > 0 || settingChanges.length > 0) && (res.serverRev > previousRev || batch.length === 0);
-      if (receivedRemoteData || rejected.length > 0) {
-        emitRemoteChange();
-      }
-
       return true;
     } catch (err) {
+      if (myGen !== connectionGen) return false;
       if (err.code === 'AUTH' || err.status === 401) {
         setStatus('auth-required', 'Invalid or missing API token');
       } else if (err.code === 'UNCONFIGURED') {
@@ -249,8 +561,9 @@ export function createSyncStore() {
       }
       return false;
     } finally {
+      inFlightIds = new Set();
       syncing = false;
-      if (syncAgain) {
+      if (syncAgain && myGen === connectionGen) {
         syncAgain = false;
         scheduleSync(50);
       }
@@ -310,12 +623,18 @@ export function createSyncStore() {
 
   async function init() {
     db = await openLocalDb();
-    const snap = await db.loadSnapshot();
-    baseDoc = { entries: snap.entries, settings: snap.settings };
-    outbox = snap.outbox;
-    lastSyncedRev = snap.lastSyncedRev;
-    lastSyncedAt = snap.lastSyncedAt;
-    rebuildViewDoc();
+    const cfg = getConnectionConfig();
+    activeBackendKey = computeBackendKey(cfg.serverUrl, cfg.isNative);
+
+    let snap = await db.loadSnapshot({ backendKey: activeBackendKey });
+    if (snap.moveMeta?.backendKey && snap.moveMeta.backendKey !== activeBackendKey) {
+      await db.isolateBackend(snap.moveMeta.backendKey, activeBackendKey);
+      snap = await db.loadSnapshot({ backendKey: activeBackendKey });
+    } else if (!snap.moveMeta?.backendKey) {
+      await db.saveMoveMeta({ backendKey: activeBackendKey });
+    }
+
+    await hydrateFromSnapshot(snap, cfg);
 
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
@@ -336,7 +655,6 @@ export function createSyncStore() {
     }
 
     // Attempt initial sync (if offline with cached data, UI still renders immediately)
-    const cfg = getConnectionConfig();
     if (resolveBaseUrl(cfg) !== null) {
       await syncNow();
       startLiveEvents();
@@ -347,19 +665,215 @@ export function createSyncStore() {
     return viewDoc;
   }
 
-  async function enqueue(mutation) {
+  async function enqueue(mutation, { schedule = true } = {}) {
     const full = {
       id: genId(),
-      createdAt: Date.now(),
+      createdAt: nextCreatedAt(),
       clientUpdatedAt: new Date().toISOString(),
+      backendKey: activeBackendKey,
       ...mutation,
     };
     await db.saveOutboxMutation(full);
     outbox.push(full);
     rebuildViewDoc();
     emitStatus();
-    scheduleSync(50);
+    if (schedule) scheduleSync(50);
     return full;
+  }
+
+  /**
+   * Commits a batch of native sensor snapshots atomically into IndexedDB (coalescing consecutive unsent snapshots
+   * for the same `(dateKey, generation, sourceEpoch)`) before the caller acknowledges native storage.
+   * @param {Array<Record<string, any>>} snapshots
+   * @param {{ handoffMeta?: Record<string, unknown> | null, schedule?: boolean }} [options]
+   */
+  async function commitMoveSnapshotsBatch(snapshots, { handoffMeta = null, schedule = true } = {}) {
+    if (!db) throw new Error('Store not initialized');
+    const list = Array.isArray(snapshots) ? snapshots : [];
+    const working = [...outbox];
+    const removeIds = new Set();
+    const putMap = new Map();
+    const changedDates = new Set();
+    let changedCount = 0;
+
+    for (const raw of list) {
+      if (!raw || typeof raw !== 'object') continue;
+      const baseDay = baseDoc.moveDays[raw.dateKey];
+      // Skip snapshots already reflected in synced server state (idempotent crash replay).
+      if (
+        baseDay &&
+        baseDay.generation === raw.generation &&
+        baseDay.sourceEpoch === raw.sourceEpoch &&
+        raw.seq <= baseDay.lastSeq
+      ) {
+        continue;
+      }
+      if (baseDay && raw.generation < baseDay.generation) continue;
+
+      const candidate = {
+        id: raw.id || genId(),
+        type: 'move.snapshot',
+        dateKey: raw.dateKey,
+        generation: raw.generation,
+        sourceEpoch: raw.sourceEpoch,
+        seq: raw.seq,
+        measuredSteps: raw.measuredSteps,
+        ...(raw.coverage !== undefined ? { coverage: raw.coverage } : {}),
+        createdAt: nextCreatedAt(),
+        clientUpdatedAt: raw.clientUpdatedAt || new Date().toISOString(),
+        backendKey: activeBackendKey,
+      };
+
+      const outcome = coalesceSnapshotIntoOutbox(working, candidate, inFlightIds);
+      if (outcome.action === 'noop') continue;
+      if (outcome.action === 'replace') {
+        if (putMap.has(outcome.removeId)) putMap.delete(outcome.removeId);
+        else removeIds.add(outcome.removeId);
+        working[outcome.index] = outcome.mutation;
+        putMap.set(outcome.mutation.id, outcome.mutation);
+      } else {
+        working.push(outcome.mutation);
+        putMap.set(outcome.mutation.id, outcome.mutation);
+      }
+      changedDates.add(candidate.dateKey);
+      changedCount += 1;
+    }
+
+    if (removeIds.size > 0 || putMap.size > 0 || handoffMeta) {
+      await db.saveOutboxBatch({
+        removeIds: [...removeIds],
+        put: [...putMap.values()],
+        moveMetaPatch: handoffMeta,
+      });
+    }
+
+    if (changedCount > 0) {
+      outbox = working;
+      rebuildViewDoc();
+      emitStatus();
+      emitMoveChange({
+        changedDates: [...changedDates],
+        sourceChanged: false,
+        conflictsChanged: false,
+        reason: 'local',
+      });
+      if (schedule) scheduleSync(50);
+    }
+
+    return { committed: changedCount, changedDates: [...changedDates] };
+  }
+
+  /**
+   * @param {Record<string, any>} snapshot
+   * @param {{ handoffMeta?: Record<string, unknown> | null, schedule?: boolean }} [options]
+   */
+  async function commitMoveSnapshot(snapshot, options = {}) {
+    return commitMoveSnapshotsBatch([snapshot], options);
+  }
+
+  async function commitMoveCorrection(op) {
+    const day = viewDoc.moveDays[op.dateKey] || null;
+    const generation = op.generation ?? (day ? day.generation : 0);
+    const sourceEpoch = op.sourceEpoch ?? (day ? day.sourceEpoch : 0);
+    const baseEditRev = op.baseEditRev ?? (day ? day.editRev : 0);
+    const payload = {
+      type: 'move.correct',
+      dateKey: op.dateKey,
+      generation,
+      sourceEpoch,
+      baseEditRev,
+      ...(op.resetAdjustment === true
+        ? { resetAdjustment: true }
+        : {
+            desiredSteps: op.desiredSteps,
+            observedMeasured: op.observedMeasured ?? computeMeasuredSteps(day),
+          }),
+      ...(op.clientUpdatedAt ? { clientUpdatedAt: op.clientUpdatedAt } : {}),
+    };
+    const m = await enqueue(payload);
+    emitMoveChange({
+      changedDates: [op.dateKey],
+      sourceChanged: false,
+      conflictsChanged: false,
+      reason: 'local',
+    });
+    return m;
+  }
+
+  async function commitMoveClear(op) {
+    const day = viewDoc.moveDays[op.dateKey] || null;
+    const payload = {
+      type: 'move.clear',
+      dateKey: op.dateKey,
+      generation: op.generation ?? (day ? day.generation : 0),
+      baseEditRev: op.baseEditRev ?? (day ? day.editRev : 0),
+      ...(op.clientUpdatedAt ? { clientUpdatedAt: op.clientUpdatedAt } : {}),
+    };
+    const m = await enqueue(payload);
+    emitMoveChange({
+      changedDates: [op.dateKey],
+      sourceChanged: false,
+      conflictsChanged: false,
+      reason: 'local',
+    });
+    return m;
+  }
+
+  async function commitMoveTransfer(op = {}) {
+    const payload = {
+      type: 'move.transfer',
+      installationId: op.installationId || installationId || getConnectionConfig().clientId,
+      ...(op.deviceLabel !== undefined ? { deviceLabel: op.deviceLabel } : {}),
+      expectedEpoch: op.expectedEpoch ?? (viewDoc.moveSource?.countingEpoch || 0),
+      ...(op.clientUpdatedAt ? { clientUpdatedAt: op.clientUpdatedAt } : {}),
+    };
+    const m = await enqueue(payload);
+    emitMoveChange({
+      changedDates: Object.keys(viewDoc.moveDays),
+      sourceChanged: true,
+      conflictsChanged: false,
+      reason: 'local',
+    });
+    return m;
+  }
+
+  async function dismissMoveConflict(id) {
+    const idx = moveConflicts.findIndex((c) => c.id === id);
+    if (idx === -1) return false;
+    const removed = moveConflicts[idx];
+    if (db) await db.deleteMoveConflict(id);
+    moveConflicts.splice(idx, 1);
+    emitStatus();
+    emitMoveChange({
+      changedDates: removed.dateKey ? [removed.dateKey] : [],
+      sourceChanged: false,
+      conflictsChanged: true,
+      reason: 'conflict',
+    });
+    return true;
+  }
+
+  async function resolveMoveConflict(id, resolution = 'keep_server') {
+    const conflict = moveConflicts.find((c) => c.id === id);
+    if (!conflict) return false;
+    await dismissMoveConflict(id);
+    if (resolution !== 'apply_mine') return true;
+
+    const orig = conflict.mutation || {};
+    if (conflict.type === 'move.correct' && conflict.dateKey) {
+      await commitMoveCorrection({
+        dateKey: conflict.dateKey,
+        ...(orig.resetAdjustment === true ? { resetAdjustment: true } : { desiredSteps: orig.desiredSteps }),
+      });
+    } else if (conflict.type === 'move.clear' && conflict.dateKey) {
+      await commitMoveClear({ dateKey: conflict.dateKey });
+    } else if (conflict.type === 'move.transfer') {
+      await commitMoveTransfer({
+        installationId: orig.installationId,
+        deviceLabel: orig.deviceLabel,
+      });
+    }
+    return true;
   }
 
   /**
@@ -420,20 +934,29 @@ export function createSyncStore() {
   }
 
   /**
-   * Updates server URL / API token, resets sync cursor if server URL changed, and reconnects.
+   * Updates server URL / API token. When switching servers, stops active uploads/streams immediately,
+   * isolates the previous backend's outbox so it is never uploaded to the new server, clears cached
+   * server state, and reconnects.
    */
-  async function updateConnection({ serverUrl, apiToken }) {
+  async function updateConnection({ serverUrl, apiToken, adoptUnconfigured = false }) {
     const prev = getConnectionConfig();
     const next = saveConnectionConfig({ serverUrl, apiToken });
-    const serverChanged = prev.serverUrl !== next.serverUrl;
+    const prevKey = computeBackendKey(prev.serverUrl, prev.isNative);
+    const nextKey = computeBackendKey(next.serverUrl, next.isNative);
+    const serverChanged = prevKey !== nextKey;
 
     stopLiveEvents();
+    clearTimeout(syncTimer);
+    clearTimeout(retryTimer);
+    syncAgain = false;
+
     if (serverChanged && db) {
-      await db.clearCacheAndCursor();
-      baseDoc = { entries: {}, settings: {} };
-      lastSyncedRev = 0;
-      lastSyncedAt = null;
-      rebuildViewDoc();
+      connectionGen += 1;
+      activeBackendKey = nextKey;
+      await db.isolateBackend(prevKey, nextKey, { adoptUnconfigured });
+      const snap = await db.loadSnapshot({ backendKey: activeBackendKey });
+      await hydrateFromSnapshot(snap, next);
+      emitStatus();
     }
 
     if (resolveBaseUrl(next) === null) {
@@ -452,6 +975,24 @@ export function createSyncStore() {
       return viewDoc;
     },
     getStatus,
+    getMoveDay(dateKey) {
+      return viewDoc.moveDays[dateKey] || null;
+    },
+    getMoveSource() {
+      return viewDoc.moveSource;
+    },
+    getServerCapabilities() {
+      return serverCapabilities ? { ...serverCapabilities } : null;
+    },
+    getMoveConflicts() {
+      return moveConflicts.map((c) => deepClone(c));
+    },
+    getInstallationId() {
+      return installationId;
+    },
+    getBackendKey() {
+      return activeBackendKey;
+    },
     syncNow,
     commitEntries,
     async commitEntryPatch(dateKey, fields, id, editMs) {
@@ -459,6 +1000,13 @@ export function createSyncStore() {
       await enqueue({ type: 'entry.patch', dateKey, fields, id, clientUpdatedAt: new Date(editMs).toISOString() });
     },
     commitSettings,
+    commitMoveSnapshot,
+    commitMoveSnapshotsBatch,
+    commitMoveCorrection,
+    commitMoveClear,
+    commitMoveTransfer,
+    dismissMoveConflict,
+    resolveMoveConflict,
     importBackup,
     updateConnection,
     testConnection: checkHealth,
@@ -472,10 +1020,16 @@ export function createSyncStore() {
       remoteChangeListeners.add(fn);
       return () => remoteChangeListeners.delete(fn);
     },
+    onMoveChange(fn) {
+      moveChangeListeners.add(fn);
+      return () => moveChangeListeners.delete(fn);
+    },
     destroy() {
+      connectionGen += 1;
       stopLiveEvents();
       clearTimeout(syncTimer);
       clearTimeout(retryTimer);
+      db?.close?.();
     },
   };
 }
