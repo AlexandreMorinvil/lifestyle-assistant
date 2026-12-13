@@ -4,10 +4,16 @@ import * as A from '../../shared/assisted.js';
 import * as R from '../../shared/reminders.js';
 import * as Reminders from '../reminders.js';
 import { entries, refreshStateFromStore, saveEntries, store, syncAndroidRemindersSoon } from '../core/data.js';
-import { READ_ONLY_VIEWS, ROUTES, currentRoute } from '../core/router.js';
-import { ico } from '../ui/icons.js';
+import { clockTime } from '../core/dates.js';
+import { currentRoute, rerenderIfReadOnly } from '../core/router.js';
 import { closeTopOverlay } from '../ui/overlays.js';
-import { closeStampModal, openSleepScreenModal, showStampConfirm } from '../ui/stamp-modal.js';
+import {
+  bedtimeConfirmDetail,
+  closeStampModal,
+  openSleepScreenModal,
+  showStampConfirm,
+  sleepScreenFields,
+} from '../ui/stamp-modal.js';
 import { refreshAndroidBadgeSlot } from '../ui/status-badges.js';
 import { toast } from '../ui/toast.js';
 import { renderDashboard } from '../categories/sleep/dashboard.js';
@@ -22,14 +28,12 @@ function handleNativeSleepAction(action) {
   }
   const now = new Date();
   const nightKey = R.currentNightKey(now);
-  const clickTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const clickTime = clockTime(now);
   openSleepScreenModal({
     time: clickTime,
     startWithDefer: false,
     onComplete: async ({ time: chosenTime, delayMin, screenInBedMin, screenInBedPending }) => {
-      /** @type {Record<string, any> | null} */
-      const extra =
-        screenInBedMin != null ? { screenInBedMin } : screenInBedPending ? { screenInBedPending: true } : null;
+      const extra = sleepScreenFields({ screenInBedMin, screenInBedPending });
       const { key: targetKey, entry: updatedEntry } = A.applyQuickStamp(
         entries(),
         /** @type {import('../../shared/assisted.js').QuickStampAction} */ ({
@@ -43,13 +47,7 @@ function handleNativeSleepAction(action) {
       await saveEntries({ [targetKey]: updatedEntry });
       closeStampModal({ cancelled: false });
       if (currentRoute().view === 'dashboard') renderDashboard(currentRoute().arg);
-      const parts = [];
-      if (delayMin > 0) parts.push(`${ico('clock')} In ${delayMin} min`);
-      if (extra?.screenInBedMin === 0) parts.push(`${ico('noScreen')} No screen in bed`);
-      else if (extra?.screenInBedMin > 0)
-        parts.push(`${ico('screen')} Screen: ${/** @type {Record<string, any>} */ (extra).screenInBedMin} min`);
-      else if (extra?.screenInBedPending) parts.push(`${ico('screen')} Screen time: ask tomorrow`);
-      showStampConfirm({ mode: 'sleep', time: chosenTime, detailHtml: parts.join(' · ') });
+      showStampConfirm({ mode: 'sleep', time: chosenTime, detailHtml: bedtimeConfirmDetail(delayMin, extra) });
       return true;
     },
     onCancel: () => {},
@@ -82,8 +80,7 @@ async function drainPendingSleepGuardEvents() {
 
   if (Object.keys(localUpdates).length) {
     await saveEntries(localUpdates);
-    const { view, arg } = currentRoute();
-    if (READ_ONLY_VIEWS.has(view)) ROUTES[view](arg);
+    rerenderIfReadOnly();
     toast(summaries.length === 1 ? summaries[0] : `Applied ${summaries.length} overnight sleep updates`);
   }
 
@@ -91,8 +88,7 @@ async function drainPendingSleepGuardEvents() {
     const ok = await store.syncNow();
     if (ok) {
       refreshStateFromStore();
-      const { view, arg } = currentRoute();
-      if (READ_ONLY_VIEWS.has(view)) ROUTES[view](arg);
+      rerenderIfReadOnly();
     }
   }
 }

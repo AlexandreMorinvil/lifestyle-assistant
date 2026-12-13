@@ -71,3 +71,35 @@ test('the bedtime quick stamp asks about screen use, saves the night and confirm
   // Logged, so the dashboard no longer offers the bedtime stamp.
   await expect(quick).toHaveCount(0);
 });
+
+test('a long press on the bedtime stamp defers it and records the screen time', async ({ page, server }) => {
+  await openRoute(page, 'dashboard');
+  const box = await page.locator('#quick-stamp').boundingBox();
+  if (!box) throw new Error('no quick stamp button');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('#stamp-modal-title')).toHaveText('In how many minutes are you going to sleep?');
+  await page.mouse.up();
+
+  await page.locator('.stamp-defer-btn[data-delay="10"]').click();
+  await expect(page.locator('#stamp-modal-title')).toHaveText('Will you use a screen in bed?');
+  await page.locator('#stamp-ans-yes').click();
+  await page.locator('.stamp-dur-btn[data-min="30"]').click();
+
+  const confirm = page.locator('#stamp-confirm');
+  await expect(confirm).toContainText('20:10');
+  await expect(confirm).toContainText('In 10 min · Screen: 30 min');
+  await expect.poll(() => server.entry(TODAY)).toMatchObject({ bedtime: '20:10', screenInBedMin: 30 });
+});
+
+test('the bedtime stamp can leave the screen time for tomorrow', async ({ page, server }) => {
+  await openRoute(page, 'dashboard');
+  await page.locator('#quick-stamp').click();
+  await page.locator('#stamp-ans-yes').click();
+  await page.locator('#stamp-idk').click();
+
+  const confirm = page.locator('#stamp-confirm');
+  await expect(confirm).toContainText('20:00');
+  await expect(confirm).toContainText('Screen time: ask tomorrow');
+  await expect.poll(() => server.entry(TODAY)).toMatchObject({ bedtime: '20:00', screenInBedPending: true });
+});

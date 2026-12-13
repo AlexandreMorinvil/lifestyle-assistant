@@ -1,5 +1,6 @@
 // @ts-check
 // Pure sleep reminder & overnight sleep-guard calculations. No DOM/Capacitor access so it can be unit-tested.
+import { clockTime, isValidDateKey } from './dates.js';
 import * as S from './stats.js';
 
 /** @import { EntriesByDate, Entry, Objectives, StoredSettings } from './types.js' */
@@ -368,22 +369,13 @@ export function recentLoggedMorningWakeKeys(entries, now = new Date()) {
  */
 export function bedtimeToTimestampMs(nightKey, bedtimeHHMM) {
   const parsed = parseClockTime(bedtimeHHMM);
-  if (!parsed || !/^\d{4}-\d{2}-\d{2}$/.test(String(nightKey || ''))) return null;
+  if (!parsed || !isValidDateKey(nightKey)) return null;
   const baseDate = S.fromKey(nightKey);
   if (parsed.hour < 12) {
     baseDate.setDate(baseDate.getDate() + 1);
   }
   baseDate.setHours(parsed.hour, parsed.minute, 0, 0);
   return baseDate.getTime();
-}
-
-/**
- * @param {number} ms Epoch milliseconds.
- * @returns {string} Local 'HH:MM'.
- */
-function formatClockFromMs(ms) {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 /**
@@ -394,8 +386,8 @@ function formatClockFromMs(ms) {
  */
 export function formatNightInterruptionNote({ unlocked, startedAtMs, endedAtMs, durationMin, deviceLabel = 'Phone' }) {
   const label = String(deviceLabel || 'Phone').trim() || 'Phone';
-  const startStr = formatClockFromMs(startedAtMs);
-  const endStr = formatClockFromMs(endedAtMs);
+  const startStr = clockTime(new Date(startedAtMs));
+  const endStr = clockTime(new Date(endedAtMs));
   if (!unlocked) {
     return `${label} screen checked at ${startStr} during the night (not unlocked)`;
   }
@@ -441,7 +433,7 @@ export function applySleepGuardEvent(entries, event) {
   // Within 1 hour of logged bedtime & unlocked -> still awake, advance bedtime to screen-off time.
   if (unlocked && elapsedSinceBedtimeMs >= -5 * 60 * 1000 && elapsedSinceBedtimeMs <= BEDTIME_ACTIVE_WINDOW_MS) {
     if (endedAtMs <= bedtimeMs) return null;
-    const newBedtime = formatClockFromMs(endedAtMs);
+    const newBedtime = clockTime(new Date(endedAtMs));
     if (newBedtime === loggedBedtime) return null;
     return {
       kind: 'bedtime_updated',

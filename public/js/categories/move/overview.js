@@ -1,14 +1,16 @@
 // @ts-check
 // The Move overview (#/move/overview and #/move/overview/<date>): a day's steps, the week's bars and pace, the weekly streak.
 import * as Act from '../../../shared/activity.js';
+import * as I from '../../../shared/insights.js';
 import * as S from '../../../shared/stats.js';
 import { ring } from '../../charts.js';
 import { activityOverviewHash, entries } from '../../core/data.js';
-import { isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
+import { dayHeading, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
 import { esc, main } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
+import { pastDayBarHtml, periodNavHtml, wireDayPicker } from '../../ui/period-nav.js';
 import { progressBar } from '../../ui/progress.js';
 import { connectionBannerHtml } from '../../ui/sync-status.js';
 import { ACTIVITY_HEATMAP_LEGEND } from './heatmap.js';
@@ -49,16 +51,8 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
 
   const name = state.settings.profile.name;
   const hour = new Date().getHours();
-  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const yesterday = S.addDays(today, -1);
-  const prevDay = S.addDays(viewDate, -1);
-  const nextDay = S.addDays(viewDate, 1);
-  const pastHeading =
-    viewDate === yesterday
-      ? 'Yesterday'
-      : viewDate === S.addDays(today, -2)
-        ? 'Day before yesterday'
-        : shortDate(viewDate);
+  const greet = I.greeting(hour, name);
+  const pastHeading = dayHeading(viewDate, today);
   const pastMessage =
     daySteps != null
       ? 'You are viewing a previously logged day — you can still update its steps or navigate to another date.'
@@ -133,20 +127,20 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
     ${
       isPastDay
         ? `
-    <div class="hero-past-bar">
-      <span class="hero-past-badge">${ico('history')} ${daySteps != null ? 'Previously logged day' : 'Past day'}</span>
-      <div class="hero-day-nav">
-        <a class="btn hero-ghost btn-sm" href="${activityOverviewHash(prevDay)}" title="Previous day" aria-label="Previous day">←</a>
-        <input type="date" id="act-date-pick" class="hero-date-input" value="${viewDate}" max="${today}" aria-label="Choose overview date">
-        <a class="btn hero-ghost btn-sm" href="${activityOverviewHash(nextDay)}" title="${nextDay === today ? 'Back to today' : 'Next day'}" aria-label="Next day">→</a>
-      </div>
-    </div>`
+    ${pastDayBarHtml({
+      viewDate,
+      today,
+      logged: daySteps != null,
+      hashFor: activityOverviewHash,
+      pickerId: 'act-date-pick',
+      pickerLabel: 'Choose overview date',
+    })}`
         : ''
     }
     <div class="act-hero-body">
       <div class="act-hero-left">
         <div class="act-hero-head">
-          <h1>${isPastDay ? esc(pastHeading) : `${greet}${name ? `, ${esc(name)}` : ''}`}</h1>
+          <h1>${esc(isPastDay ? pastHeading : greet)}</h1>
           <p class="muted act-hero-date">${longDate(viewDate)}</p>
         </div>
         <button type="button" id="act-today-edit" class="act-hero-count-btn" title="${isPastDay ? 'Tap to log or update steps for this day' : "Tap to log or update today's steps"}">
@@ -187,12 +181,12 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
     titleHtml: `${ico('activity')} ${esc(actWeekTitleText)} <small class="muted collapsible-title-sub">${weekRangeLabel}</small>`,
     label: actWeekTitleText,
     summaryHtml: actWeekSummary,
-    headExtraHtml: `
-      <div class="act-week-nav">
-        <button type="button" class="btn btn-sm" id="act-week-prev" title="Previous week" aria-label="Previous week">←</button>
-        ${!viewedWeek.isCurrentWeek ? '<button type="button" class="btn btn-sm" id="act-week-now">This week</button>' : ''}
-        <button type="button" class="btn btn-sm" id="act-week-next" title="Next week" aria-label="Next week" ${nextMonday > currentMonday ? 'disabled' : ''}>→</button>
-      </div>`,
+    headExtraHtml: periodNavHtml({
+      unit: 'week',
+      ids: { prev: 'act-week-prev', now: 'act-week-now', next: 'act-week-next' },
+      showNow: !viewedWeek.isCurrentWeek,
+      nextDisabled: nextMonday > currentMonday,
+    }),
     bodyHtml: `
       <div class="act-pace-box">
         <div class="act-pace-top">
@@ -294,12 +288,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
 
   wireCollapsibles(main);
 
-  const actDatePick = document.getElementById('act-date-pick');
-  if (actDatePick) {
-    actDatePick.onchange = (/** @type {Event & { target: HTMLInputElement }} */ ev) => {
-      if (ev.target.value) location.hash = activityOverviewHash(ev.target.value);
-    };
-  }
+  wireDayPicker('act-date-pick', activityOverviewHash);
 
   const openEditor = (k) =>
     openStepsModal({

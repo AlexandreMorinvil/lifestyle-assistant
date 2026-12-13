@@ -75,6 +75,12 @@ export function currentRoute() {
   return { view: ROUTES[name] ? name : 'home', arg, sub };
 }
 
+/** Draws the current page again if it only shows data (see `READ_ONLY_VIEWS`), after its data changed. */
+export function rerenderIfReadOnly() {
+  const { view, arg } = currentRoute();
+  if (READ_ONLY_VIEWS.has(view)) ROUTES[view](arg);
+}
+
 const APP_NAME = 'Lifestyle Assistant';
 
 /**

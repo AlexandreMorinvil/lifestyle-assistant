@@ -28,6 +28,8 @@ All notable changes to this project are listed here. The format follows
 - Move goals: turning off "Show approximate walking distance" hides the unit and stride fields again.
 - Backend connection settings: no more "Updated from another device" message when the page is opened on a new
   device. That page shows none of the synced data.
+- An impossible date in the address, such as `#/dashboard/2026-02-30`, now opens today instead of showing a day that
+  does not exist (the app showed it as "Mon, Mar 2"). The app and the server now share one date check.
 
 ## [2.1.0] - 2026-12-12
 

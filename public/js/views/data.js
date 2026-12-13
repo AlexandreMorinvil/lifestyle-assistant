@@ -8,6 +8,7 @@ import { esc, main } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { ico } from '../ui/icons.js';
 import { backendStatusBadge } from '../ui/status-badges.js';
+import { syncNowWithToast } from '../ui/sync-status.js';
 import { toast } from '../ui/toast.js';
 
 function download(name, content, type) {
@@ -55,9 +56,7 @@ export function renderData() {
   </section>`;
 
   /** @type {HTMLElement} */ (document.getElementById('data-sync-now')).onclick = async () => {
-    const ok = await store.syncNow();
-    refreshStateFromStore();
-    toast(ok ? 'Synced!' : store.getStatus().lastError || 'Offline — will sync when connected', ok ? 'ok' : 'warn');
+    await syncNowWithToast();
     renderData();
   };
 

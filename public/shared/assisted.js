@@ -1,5 +1,6 @@
 // @ts-check
 // Pure guided / assisted fill planning and merging logic. No DOM access so it can be unit-tested.
+import { isValidDateKey } from './dates.js';
 import * as S from './stats.js';
 
 /** @import { EntriesByDate, Entry } from './types.js' */
@@ -110,7 +111,7 @@ export function blockStatus(entries, key, part) {
  * @returns {Block[]}
  */
 export function planBlocks(entries, { today, hour = 12, targetKey = null }) {
-  const key = targetKey && /^\d{4}-\d{2}-\d{2}$/.test(targetKey) ? targetKey : today;
+  const key = isValidDateKey(targetKey) ? targetKey : today;
   const prevKey = S.addDays(key, -1);
 
   // Explicit past day (e.g. opened from a specific day's Log page or catch-up chip)

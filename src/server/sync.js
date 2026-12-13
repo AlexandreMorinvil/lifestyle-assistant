@@ -1,5 +1,5 @@
 // @ts-check
-import { isValidDateKey } from './storage/repository.js';
+import { isValidDateKey } from '../../public/shared/dates.js';
 import { ValidationError } from './errors.js';
 
 /** @import { Repository } from './storage/repository.js' */

@@ -321,6 +321,20 @@ test('homeGreeting returns specific messages for night, morning, before noon, af
   assert.equal(I.homeGreeting(6), 'Good morning — rise and shine');
 });
 
+test('greeting returns the short category-page greeting for morning, afternoon and evening', () => {
+  assert.equal(I.greeting(0, 'Alex'), 'Good morning, Alex');
+  assert.equal(I.greeting(11, 'Alex'), 'Good morning, Alex');
+  assert.equal(I.greeting(12, 'Alex'), 'Good afternoon, Alex');
+  assert.equal(I.greeting(17, 'Alex'), 'Good afternoon, Alex');
+  assert.equal(I.greeting(18, 'Alex'), 'Good evening, Alex');
+  assert.equal(I.greeting(23, '  Alex  '), 'Good evening, Alex');
+
+  // Works cleanly without a name.
+  assert.equal(I.greeting(9), 'Good morning');
+  assert.equal(I.greeting(20, null), 'Good evening');
+  assert.equal(I.greeting(20, '   '), 'Good evening');
+});
+
 test('entriesUpTo and insights functions isolate statistics strictly as of a past viewing date', () => {
   const entries = {
     '2026-01-01': { wake: '06:30', bedtime: '22:30', screenInBedMin: 0 },

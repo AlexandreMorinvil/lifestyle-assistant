@@ -5,14 +5,21 @@ import * as I from '../../../shared/insights.js';
 import * as S from '../../../shared/stats.js';
 import { hideTooltip, ring, showTooltip } from '../../charts.js';
 import { dashboardHash, entries, isLogged, saveEntries } from '../../core/data.js';
-import { isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
+import { clockTime, dayHeading, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
 import { esc, main } from '../../core/dom.js';
 import { isCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
+import { pastDayBarHtml, wireDayPicker } from '../../ui/period-nav.js';
 import { progressBar } from '../../ui/progress.js';
-import { closeStampModal, openSleepScreenModal, showStampConfirm } from '../../ui/stamp-modal.js';
+import {
+  bedtimeConfirmDetail,
+  closeStampModal,
+  openSleepScreenModal,
+  showStampConfirm,
+  sleepScreenFields,
+} from '../../ui/stamp-modal.js';
 import { connectionBannerHtml } from '../../ui/sync-status.js';
 import { toast } from '../../ui/toast.js';
 import { glance } from './glance.js';
@@ -55,20 +62,12 @@ export function renderDashboard(dateKey) {
   const name = state.settings.profile.name;
   const now = new Date();
   const hour = now.getHours();
-  const nowHHMM = `${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const quickAction = isPastDay ? null : A.quickStampAction(e, { today, hour, time: nowHHMM });
+  const greet = I.greeting(hour, name);
+  const quickAction = isPastDay ? null : A.quickStampAction(e, { today, hour, time: clockTime(now) });
   const quickIcon = quickAction?.mode === 'wake' ? 'sun' : quickAction?.mode === 'outOfBed' ? 'outOfBed' : 'moonStars';
 
   const yesterday = S.addDays(today, -1);
-  const prevDay = S.addDays(viewDate, -1);
-  const nextDay = S.addDays(viewDate, 1);
-  const pastHeading =
-    viewDate === yesterday
-      ? 'Yesterday'
-      : viewDate === S.addDays(today, -2)
-        ? 'Day before yesterday'
-        : shortDate(viewDate);
+  const pastHeading = dayHeading(viewDate, today);
   const pastMessage = hasDayData
     ? 'You are viewing a previously logged day — statistics below are calculated as of this date. You can still edit or use assisted fill to update it.'
     : 'You are viewing a past day (not logged yet) — statistics below are calculated as of this date. You can still edit or use assisted fill to fill it in.';
@@ -91,14 +90,14 @@ export function renderDashboard(dateKey) {
   const heroHtml = isPastDay
     ? `<section class="hero hero-past">
       <div class="hero-main">
-        <div class="hero-past-bar">
-          <span class="hero-past-badge">${ico('history')} ${hasDayData ? 'Previously logged day' : 'Past day'}</span>
-          <div class="hero-day-nav">
-            <a class="btn hero-ghost btn-sm" href="${dashboardHash(prevDay)}" title="Previous day" aria-label="Previous day">←</a>
-            <input type="date" id="dash-date-pick" class="hero-date-input" value="${viewDate}" max="${today}" aria-label="Choose dashboard date">
-            <a class="btn hero-ghost btn-sm" href="${dashboardHash(nextDay)}" title="${nextDay === today ? 'Back to today' : 'Next day'}" aria-label="Next day">→</a>
-          </div>
-        </div>
+        ${pastDayBarHtml({
+          viewDate,
+          today,
+          logged: hasDayData,
+          hashFor: dashboardHash,
+          pickerId: 'dash-date-pick',
+          pickerLabel: 'Choose dashboard date',
+        })}
         <h1>${esc(pastHeading)}</h1>
         <p class="muted">${longDate(viewDate)}</p>
         <p class="motivation">${pastMessage}</p>
@@ -111,7 +110,7 @@ export function renderDashboard(dateKey) {
     </section>`
     : `<section class="hero hero-sleep${quickAction ? ' hero-split' : ''}">
       <div class="hero-main">
-        <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
+        <h1>${esc(greet)}</h1>
         <p class="muted">${longDate(today)}</p>
         <p class="motivation">${I.motivationMessage(ctx)}</p>
         <div class="hero-actions">
@@ -263,12 +262,7 @@ export function renderDashboard(dateKey) {
       ${ins.length ? `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>` : !focus ? '<p class="muted">Keep logging for a couple of weeks to unlock personalised insights.</p>' : ''}`,
   })}`;
 
-  const dashDatePick = document.getElementById('dash-date-pick');
-  if (dashDatePick) {
-    dashDatePick.onchange = (/** @type {Event & { target: HTMLInputElement }} */ ev) => {
-      if (ev.target.value) location.hash = dashboardHash(ev.target.value);
-    };
-  }
+  wireDayPicker('dash-date-pick', dashboardHash);
 
   const drawHeatmap = () =>
     renderSleepHeatmap(document.getElementById('hm'), { endDate: hmEndDate, selectedKey: isPastDay ? viewDate : null });
@@ -278,11 +272,6 @@ export function renderDashboard(dateKey) {
 
   const quickBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('quick-stamp'));
   if (quickBtn && quickAction) {
-    const getLiveTime = () => {
-      const clickNow = new Date();
-      return `${String(clickNow.getHours()).padStart(2, '0')}:${String(clickNow.getMinutes()).padStart(2, '0')}`;
-    };
-
     /**
      * Saves the stamp, re-renders the dashboard and shows the confirmation.
      * @param {import('../../../shared/assisted.js').QuickStampAction} liveAction
@@ -304,28 +293,20 @@ export function renderDashboard(dateKey) {
           else if (diff > 0 && diff < 360) detailHtml = `${ico('clock')} ${diff} min after wake-up`;
         }
       } else if (liveAction.mode === 'sleep') {
-        const parts = [];
-        if (delayMin > 0) parts.push(`${ico('clock')} In ${delayMin} min`);
-        if (extra?.screenInBedMin === 0) parts.push(`${ico('noScreen')} No screen in bed`);
-        else if (extra?.screenInBedMin > 0)
-          parts.push(`${ico('screen')} Screen: ${/** @type {Record<string, any>} */ (extra).screenInBedMin} min`);
-        else if (extra?.screenInBedPending) parts.push(`${ico('screen')} Screen time: ask tomorrow`);
-        detailHtml = parts.join(' · ');
+        detailHtml = bedtimeConfirmDetail(delayMin, extra);
       }
       showStampConfirm({ mode: liveAction.mode, time: liveAction.time, detailHtml });
     };
 
     const openSleepFlow = ({ startWithDefer = false } = {}) => {
       quickBtn.disabled = true;
-      const clickTime = getLiveTime();
+      const clickTime = clockTime();
       openSleepScreenModal({
         time: clickTime,
         startWithDefer,
-        onComplete: async ({ time: chosenTime, delayMin, screenInBedMin, screenInBedPending }) => {
-          const liveAction = { ...quickAction, time: chosenTime };
-          const extra =
-            screenInBedMin != null ? { screenInBedMin } : screenInBedPending ? { screenInBedPending: true } : null;
-          await commitQuickStamp(liveAction, extra, { delayMin });
+        onComplete: async (answer) => {
+          const liveAction = { ...quickAction, time: answer.time };
+          await commitQuickStamp(liveAction, sleepScreenFields(answer), { delayMin: answer.delayMin });
           return true;
         },
         onCancel: () => {
@@ -389,7 +370,7 @@ export function renderDashboard(dateKey) {
         return;
       }
       quickBtn.disabled = true;
-      const liveAction = { ...quickAction, time: getLiveTime() };
+      const liveAction = { ...quickAction, time: clockTime() };
       try {
         await commitQuickStamp(liveAction);
       } catch (err) {

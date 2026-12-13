@@ -57,6 +57,17 @@ export function connectionBannerHtml() {
   return '';
 }
 
+/**
+ * The "Sync now" buttons of the Data and backend pages: syncs, then reports the result in a toast.
+ * @returns {Promise<boolean>} Whether the sync succeeded. The caller re-renders its page either way.
+ */
+export async function syncNowWithToast() {
+  const ok = await store.syncNow();
+  refreshStateFromStore();
+  toast(ok ? 'Synced!' : store.getStatus().lastError || 'Offline — will sync when connected', ok ? 'ok' : 'warn');
+  return ok;
+}
+
 /** Wires the sync pill: sync now, or open the backend settings when the server is not set up. */
 export function setupSyncPill() {
   document.getElementById('sync-pill')?.addEventListener('click', async () => {

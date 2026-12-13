@@ -143,3 +143,11 @@ test('currentNightKey and recentLoggedNightBedtimes match night conventions', ()
   });
   assert.deepEqual(R.recentLoggedMorningWakeKeys(entries, now), ['2026-12-10']);
 });
+
+test('bedtimeToTimestampMs places bedtimes before noon on the next day and rejects invalid input', () => {
+  assert.equal(R.bedtimeToTimestampMs('2026-06-29', '23:30'), new Date(2026, 5, 29, 23, 30).getTime());
+  assert.equal(R.bedtimeToTimestampMs('2026-06-29', '00:45'), new Date(2026, 5, 30, 0, 45).getTime());
+  assert.equal(R.bedtimeToTimestampMs('2026-06-29', 'late'), null);
+  assert.equal(R.bedtimeToTimestampMs('', '23:30'), null);
+  assert.equal(R.bedtimeToTimestampMs('2026-02-30', '23:30'), null);
+});

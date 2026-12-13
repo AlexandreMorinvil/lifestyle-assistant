@@ -240,14 +240,33 @@ export function motivationMessage(ctx) {
 }
 
 /**
+ * The name part of a greeting: `, Alex`, or an empty string without a name.
+ * @param {string | null | undefined} name
+ */
+function greetingName(name) {
+  const trimmed = String(name || '').trim();
+  return trimmed ? `, ${trimmed}` : '';
+}
+
+/**
+ * Short time-of-day greeting for the category pages ("Good evening, Alex"; hour: 0..23).
+ * @param {number} hour
+ * @param {string | null} [name]
+ * @returns {string}
+ */
+export function greeting(hour, name = '') {
+  const part = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  return `${part}${greetingName(name)}`;
+}
+
+/**
  * Time-of-day greeting for the landing page hero (hour: 0..23).
  * @param {number} hour
  * @param {string | null} [name]
  * @returns {string}
  */
 export function homeGreeting(hour, name = '') {
-  const trimmed = String(name || '').trim();
-  const who = trimmed ? `, ${trimmed}` : '';
+  const who = greetingName(name);
   if (hour < 4) return `It's late${who} — time to get some sleep`;
   if (hour < 10) return `Good morning${who} — rise and shine`;
   if (hour < 12) return `Almost noon${who} — hope your morning is going well`;

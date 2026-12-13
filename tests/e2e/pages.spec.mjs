@@ -156,6 +156,25 @@ test('the Data page exports a CSV of every logged day and syncs on demand', asyn
   await expect(page.locator('main h1')).toHaveText('Backend connection');
 });
 
+test.describe('offline', () => {
+  test.use({ allowedErrors: [/ERR_INTERNET_DISCONNECTED|Failed to load resource/] });
+
+  test('"Sync now" warns when offline, on the Data page and the backend page', async ({ page, context }) => {
+    await openRoute(page, 'data');
+    await context.setOffline(true);
+    await expect(page.locator('#sync-pill .sync-label')).toHaveText('Offline');
+
+    await page.locator('#data-sync-now').click();
+    await expect(page.locator('#toasts .toast-warn')).toHaveText('Offline — will sync when connected');
+    await expect(page.locator('.data-sync-strip .rem-badge')).toHaveText('Offline');
+
+    await page.locator('.data-sync-strip a[href="#/settings/backend"]').click();
+    await page.locator('#conn-sync').click();
+    await expect(page.locator('#toasts .toast-warn').last()).toHaveText('Offline — will sync when connected');
+    await expect(page.locator('main .page-head .rem-badge')).toHaveText('Offline');
+  });
+});
+
 test('the backend page does not claim an update from another device after its first sync', async ({ page }) => {
   // A fresh browser has no local data, so its first sync pulls everything as a remote change. The backend page shows
   // none of that data, and re-rendering it would wipe a half-typed server URL or token. Toasts fade, so record them.

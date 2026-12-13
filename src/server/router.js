@@ -1,5 +1,5 @@
 // @ts-check
-import { isValidDateKey } from './storage/repository.js';
+import { isValidDateKey } from '../../public/shared/dates.js';
 import { backupBeforeReplace, backupOncePerDay } from './storage/backup.js';
 import { HttpError, ValidationError } from './errors.js';
 import { processSync } from './sync.js';

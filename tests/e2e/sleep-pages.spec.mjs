@@ -74,6 +74,23 @@ test('the dashboard shows a past day and moves between days', async ({ page }) =
   await page.locator('.hero-actions a[href="#/dashboard"]').click();
   await expect(page.locator('#quick-stamp')).toBeVisible();
   await expect(page.locator('.hero-past-badge')).toHaveCount(0);
+  // Today greets by name; the browser clock is frozen at 20:00 UTC.
+  await expect(page.locator('main h1')).toHaveText('Good evening, Alex');
+});
+
+test('an impossible date in the address shows today instead', async ({ page }) => {
+  await openRoute(page, 'dashboard/2026-02-30');
+  await expect(page.locator('main h1')).toHaveText('Good evening, Alex');
+  await expect(page.locator('.hero-past-badge')).toHaveCount(0);
+
+  await openRoute(page, 'log/2026-02-30');
+  await expect(page.locator('main h1')).toHaveText('Today');
+
+  await openRoute(page, 'assist/2026-02-30');
+  await expect(page.locator('main')).not.toContainText('Mar 2');
+
+  await openRoute(page, 'move/overview/2026-02-30');
+  await expect(page.locator('main h1')).toHaveText('Good evening, Alex');
 });
 
 test('History filters by notes and opens a night on the dashboard', async ({ page }) => {
