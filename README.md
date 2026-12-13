@@ -23,16 +23,21 @@ devices (see [docs/deployment.md](docs/deployment.md)).
 ### Move
 
 Daily step tracking: a weekly overview with daily and stretch goals, weekly pace and streaks, trends from
-1 week to 1 year (or all time), personal records, optional distance estimates, and step goals.
+1 week to 1 year (or all time), personal records, optional distance estimates, step goals, and opt-in automatic
+daily step counting on Android (zero location permissions) with manual corrections, offline recovery, and phone
+transfer.
 
 ### Across the app
 
 - **Offline-first sync:** every client keeps its data in IndexedDB and queues changes while offline. Changes sync
-  as field-level diffs, and other devices are notified live over Server-Sent Events.
+  as field-level diffs (plus capability-gated Move counting operations), and other devices are notified live over
+  Server-Sent Events.
 - **Installable PWA** with an offline app shell, light and dark themes.
-- **Android app** (Capacitor) with native wind-down and bedtime notifications, plus an optional overnight "sleep
-  guard" that notices when the screen is turned on during your sleep window and can log it as a night disruption.
-- **Data:** JSON backup and restore, CSV export, and automatic daily server-side JSON backups (last 30 kept).
+- **Android app** (Capacitor) with native wind-down and bedtime notifications, an optional overnight "sleep
+  guard" that notices when the screen is turned on during your sleep window, and opt-in automatic daily step
+  counting using the hardware step counter or accelerometer fallbacks without location permissions.
+- **Data:** JSON backup and restore, CSV export, and automatic daily server-side JSON + gzipped full SQLite
+  snapshot backups (last 30 kept).
 - **Optional Bearer-token auth** on the API.
 
 Features that existed in earlier versions (workouts, work and focus, mood, habits, body measurements,

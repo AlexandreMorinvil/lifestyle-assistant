@@ -35,6 +35,10 @@ async function installFakeAndroidPedometer(page, serverUrl, options = {}) {
       let installationId = opts.installationId ?? 'e2e-phone-1';
       let todayDateKey = opts.todayDateKey ?? '2026-06-30';
       let strideCm = 76;
+      let sensitivityNormal = 5;
+      let sensitivitySaving = 5;
+      let sleepEnabled = true;
+      let preferStepDetector = false;
       let lastSnapshotAt = null;
       let nextSeq = 0;
       let pendingAction = opts.pendingAction ?? null;
@@ -68,6 +72,10 @@ async function installFakeAndroidPedometer(page, serverUrl, options = {}) {
         todayDateKey,
         todayMeasuredSteps: dayState(todayDateKey).measuredSteps,
         lastSnapshotAt,
+        sensitivityNormal,
+        sensitivitySaving,
+        sleepEnabled,
+        preferStepDetector,
       });
 
       const pedometerPlugin = {
@@ -166,7 +174,11 @@ async function installFakeAndroidPedometer(page, serverUrl, options = {}) {
         async setTrackingPreferences(prefs = {}) {
           savedPrefs.push(prefs);
           if (prefs.mode) mode = String(prefs.mode);
-          return { ok: true };
+          if (prefs.sensitivityNormal != null) sensitivityNormal = Number(prefs.sensitivityNormal);
+          if (prefs.sensitivitySaving != null) sensitivitySaving = Number(prefs.sensitivitySaving);
+          if (prefs.sleepEnabled != null) sleepEnabled = Boolean(prefs.sleepEnabled);
+          if (prefs.preferStepDetector != null) preferStepDetector = Boolean(prefs.preferStepDetector);
+          return { ok: true, ...statusObj() };
         },
         async consumePendingAction() {
           const a = pendingAction;
@@ -526,14 +538,23 @@ test('Move Settings shows collapsed Advanced options, dark mode, mobile viewport
   expect(await page.evaluate(() => window.__xss ?? null)).toBeNull();
   await expect(page.locator('[data-testid="settings-transfer-preview"]')).toContainText(hostileLabel);
 
-  // Advanced section starts collapsed and opens on click to save sensor preferences.
+  // Advanced section starts collapsed and opens on click to save sensor preferences (and persists them on re-render).
   const adv = page.locator('#move-advanced-details');
   await expect(adv).not.toHaveAttribute('open', '');
   await adv.locator('summary').click();
   await expect(adv).toHaveAttribute('open', '');
   await page.locator('#move-adv-mode').selectOption('accelerometer_energy_saving');
+  await page.locator('#move-adv-sensitivity').fill('8');
+  await page.locator('label.rem-toggle', { has: page.locator('#move-adv-prefer-detector') }).click();
   await page.locator('#move-adv-save').click();
   await expect(page.locator('#toasts')).toContainText('Sensor options saved');
   const prefs = await page.evaluate(() => window.__fakePedometer.getSavedPrefs());
-  expect(prefs.at(-1)).toMatchObject({ mode: 'accelerometer_energy_saving' });
+  expect(prefs.at(-1)).toMatchObject({
+    mode: 'accelerometer_energy_saving',
+    sensitivityNormal: 8,
+    preferStepDetector: true,
+  });
+  await page.locator('#move-advanced-details summary').click();
+  await expect(page.locator('#move-adv-sensitivity')).toHaveValue('8');
+  await expect(page.locator('#move-adv-prefer-detector')).toBeChecked();
 });

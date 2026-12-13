@@ -543,6 +543,10 @@ public class PedometerPlugin extends Plugin {
         out.put("todayMeasuredSteps", todaySteps);
         out.put("lastSnapshotAt", prefs.getLastSnapshotAt());
         out.put("strideCm", prefs.getStrideCm());
+        out.put("sensitivityNormal", prefs.getSensitivityNormal());
+        out.put("sensitivitySaving", prefs.getSensitivitySaving());
+        out.put("sleepEnabled", prefs.isSleepEnabled());
+        out.put("preferStepDetector", prefs.isPreferStepDetector());
         out.put("sensorWarning", prefs.getSensorWarning());
         return out;
     }

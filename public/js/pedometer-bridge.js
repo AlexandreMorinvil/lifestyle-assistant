@@ -24,6 +24,11 @@ const UNSUPPORTED_STATUS = Object.freeze({
   todayDateKey: null,
   todayMeasuredSteps: 0,
   lastSnapshotAt: null,
+  sensitivityNormal: 5,
+  sensitivitySaving: 5,
+  sleepEnabled: true,
+  preferStepDetector: false,
+  sensorWarning: null,
 });
 
 const UNSUPPORTED_PERMISSIONS = Object.freeze({
@@ -81,6 +86,11 @@ export async function getStatus() {
       todayDateKey: typeof res?.todayDateKey === 'string' ? res.todayDateKey : null,
       todayMeasuredSteps: Number.isFinite(Number(res?.todayMeasuredSteps)) ? Number(res.todayMeasuredSteps) : 0,
       lastSnapshotAt: typeof res?.lastSnapshotAt === 'string' ? res.lastSnapshotAt : null,
+      sensitivityNormal: Number.isFinite(Number(res?.sensitivityNormal)) ? Number(res.sensitivityNormal) : 5,
+      sensitivitySaving: Number.isFinite(Number(res?.sensitivitySaving)) ? Number(res.sensitivitySaving) : 5,
+      sleepEnabled: res?.sleepEnabled != null ? Boolean(res.sleepEnabled) : true,
+      preferStepDetector: Boolean(res?.preferStepDetector),
+      sensorWarning: typeof res?.sensorWarning === 'string' && res.sensorWarning ? res.sensorWarning : null,
     };
   } catch {
     return { ...UNSUPPORTED_STATUS };

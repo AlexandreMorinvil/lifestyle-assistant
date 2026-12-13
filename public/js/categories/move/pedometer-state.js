@@ -61,6 +61,10 @@ let cached = {
     todayDateKey: /** @type {string | null} */ (null),
     todayMeasuredSteps: 0,
     lastSnapshotAt: /** @type {string | null} */ (null),
+    sensitivityNormal: 5,
+    sensitivitySaving: 5,
+    sleepEnabled: true,
+    preferStepDetector: false,
     sensorWarning: /** @type {string | null} */ (null),
   },
   permissions: {
@@ -131,6 +135,17 @@ export function applyNativeTrackingStatus(statusPatch) {
         : cached.status.todayMeasuredSteps,
       lastSnapshotAt:
         typeof statusPatch.lastSnapshotAt === 'string' ? statusPatch.lastSnapshotAt : cached.status.lastSnapshotAt,
+      sensitivityNormal: Number.isFinite(Number(statusPatch.sensitivityNormal))
+        ? Number(statusPatch.sensitivityNormal)
+        : cached.status.sensitivityNormal,
+      sensitivitySaving: Number.isFinite(Number(statusPatch.sensitivitySaving))
+        ? Number(statusPatch.sensitivitySaving)
+        : cached.status.sensitivitySaving,
+      sleepEnabled: statusPatch.sleepEnabled != null ? Boolean(statusPatch.sleepEnabled) : cached.status.sleepEnabled,
+      preferStepDetector:
+        statusPatch.preferStepDetector != null
+          ? Boolean(statusPatch.preferStepDetector)
+          : cached.status.preferStepDetector,
       sensorWarning:
         typeof statusPatch.sensorWarning === 'string' && statusPatch.sensorWarning
           ? statusPatch.sensorWarning

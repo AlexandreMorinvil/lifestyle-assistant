@@ -120,17 +120,20 @@ The minimum device version is Android 8.0 (API 26). The Android sources live und
 
 | Component | Responsibility |
 | --- | --- |
-| MainActivity | Hosts the WebView, registers SleepReminderPlugin and forwards the bedtime action. |
+| MainActivity | Hosts the WebView, registers `SleepReminderPlugin` and `PedometerPlugin`, and forwards notification tap actions. |
 | SleepReminderPlugin | Receives the schedule, recent entries and connection settings. Reports permission and alarm status, runs test reminders and hands pending events to the WebView. |
 | SleepReminderStore | Keeps those settings, alarm times, logged nights, morning wakes and pending events in private SharedPreferences. |
 | ReminderTimes | Converts the local clocks from `public/shared/reminders.js` into alarm instants in the current time zone. Before noon the night key is yesterday. |
 | SleepReminderScheduler | Creates notification channels and sets or cancels AlarmManager alarms. Reconciles the running service with the guard window and any logged wake. |
 | SleepReminderReceiver | Handles alarms, including snooze and delayed tests. Checks for a bedtime locally and, when configured, on the server. |
-| SleepReminderBootReceiver | Restores alarms after boot, app replacement, clock or zone changes and grants of exact alarm access. |
+| SleepReminderBootReceiver | Restores Sleep alarms and (when explicitly enabled) passive step counting after boot, app replacement, clock or zone changes and grants of exact alarm access. |
 | BedtimeAlertActivity | Shows a gentle vibration and the bedtime actions. Logging opens the web confirmation flow. Snoozing sets a one-off ten-minute alarm. |
 | SleepGuardService | Runs during the guard window, observes screen and unlock events and performs network I/O on a single worker. |
 | SleepGuardActivity | Shows the overnight reminder when the screen lights up or the device unlocks. It closes at screen-off. |
 | SleepGuardRules | Decides whether a completed session changes bedtime, adds an interruption to the next morning or does nothing. |
+| `pedometer.PedometerPlugin` | Opt-in automatic daily step counting bridge (`com.lifestyleassistant.app.pedometer`): sensor capability detection, lifecycle controls, durable SQLite snapshot handoff, day-clear and epoch-transfer mirroring. |
+| `pedometer.StepTrackingService` | Health foreground service (`foregroundServiceType="health"`, zero location permissions) supporting hardware step counter (zero CPU WakeLock) and software accelerometer fallbacks, strictly gated on explicit user opt-in. |
+| `pedometer.PedometerDbHelper` | Local SQLite database (`pedometer.db`) storing hourly/minute buckets and durable pending-handoff snapshots until the WebView commits them to IndexedDB. |
 
 The WebView resolves objectives, modes and lead times once, then sends four wall clocks on configuration or data
 changes. Wind-down and bedtime alarms skip logged nights. The bedtime alarm stays quiet when the screen is off.
@@ -147,6 +150,9 @@ occurrence. Guard windows include their start and exclude their end.
   can reduce delays while idle.
 - Foreground service and special-use foreground service permissions allow screen monitoring during the guard
   window. A logged morning wake stops monitoring.
+- Physical activity (`ACTIVITY_RECOGNITION`) and health foreground service (`FOREGROUND_SERVICE_HEALTH`) are used
+  only when the user explicitly opts in to automatic daily step counting in Move. Zero location permissions are
+  declared or requested.
 
 ### Sleep Guard writes and offline recovery
 
@@ -169,7 +175,7 @@ known bedtime and no server connection, there is no event to replay.
 ### Checking changes
 
 Run `npm test` at the repository root and `./gradlew testDebugUnitTest lintDebug assembleDebug` in
-`mobile/android` after syncing. Both suites read `tests/fixtures/reminders/*.json`. JavaScript verifies the
+`mobile/android` after syncing. Both suites read `tests/fixtures/reminders/*.json` and `tests/fixtures/move/*.json`. JavaScript verifies the
 resolved clocks, and JUnit uses those same clocks as the bridge input. Both compare alarm times and guard
 decisions. The lint baseline records existing warnings, including English UI strings and legacy resources.
 Run `./gradlew :app:connectedDebugAndroidTest` on an emulator or test device for launch and PATCH checks.

@@ -155,7 +155,7 @@ export function renderMoveCountingSection() {
                   ${
                     hasSoftwareSupport
                       ? html`<label>Accelerometer sensitivity (1–10)
-                          <input type="number" id="move-adv-sensitivity" min="1" max="10" step="1" value="5">
+                          <input type="number" id="move-adv-sensitivity" min="1" max="10" step="1" value="${st.sensitivityNormal ?? 5}">
                           <small class="muted">Higher values detect lighter steps (accelerometer modes only).</small>
                         </label>`
                       : ''
@@ -165,7 +165,7 @@ export function renderMoveCountingSection() {
                   ${
                     hasSoftwareSupport
                       ? html`<label class="rem-toggle">
-                          <input type="checkbox" role="switch" class="rem-switch-input" id="move-adv-sleep" checked>
+                          <input type="checkbox" role="switch" class="rem-switch-input" id="move-adv-sleep" ${st.sleepEnabled !== false ? 'checked' : ''}>
                           <span class="rem-switch" aria-hidden="true"></span>
                           <span>Pause accelerometer briefly when still (sensor sleep)</span>
                         </label>`
@@ -174,7 +174,7 @@ export function renderMoveCountingSection() {
                   ${
                     caps.hasStepDetector
                       ? html`<label class="rem-toggle">
-                          <input type="checkbox" role="switch" class="rem-switch-input" id="move-adv-prefer-detector">
+                          <input type="checkbox" role="switch" class="rem-switch-input" id="move-adv-prefer-detector" ${st.preferStepDetector ? 'checked' : ''}>
                           <span class="rem-switch" aria-hidden="true"></span>
                           <span>Prefer hardware step detector over step counter</span>
                         </label>`
