@@ -98,15 +98,84 @@
  */
 
 /**
+ * Feature flags advertised by the server in `/api/v1/health` and `/api/v1/sync`.
+ * @typedef {object} ServerCapabilities
+ * @property {boolean} moveDays Server stores tracked Move day state (`move_days`) and accepts `move.snapshot`,
+ *   `move.correct`, and `move.clear`.
+ * @property {boolean} moveTransfer Server supports `move.transfer` and active counting-phone epochs.
+ */
+
+/**
+ * Compact capture coverage metadata for a tracked Move day.
+ * @typedef {object} MoveDayCoverage
+ * @property {'complete' | 'partial' | 'total_only'} kind
+ * @property {string} [tz] IANA timezone name captured with the reading.
+ * @property {string} [lastCapturedAt] UTC ISO 8601 timestamp of the latest capture.
+ */
+
+/**
+ * Companion reconciliation state for a tracked Move day (`move_days`).
+ * Public `entries[dateKey].steps` is computed from `priorMeasured + currentMeasured + adjustment`.
+ * @typedef {object} MoveDayState
+ * @property {string} dateKey 'YYYY-MM-DD'.
+ * @property {number} generation Increments on every confirmed day clear; suppresses stale snapshots.
+ * @property {number} sourceEpoch Counting epoch owning `currentMeasured`.
+ * @property {number} lastSeq Highest monotonic snapshot sequence accepted for `(dateKey, generation, sourceEpoch)`.
+ * @property {number} priorMeasured Frozen measured subtotal from earlier counting epochs on this date.
+ * @property {number} currentMeasured Cumulative measured subtotal from `sourceEpoch`.
+ * @property {number} adjustment Signed manual offset (`desired - observedMeasured`).
+ * @property {boolean} hasExplicitValue Distinguishes a blank day from an explicit logged `0` or active tracking.
+ * @property {number} editRev Increments on every manual edit, clear, or transfer to detect competing edits.
+ * @property {MoveDayCoverage | null} coverage
+ * @property {string | null} clearedAt UTC ISO 8601 timestamp when cleared, or null when active.
+ * @property {number} [rev] Server revision of the last change.
+ * @property {string} [updatedAt] UTC ISO 8601 timestamp of the last update.
+ */
+
+/**
+ * Active automatic counting phone state (`move_sources`).
+ * @typedef {object} MoveSourceState
+ * @property {string | null} installationId Active counting installation id, or null if none configured.
+ * @property {number} countingEpoch Monotonic server-issued counting epoch (0 before first activation).
+ * @property {string | null} deviceLabel Optional display label of the active counting phone.
+ * @property {string | null} transferredAt UTC ISO 8601 timestamp of the last activation/transfer.
+ * @property {number} [rev] Server revision of the last change.
+ * @property {string | null} [updatedAt] UTC ISO 8601 timestamp of the last update.
+ */
+
+/**
+ * Recoverable Move conflict returned in `rejectedMutations` when a manual edit or transfer clashes with server state.
+ * @typedef {object} MoveConflict
+ * @property {string} id Mutation id.
+ * @property {string} error Human-readable message.
+ * @property {true} conflict
+ * @property {'generation_conflict' | 'source_epoch_conflict' | 'edit_rev_conflict' | 'epoch_mismatch'} reason
+ * @property {Record<string, unknown> | null} [serverState] Current day summary on the server.
+ * @property {number | null} [currentEpoch] Current counting epoch on the server (for `epoch_mismatch`).
+ */
+
+/**
  * One offline change queued by a client and sent to `POST /api/v1/sync`.
  * @typedef {object} SyncMutation
  * @property {string} id Client-generated UUID, so a retried mutation is applied only once.
- * @property {'entry.patch' | 'entry.delete' | 'settings.patch'} type
- * @property {string} [dateKey] Entry to change ('YYYY-MM-DD'); for `entry.*` mutations.
+ * @property {'entry.patch' | 'entry.delete' | 'settings.patch' | 'move.snapshot' | 'move.correct' | 'move.clear' | 'move.transfer'} type
+ * @property {string} [dateKey] Entry to change ('YYYY-MM-DD'); for `entry.*` and day-scoped `move.*` mutations.
  * @property {string} [category] Category id whose fields to clear; for `entry.delete` (defaults to `'sleep'`).
  * @property {Record<string, unknown> | string[]} [fields] Entry fields to set (`entry.patch`, `null` clears) or
  *   field names to clear (`entry.delete`).
  * @property {Record<string, unknown>} [sections] Settings sections to merge. For `settings.patch`.
+ * @property {number} [generation] Day generation for `move.snapshot` / `move.correct` / `move.clear`.
+ * @property {number} [sourceEpoch] Counting epoch for `move.snapshot` / `move.correct`.
+ * @property {number} [seq] Monotonic snapshot sequence for `move.snapshot`.
+ * @property {number} [measuredSteps] Cumulative measured steps for `move.snapshot`.
+ * @property {MoveDayCoverage | null} [coverage] Capture coverage metadata for `move.snapshot`.
+ * @property {number} [desiredSteps] Target total steps for `move.correct`.
+ * @property {number} [observedMeasured] Measured steps seen by the editor for `move.correct`.
+ * @property {boolean} [resetAdjustment] When true on `move.correct`, resets adjustment to 0 ("Use phone count").
+ * @property {number} [baseEditRev] Expected `editRev` for `move.correct` / `move.clear`.
+ * @property {string} [installationId] Target counting installation id for `move.transfer`.
+ * @property {string | null} [deviceLabel] Optional device label for `move.transfer`.
+ * @property {number} [expectedEpoch] Expected `countingEpoch` for `move.transfer`.
  * @property {string} clientUpdatedAt When the change was made on the client (ISO 8601). Used for last-write-wins.
  * @property {number} [createdAt] Client outbox only (epoch milliseconds, for ordering); never sent to the server.
  */
@@ -138,12 +207,26 @@
  */
 
 /**
+ * Rejected mutation entry returned by `POST /api/v1/sync`.
+ * @typedef {{
+ *   id: string | null,
+ *   error: string,
+ *   conflict?: boolean,
+ *   reason?: string,
+ *   serverState?: Record<string, unknown> | null,
+ *   currentEpoch?: number | null,
+ * }} RejectedMutation
+ */
+
+/**
  * Response of `POST /api/v1/sync`.
  * @typedef {object} SyncResponse
  * @property {number} serverRev Current server revision; the client's next `lastSyncedRev`.
+ * @property {ServerCapabilities} [capabilities] Server feature flags.
+ * @property {MoveSourceState} [moveSource] Current active counting phone state.
  * @property {string[]} appliedMutationIds Mutations applied now or earlier; remove them from the outbox.
- * @property {{ id: string | null, error: string }[]} rejectedMutations Mutations refused, with the reason.
- * @property {{ entries: EntryRecord[], settings: SettingsRecord[] }} changes Everything newer than `lastSyncedRev`.
+ * @property {RejectedMutation[]} rejectedMutations Mutations refused, with the reason (and conflict details when recoverable).
+ * @property {{ entries: EntryRecord[], settings: SettingsRecord[], moveDays?: MoveDayState[] }} changes Everything newer than `lastSyncedRev`.
  */
 
 /**

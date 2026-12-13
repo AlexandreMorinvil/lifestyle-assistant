@@ -449,6 +449,16 @@ components:
       description: A 24-hour local time.
       pattern: '^\d{2}:\d{2}$'
       example: '23:15'
+    ServerCapabilities:
+      type: object
+      required: [moveDays, moveTransfer]
+      properties:
+        moveDays:
+          type: boolean
+          description: Server persists tracked Move day state (`move_days`) and accepts `move.snapshot`, `move.correct`, and `move.clear`.
+        moveTransfer:
+          type: boolean
+          description: Server supports `move.transfer` and active counting-phone epochs.
     Health:
       type: object
       required: [ok, version, authRequired, authenticated]
@@ -467,6 +477,10 @@ components:
         serverRev:
           type: integer
           description: Current revision; only sent when `authenticated` is true.
+        capabilities:
+          allOf:
+            - $ref: '#/components/schemas/ServerCapabilities'
+          description: Feature capabilities supported by this server; only sent when `authenticated` is true.
     Entry:
       type: object
       description: >
@@ -593,6 +607,90 @@ components:
         updatedAt:
           type: string
           format: date-time
+    MoveDayCoverage:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [complete, partial, total_only]
+        tz:
+          type: string
+        lastCapturedAt:
+          type: string
+          format: date-time
+    MoveDayState:
+      type: object
+      required:
+        - dateKey
+        - generation
+        - sourceEpoch
+        - lastSeq
+        - priorMeasured
+        - currentMeasured
+        - adjustment
+        - hasExplicitValue
+        - editRev
+        - coverage
+        - clearedAt
+        - rev
+        - updatedAt
+      properties:
+        dateKey:
+          $ref: '#/components/schemas/DateKey'
+        generation:
+          type: integer
+          minimum: 0
+        sourceEpoch:
+          type: integer
+          minimum: 0
+        lastSeq:
+          type: integer
+          minimum: 0
+        priorMeasured:
+          type: integer
+          minimum: 0
+        currentMeasured:
+          type: integer
+          minimum: 0
+        adjustment:
+          type: integer
+        hasExplicitValue:
+          type: boolean
+        editRev:
+          type: integer
+          minimum: 0
+        coverage:
+          oneOf:
+            - $ref: '#/components/schemas/MoveDayCoverage'
+            - type: 'null'
+        clearedAt:
+          type: [string, 'null']
+          format: date-time
+        rev:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+    MoveSourceState:
+      type: object
+      required: [installationId, countingEpoch, deviceLabel, transferredAt, rev, updatedAt]
+      properties:
+        installationId:
+          type: [string, 'null']
+        countingEpoch:
+          type: integer
+          minimum: 0
+        deviceLabel:
+          type: [string, 'null']
+        transferredAt:
+          type: [string, 'null']
+          format: date-time
+        rev:
+          type: integer
+        updatedAt:
+          type: [string, 'null']
+          format: date-time
     SyncMutation:
       type: object
       required: [id, type]
@@ -602,7 +700,14 @@ components:
           description: Client-generated UUID, so a retried mutation is applied only once.
         type:
           type: string
-          enum: [entry.patch, entry.delete, settings.patch]
+          enum:
+            - entry.patch
+            - entry.delete
+            - settings.patch
+            - move.snapshot
+            - move.correct
+            - move.clear
+            - move.transfer
         dateKey:
           $ref: '#/components/schemas/DateKey'
         category:
@@ -622,6 +727,51 @@ components:
           type: object
           additionalProperties: true
           description: For `settings.patch`, the settings sections to merge.
+        generation:
+          type: integer
+          minimum: 0
+          description: Day generation for `move.snapshot`, `move.correct`, or `move.clear`.
+        sourceEpoch:
+          type: integer
+          minimum: 0
+          description: Active counting epoch for `move.snapshot` or `move.correct`.
+        seq:
+          type: integer
+          minimum: 1
+          description: Monotonic snapshot sequence number for `move.snapshot`.
+        measuredSteps:
+          type: integer
+          minimum: 0
+          description: Cumulative measured step subtotal for `move.snapshot`.
+        coverage:
+          oneOf:
+            - $ref: '#/components/schemas/MoveDayCoverage'
+            - type: 'null'
+        desiredSteps:
+          type: integer
+          minimum: 0
+          description: Desired total steps for `move.correct`.
+        observedMeasured:
+          type: integer
+          minimum: 0
+          description: Last observed measured steps seen by the editor for `move.correct`.
+        resetAdjustment:
+          type: boolean
+          description: When true on `move.correct`, resets the manual adjustment to 0 ("Use phone count").
+        baseEditRev:
+          type: integer
+          minimum: 0
+          description: Expected `editRev` for optimistic conflict detection on `move.correct` / `move.clear`.
+        installationId:
+          type: string
+          description: Target counting installation id for `move.transfer`.
+        deviceLabel:
+          type: [string, 'null']
+          description: Optional display label for `move.transfer`.
+        expectedEpoch:
+          type: integer
+          minimum: 0
+          description: Expected current counting epoch for `move.transfer`.
         clientUpdatedAt:
           type: string
           format: date-time
@@ -642,11 +792,15 @@ components:
             $ref: '#/components/schemas/SyncMutation'
     SyncResponse:
       type: object
-      required: [serverRev, appliedMutationIds, rejectedMutations, changes]
+      required: [serverRev, capabilities, moveSource, appliedMutationIds, rejectedMutations, changes]
       properties:
         serverRev:
           type: integer
           description: Current server revision; the client's next `lastSyncedRev`.
+        capabilities:
+          $ref: '#/components/schemas/ServerCapabilities'
+        moveSource:
+          $ref: '#/components/schemas/MoveSourceState'
         appliedMutationIds:
           type: array
           description: Mutations applied now or earlier; remove them from the outbox.
@@ -662,9 +816,20 @@ components:
                 type: [string, 'null']
               error:
                 type: string
+              conflict:
+                type: boolean
+                description: True for recoverable Move conflicts (kept out of the retry loop for user review).
+              reason:
+                type: string
+                enum: [edit_rev_conflict, source_epoch_conflict, generation_conflict, epoch_mismatch]
+              serverState:
+                type: [object, 'null']
+                additionalProperties: true
+              currentEpoch:
+                type: [integer, 'null']
         changes:
           type: object
-          required: [entries, settings]
+          required: [entries, settings, moveDays]
           description: Everything newer than `lastSyncedRev`.
           properties:
             entries:
@@ -675,6 +840,10 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/SettingsRecord'
+            moveDays:
+              type: array
+              items:
+                $ref: '#/components/schemas/MoveDayState'
     ExportDocument:
       type: object
       required: [entries]

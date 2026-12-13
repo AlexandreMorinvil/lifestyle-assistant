@@ -56,12 +56,47 @@ CREATE INDEX IF NOT EXISTS idx_mutations_applied_at ON applied_mutations(applied
 INSERT OR IGNORE INTO sync_meta (key, value) VALUES ('current_rev', '0');
 `;
 
+const SCHEMA_V2 = `
+CREATE TABLE IF NOT EXISTS move_sources (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  installation_id TEXT,
+  counting_epoch INTEGER NOT NULL DEFAULT 0,
+  device_label TEXT,
+  transferred_at TEXT,
+  rev INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS move_days (
+  date_key TEXT PRIMARY KEY,
+  generation INTEGER NOT NULL DEFAULT 0,
+  source_epoch INTEGER NOT NULL DEFAULT 0,
+  last_seq INTEGER NOT NULL DEFAULT 0,
+  prior_measured INTEGER NOT NULL DEFAULT 0,
+  current_measured INTEGER NOT NULL DEFAULT 0,
+  adjustment INTEGER NOT NULL DEFAULT 0,
+  has_explicit_value INTEGER NOT NULL DEFAULT 0,
+  edit_rev INTEGER NOT NULL DEFAULT 0,
+  coverage_json TEXT,
+  cleared_at TEXT,
+  rev INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_move_days_rev ON move_days(rev);
+`;
+
 /** @type {Migration[]} */
 export const migrations = [
   {
     version: 1,
     description: 'Tables for entries, settings, applied sync mutations and sync metadata',
     up: (db) => db.exec(SCHEMA_V1),
+  },
+  {
+    version: 2,
+    description: 'Companion tables for tracked Move days and active counting source epochs',
+    up: (db) => db.exec(SCHEMA_V2),
   },
 ];
 
