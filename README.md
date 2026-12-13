@@ -54,8 +54,8 @@ gamification) are **not implemented** at the moment. Their former design is docu
 - **Server** (`src/server/`): plain `node:http`, no npm dependencies. Each entry field and settings property carries
   its own timestamp, so concurrent edits from two devices merge per field instead of overwriting whole days. A global
   revision counter lets clients pull only what changed since their last sync.
-- **Shared domain logic** (`public/shared/`): scoring, statistics, insights, reminders and activity calculations are
-  pure ES modules with no DOM access. The browser and the server both import them, and the unit tests run them under
+- **Shared domain logic** (`public/shared/`): scoring, statistics, insights, reminders, activity calculations and
+  date-key validation are pure ES modules with no DOM access. The browser and the server both import them, and the unit tests run them under
   `node --test`.
 - **Client** (`public/`): vanilla ES modules, no framework and no build step. Charts are hand-rolled SVG. Imports
   only point down the layers: `js/app.js` and `js/startup/` (startup) → `js/core/router.js` → pages (`js/views/`,
@@ -208,9 +208,9 @@ in the installed Chrome with `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.
 
 | Folder | What it tests | Runner |
 | --- | --- | --- |
-| `tests/unit/` | Pure logic: scoring and statistics, insights, assisted fill, reminders, activity, charts, demo data. Also the client's module structure (no import cycles, layered imports) | `node:test` |
+| `tests/unit/` | Pure logic: scoring and statistics, insights, assisted fill, reminders, activity, dates, charts, demo data. Also the client's module structure (no import cycles, layered imports) | `node:test` |
 | `tests/integration/` | Server, SQLite and HTTP: storage and migrations, sync, auth, SSE, imports, security headers, CORS, static files, body limits, backups | `node:test` |
-| `tests/client/` | The browser-side store (`public/js/db.js`, `sync.js`) against a real server, with IndexedDB from fake-indexeddb; the page title of every route | `node:test` |
+| `tests/client/` | The browser-side store (`public/js/db.js`, `sync.js`) against a real server, with IndexedDB from fake-indexeddb; the page title of every route; day headings and the shared HTML helpers of `public/js/ui/` | `node:test` |
 | `tests/e2e/` | The app in Chromium: every route, logging, guided fill, offline sync, two devices, export/import, theme, steps, sidebar, collapsible cards, bedtime stamp, Sleep statistics and expanded charts, past days, history search, objectives, Move overview, steps dialog, calendar and trends, goals, home, profile, settings and backend connection, CSV export | Playwright |
 | `tools/tests/` | The spreadsheet importer, with synthetic workbooks | `unittest` |
 
@@ -238,7 +238,8 @@ public/                Web client (served as is, also packaged into the Android 
   js/                  app.js (startup), IndexedDB store, sync engine, API client, charts, Android bridges
     startup/           Startup wiring split out of app.js: the Android app integration
     core/              Shared state, data helpers, dates, UI preferences and the hash router
-    ui/                Reusable widgets: icons, toasts, sidebar, collapsible cards, dialogs, progress bars, theme
+    ui/                Reusable widgets: icons, toasts, sidebar, collapsible cards, dialogs, segmented controls,
+                       period navigation, progress bars, theme
     categories/sleep/  The Sleep pages: dashboard, log, guided fill, statistics, history, objectives, reminders
     categories/move/   The Move pages: overview, steps dialog, calendar and trends, goals
     views/             The other pages: home, profile, data, and settings (hub, backend connection, Android)
