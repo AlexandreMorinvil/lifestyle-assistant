@@ -21,7 +21,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(1);
   }
 
-  const { server, config, legacyDbMigration, migration, close } = createApp({ logger: log });
+  /** @type {ReturnType<typeof createApp>} */
+  let app;
+  try {
+    app = createApp({ logger: log });
+  } catch (err) {
+    // For example a database written by a newer version, or a failed schema migration.
+    log.error(`Could not start: ${err instanceof Error ? err.message : err}`, { err });
+    process.exit(1);
+  }
+  const { server, config, legacyDbMigration, migration, close } = app;
 
   server.listen(config.port, config.host, () => {
     log.info(

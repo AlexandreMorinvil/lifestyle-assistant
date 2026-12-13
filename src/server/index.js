@@ -132,7 +132,7 @@ function logRequest(req, res, url, log) {
 export function createApp(overrides = {}) {
   const config = createConfig(overrides);
   const log = overrides.logger ?? createLogger({ level: config.logLevel, format: config.logFormat });
-  const db = openDatabase(config.dbFile);
+  const db = openDatabase(config.dbFile, { backupDir: config.backupDir, log });
   const repo = createRepository(db);
   const legacyDbMigration = migrateFromLegacyDbIfNeeded(repo, {
     legacyDbFile: config.legacyDbFile,
