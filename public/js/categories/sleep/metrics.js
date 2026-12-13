@@ -1,6 +1,5 @@
 // @ts-check
 // Sleep metric definitions, status labels and colours, and score helpers shared by the Sleep pages.
-import * as Act from '../../../shared/activity.js';
 import * as S from '../../../shared/stats.js';
 import { shortDate } from '../../core/dates.js';
 import { state } from '../../core/state.js';
@@ -12,7 +11,6 @@ export const METRICS = {
   wake: { label: 'Wake-up', icon: ico('sunrise'), fmt: S.formatMinutes },
   outOfBed: { label: 'Out of bed', icon: ico('clock'), fmt: (v) => `${Math.round(v)} min` },
   screenInBed: { label: 'Screen in bed', icon: ico('noScreen'), fmt: (v) => `${Math.round(v)} min` },
-  steps: { label: 'Steps', icon: ico('footprints'), fmt: Act.formatSteps },
 };
 
 export const CHIP_ORDER = ['sleepHours', 'wake', 'outOfBed', 'bedtime', 'screenInBed'];
