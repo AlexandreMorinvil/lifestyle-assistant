@@ -1,7 +1,7 @@
 import { test, expect, openRoute } from './fixtures.mjs';
 
-// Every page of the app: the 16 routes checked by hand during the audit, plus Sleep reminders and the old
-// #/goals address of the objectives.
+// Every page of the app: the 16 routes checked by hand during the audit, plus Sleep reminders, Android permissions
+// and the old #/goals address of the objectives.
 const ROUTES = [
   'home',
   'dashboard',
@@ -19,6 +19,7 @@ const ROUTES = [
   'settings',
   'settings/backend',
   'settings/android',
+  'settings/android/permissions',
   'data',
   'profile',
 ];
