@@ -88,10 +88,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   // Weekly pace label & semantic bar color (Red → Amber → Green → Blue)
   const weeklyStretchTarget = obj.stretchGoal ? obj.stretchGoal * 7 : null;
   const weeklyStretchMet = weeklyStretchTarget != null && viewedWeek.totalSteps >= weeklyStretchTarget;
-  const paceRatio =
-    /** @type {any} */ (viewedWeek).expectedToDate > 0
-      ? viewedWeek.totalSteps / /** @type {any} */ (viewedWeek).expectedToDate
-      : 0;
+  const paceRatio = viewedWeek.expectedByNow > 0 ? viewedWeek.totalSteps / viewedWeek.expectedByNow : 0;
   let paceBadgeHtml;
   let weeklyBarColor = 'var(--act-3)';
   if (weeklyStretchMet) {

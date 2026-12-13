@@ -2,6 +2,9 @@
 // and the Move parts of the home page. Logging today's steps is in app.spec.mjs and the expanded chart dialog in
 // sleep-pages.spec.mjs.
 import { test, expect, openRoute, TODAY, YESTERDAY } from './fixtures.mjs';
+import { generateDemoDocument } from '../../scripts/seed-demo.mjs';
+
+const demo = generateDemoDocument();
 
 // TODAY (2026-06-30) is a Tuesday, so this week starts on Monday 29 June.
 
@@ -33,6 +36,26 @@ test('the overview moves between weeks and opens a past day', async ({ page }) =
   await page.locator('.act-hero-actions a[href="#/move/overview"]').click();
   await expect(page.locator('.hero-past-badge')).toHaveCount(0);
   await expect(page.locator('main h1')).toHaveText('Good evening, Alex');
+});
+
+test('a week a little behind pace shows an amber pill, and far behind a red one', async ({ page }) => {
+  // By Tuesday the weekly goal (49,000) expects 14,000 steps. From 60% of that (8,400) to 500 short (13,500) the
+  // week is "behind pace" in amber; below 60% it is red.
+  const monday = demo.entries[YESTERDAY].steps;
+  await openRoute(page, 'move/overview');
+  const pill = page.locator('.act-pace-pills .pill').first();
+
+  await page.locator('#act-today-btn').click();
+  await page.locator('#steps-quick-input').fill(String(11_000 - monday));
+  await page.locator('#steps-quick-form button[type=submit]').click();
+  await expect(pill).toHaveText('3,000 behind pace');
+  await expect(pill).toHaveClass(/pill-act-warn/);
+
+  await page.locator('#act-today-btn').click();
+  await page.locator('#steps-quick-input').fill('0');
+  await page.locator('#steps-quick-form button[type=submit]').click();
+  await expect(pill).toHaveText(`${(14_000 - monday).toLocaleString('en-US')} behind pace`);
+  await expect(pill).toHaveClass(/pill-act-low/);
 });
 
 test('the steps dialog adds, sets and clears steps, and moves between days', async ({ page, server }) => {
