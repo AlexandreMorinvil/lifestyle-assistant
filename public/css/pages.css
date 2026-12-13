@@ -1,5 +1,7 @@
-/* App-level pages (public/js/views): home, settings hub, backend, Data and Android permissions. */
+/* App-level pages (public/js/views): home, settings hub, backend, Data and Android permissions. Loaded after
+ * components.css. */
 
+/* backend connection form */
 .conn-form label {
   display: flex;
   flex-direction: column;
@@ -13,7 +15,7 @@
 .conn-form .row {
   margin-top: 12px;
 }
-/* landing page */
+/* home page */
 .home-hero {
   margin-bottom: 24px;
   padding: 28px;
@@ -279,7 +281,7 @@
   background: rgba(255, 255, 255, 0.16);
   border: 1px solid rgba(255, 255, 255, 0.28);
 }
-/* Settings hub & subpages */
+/* settings hub */
 .settings-hub {
   max-width: 760px;
 }
@@ -380,6 +382,7 @@
   color: var(--accent);
   transform: translateX(3px);
 }
+/* Data page sync strip */
 .data-sync-strip {
   display: flex;
   align-items: center;
@@ -396,6 +399,7 @@
 .data-sync-strip p {
   margin: 4px 0 0;
 }
+/* Android permission groups */
 .perm-group-card {
   margin-top: 14px;
 }

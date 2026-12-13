@@ -1,4 +1,4 @@
-/* Sleep category (public/js/categories/sleep). */
+/* Sleep category (public/js/categories/sleep). Loaded after pages.css. */
 
 .glance-card > .collapsible-body,
 .week-card > .collapsible-body {
@@ -6,6 +6,7 @@
   display: flex;
   flex-direction: column;
 }
+/* dashboard numbers */
 .big-number {
   display: inline-flex;
   align-items: center;
@@ -19,6 +20,7 @@
   height: 0.82em;
   opacity: 0.8;
 }
+/* card bodies, statistics KPI and summary tiles */
 .kpi-subgrid {
   margin-bottom: 0;
   gap: 12px;
@@ -54,6 +56,7 @@
   background: var(--bg);
   box-shadow: none;
 }
+/* dashboard hero with the quick stamp button */
 .hero.hero-split {
   display: flex;
   align-items: stretch;
@@ -216,6 +219,7 @@
     transform var(--hold-ms, 480ms) linear,
     opacity 0.1s ease;
 }
+/* dashboard links and motivation */
 .assist-inline-link {
   font-weight: 600;
   white-space: nowrap;
@@ -273,6 +277,7 @@
   gap: 6px;
   margin-top: 10px;
 }
+/* on / off pills */
 .pill-on {
   background: color-mix(in srgb, var(--ideal) 14%, transparent);
   border-color: color-mix(in srgb, var(--ideal) 55%, transparent);
@@ -648,6 +653,7 @@
   grid-column: auto;
   margin: 2px 0;
 }
+/* streaks */
 .streak-row {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -658,6 +664,7 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* weekly summary controls */
 .weekly-card-head {
   flex-wrap: wrap;
   gap: 8px 12px;
@@ -700,6 +707,7 @@
 .tile small {
   color: var(--muted);
 }
+/* History and objectives tables */
 .table.history tbody tr {
   cursor: pointer;
 }
@@ -715,6 +723,7 @@
 .goals-table input {
   width: 110px;
 }
+/* daily log form */
 .log-head {
   display: flex;
   align-items: center;
@@ -758,6 +767,7 @@ fieldset.card.log-tonight input {
   color: var(--ideal);
   font-weight: 600;
 }
+/* log preview */
 .preview .card-head {
   flex-wrap: wrap;
 }
@@ -766,7 +776,7 @@ fieldset.card.log-tonight input {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-/* assisted fill wizard */
+/* guided fill */
 .assist-wrap {
   max-width: 620px;
   margin: 0 auto;
@@ -1022,6 +1032,7 @@ fieldset.card.log-tonight input {
 .assist-skip {
   color: var(--muted);
 }
+/* guided fill: pending bedtime banner */
 .assist-pending-banner {
   display: inline-flex;
   align-items: center;
@@ -1038,7 +1049,7 @@ fieldset.card.log-tonight input {
 .assist-secondary-choice {
   margin-top: 14px;
 }
-/* Sleep settings 2-category chooser */
+/* Sleep settings chooser */
 .settings-choice-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1127,7 +1138,7 @@ fieldset.card.log-tonight input {
 .settings-choice-card:hover .settings-choice-foot .ico {
   transform: translateX(3px);
 }
-/* Android sleep reminders card (shown in Sleep settings on Android) */
+/* Android sleep reminders card (Sleep settings, Android only) */
 .reminders-card {
   margin-top: 12px;
 }

@@ -1,6 +1,8 @@
-/* Shared widgets (public/js/ui, charts.js): collapsible cards, hero, buttons, rings, pills, progress bars,
- * heatmaps, charts and the chart dialog, tables, form controls, the stamp dialog, sidebar, badges and toasts. */
+/* Shared widgets (public/js/ui and charts.js): collapsible cards, hero, buttons, rings, pills, progress bars,
+ * heatmaps, charts and the chart dialog, tables, form controls, the stamp dialog, sidebar, badges and toasts.
+ * Loaded after base.css. */
 
+/* collapsible cards (ui/cards.js) */
 .collapsible-card {
   transition:
     padding 0.18s ease,
@@ -298,6 +300,7 @@
 .ring circle:last-of-type {
   transition: stroke-dashoffset 0.8s ease;
 }
+/* pills */
 .pill {
   display: inline-flex;
   align-items: center;
@@ -363,6 +366,7 @@
     0 0 0 2px var(--accent),
     0 1px 3px rgba(0, 0, 0, 0.28);
 }
+/* focus notes */
 .focus {
   margin-bottom: 12px;
   padding: 12px;
@@ -479,6 +483,7 @@
 .chart-expand-btn:hover {
   color: var(--text);
 }
+/* metric pills (weekly summary and the chart dialog) */
 .weekly-metric-pills {
   margin: 2px 0 12px;
   gap: 6px;
@@ -751,6 +756,7 @@ body.modal-open {
   font-size: 0.72rem;
   color: rgba(246, 244, 247, 0.48);
 }
+/* range buttons */
 .seg.ranges {
   display: flex;
   gap: 4px;
@@ -790,6 +796,7 @@ body.modal-open {
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
+/* form controls: segmented controls, quick buttons, actions */
 .seg {
   display: inline-flex;
   flex-wrap: wrap;
@@ -853,7 +860,7 @@ body.modal-open {
   padding: 12px 0;
   background: linear-gradient(transparent, var(--bg) 35%);
 }
-/* quick-stamp night screen-in-bed modal */
+/* stamp dialog (ui/stamp-modal.js): bedtime screen-in-bed question, deferral, duration */
 .stamp-modal {
   position: fixed;
   inset: 0;
@@ -1232,7 +1239,7 @@ body.modal-open {
   background: var(--accent-soft);
   color: var(--text);
 }
-/* big centered quick-stamp confirmation overlay */
+/* stamp confirmation overlay */
 .stamp-confirm {
   position: fixed;
   inset: 0;
@@ -1568,6 +1575,7 @@ body.modal-open {
   text-align: center;
   flex-shrink: 0;
 }
+/* switch toggle */
 .rem-toggle {
   position: relative;
   display: inline-flex;
@@ -1635,6 +1643,7 @@ body.modal-open {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* Android permission rows (ui/android-permissions.js) */
 .rem-perms {
   margin-top: 16px;
   padding-top: 14px;
@@ -1655,6 +1664,7 @@ body.modal-open {
   border-radius: 10px;
   background: var(--bg);
 }
+/* status badges (ui/status-badges.js) */
 .rem-badge {
   display: inline-block;
   font-size: 0.75rem;
