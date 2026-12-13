@@ -1,5 +1,5 @@
 // Offline-first store + bidirectional sync engine (outbox push, delta pull, live SSE).
-import * as S from '../shared/stats.js';
+import { categoryManagedFields } from '../shared/categories.js';
 import { getConnectionConfig, resolveBaseUrl, saveConnectionConfig } from './config.js';
 import { apiRequest, checkHealth, importDocument, streamEvents, syncBatch } from './api.js';
 import { openLocalDb } from './db.js';
@@ -49,7 +49,10 @@ function applyMutationToDoc(doc, mutation) {
     else delete doc.entries[mutation.dateKey];
   } else if (mutation.type === 'entry.delete') {
     const cur = { ...(doc.entries[mutation.dateKey] || {}) };
-    for (const f of [...S.SLEEP_FIELDS, 'napHours', 'screenInBedPending']) delete cur[f];
+    const fields = Array.isArray(mutation.fields)
+      ? mutation.fields
+      : categoryManagedFields(mutation.category ?? 'sleep') || [];
+    for (const f of fields) delete cur[f];
     if (Object.keys(cur).length) doc.entries[mutation.dateKey] = cur;
     else delete doc.entries[mutation.dateKey];
   } else if (mutation.type === 'settings.patch') {

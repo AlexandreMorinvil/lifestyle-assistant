@@ -103,7 +103,9 @@
  * @property {string} id Client-generated UUID, so a retried mutation is applied only once.
  * @property {'entry.patch' | 'entry.delete' | 'settings.patch'} type
  * @property {string} [dateKey] Entry to change ('YYYY-MM-DD'); for `entry.*` mutations.
- * @property {Record<string, unknown>} [fields] Entry fields to set; `null` clears a field. For `entry.patch`.
+ * @property {string} [category] Category id whose fields to clear; for `entry.delete` (defaults to `'sleep'`).
+ * @property {Record<string, unknown> | string[]} [fields] Entry fields to set (`entry.patch`, `null` clears) or
+ *   field names to clear (`entry.delete`).
  * @property {Record<string, unknown>} [sections] Settings sections to merge. For `settings.patch`.
  * @property {string} clientUpdatedAt When the change was made on the client (ISO 8601). Used for last-write-wins.
  * @property {number} [createdAt] Client outbox only (epoch milliseconds, for ordering); never sent to the server.
@@ -152,6 +154,100 @@
  * @property {string} updatedAt ISO 8601 time of the most recent change.
  * @property {StoredSettings} settings
  * @property {EntriesByDate} entries
+ */
+
+/**
+ * Shared metadata of one tracking category, used by both client and server (no UI or DOM references).
+ * @typedef {object} SharedCategory
+ * @property {string} id Stable lowercase slug (for example `'sleep'`, `'move'`). Used in `#/<id>/<path>` routes and
+ *   `?category=<id>` API queries.
+ * @property {readonly string[]} fields Entry fields owned by this category. Must not overlap any other category.
+ * @property {readonly string[]} legacyFields Deprecated read-only fields still cleared when deleting this category.
+ * @property {Record<string, unknown>} defaultObjectives Default values merged into `settings.objectives`.
+ */
+
+/**
+ * One route inside a category (`#/<categoryId>/<path>`).
+ * @typedef {object} CategoryRoute
+ * @property {string} path Segment after `<categoryId>/` (for example `'dashboard'`, `'overview'`, `'trends'`).
+ * @property {string} title Label in the category's navigation bar (and fallback page title).
+ * @property {boolean} [nav] True to show this route in the category's top navigation bar.
+ * @property {string} [icon] Icon name from `ui/icons.js` (used when `nav` is true).
+ * @property {string} [navTarget] Nav tab `path` to mark active instead of this route's own `path`.
+ * @property {string} [pageTitle] Explicit browser tab title before ` · Lifestyle Assistant`. Defaults to the category
+ *   name.
+ * @property {boolean} [dateInTitle] When true and the route arg is a valid past date key, prefixes the tab title with
+ *   that short date.
+ * @property {boolean} [readOnly] Re-render in place when another device or the Android app changes data.
+ * @property {boolean} [rerenderOnResize] Re-render when the window resizes (for SVG charts).
+ * @property {(arg?: string) => unknown} render Draws the page.
+ * @property {(arg?: string) => boolean} [canRerenderOnRemoteChange] Optional guard overriding `readOnly` dynamically.
+ * @property {(arg?: string) => unknown} [rerenderOnRemoteChange] Optional custom re-render on remote data updates.
+ */
+
+/**
+ * A category's settings pages (`#/settings/<categoryId>` and optional sub-pages `#/settings/<categoryId>/<sub>`).
+ * @typedef {object} CategorySettings
+ * @property {string} [navLabel] Label on the Settings tab in the category's top bar (default `'Settings'`).
+ * @property {string} [navIcon] Icon name on the Settings tab (default `'settings'`).
+ * @property {string} hubTitle Heading on the Settings hub card.
+ * @property {string} hubDescription Short description on the Settings hub card.
+ * @property {() => unknown} [hubBadge] Optional SafeHtml badge shown on the Settings hub card.
+ * @property {string} title Browser tab title before ` · Lifestyle Assistant` for `#/settings/<id>`.
+ * @property {boolean} [readOnly] Re-render in place on remote changes when true (default false).
+ * @property {() => unknown} render Draws `#/settings/<id>`.
+ * @property {Record<string, { title: string, readOnly?: boolean, render: () => unknown }>} [subPages] Sub-pages keyed
+ *   by the segment after `#/settings/<id>/`.
+ */
+
+/**
+ * One metric tile shown on a category's Home page card.
+ * @typedef {object} HomeCardMetric
+ * @property {string} label
+ * @property {string} value
+ * @property {{ direction: 'up' | 'down' | 'flat', title?: string } | null} [trend]
+ */
+
+/**
+ * Home page presentation for a category: metrics card in Categories view plus an optional Summary-view card.
+ * @typedef {object} CategoryHomeCard
+ * @property {() => HomeCardMetric[]} metrics Returns the metrics for the category card.
+ * @property {{ subtitle: string, legendHtml?: unknown, render: (container: HTMLElement | null) => void }} [summary]
+ *   Optional Summary-view card (for example a 12-month heatmap).
+ */
+
+/**
+ * Theme tokens for a category.
+ * @typedef {object} CategoryTheme
+ * @property {string} accent CSS colour or custom property (for example `'var(--sleep-accent)'` or `'#2d8a68'`).
+ * @property {string} [cardBg] CSS background for the home card, summary header and settings icon.
+ * @property {string} className CSS class added to the home card (for example `'cat-sleep'`).
+ * @property {{ light: string, dark: string }} [themeColor] Browser `<meta name="theme-color">` values.
+ */
+
+/**
+ * Optional CSV export hooks for a category (by default `fields` are exported as-is).
+ * @typedef {object} CategoryCsvConfig
+ * @property {Array<{ header: string, value: (entries: EntriesByDate, key: string, settings: Settings) => unknown }>} [extraColumns]
+ *   Computed columns placed before the category's raw fields.
+ * @property {(field: string, entry: Entry) => unknown} [formatField] Custom value formatter for a raw field.
+ */
+
+/**
+ * Full client-side definition of a tracking category (`public/js/categories/<id>/index.js`).
+ * @typedef {SharedCategory & {
+ *   name: string,
+ *   description: string,
+ *   icon: string,
+ *   theme: CategoryTheme,
+ *   routes: CategoryRoute[],
+ *   defaultRoute?: string,
+ *   settings?: CategorySettings,
+ *   homeCard: CategoryHomeCard,
+ *   hasData: (entry: Entry | undefined) => boolean,
+ *   csv?: CategoryCsvConfig,
+ *   legacyAliases?: Record<string, string>,
+ * }} CategoryDefinition
  */
 
 export {};

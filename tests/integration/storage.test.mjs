@@ -66,6 +66,41 @@ test('deleteEntrySleepFields preserves archived fields and tombstones empty rows
   db.close();
 });
 
+test('deleteEntryCategory and deleteEntryFields clear only the requested category or fields', () => {
+  const db = openDatabase(':memory:');
+  const repo = createRepository(db);
+
+  repo.patchEntryFields(
+    '2026-12-07',
+    { wake: '07:00', bedtime: '23:00', steps: 9000, sleepNote: 'ok', sport: 'Gym' },
+    '2026-12-07T08:00:00.000Z',
+  );
+
+  // Clearing the move category removes only steps; sleep and archived fields stay.
+  const delMove = repo.deleteEntryCategory('2026-12-07', 'move', '2026-12-07T09:00:00.000Z');
+  assert.equal(delMove.changed, true);
+  assert.equal(delMove.entry.deletedAt, null);
+  assert.deepEqual(delMove.entry.data, { wake: '07:00', bedtime: '23:00', sleepNote: 'ok', sport: 'Gym' });
+
+  // Clearing specific fields removes only those fields.
+  const delFields = repo.deleteEntryFields('2026-12-07', ['sleepNote', 'sport'], '2026-12-07T09:30:00.000Z');
+  assert.equal(delFields.changed, true);
+  assert.deepEqual(delFields.entry.data, { wake: '07:00', bedtime: '23:00' });
+
+  // Clearing the sleep category now leaves nothing and tombstones the row.
+  const delSleep = repo.deleteEntryCategory('2026-12-07', 'sleep', '2026-12-07T10:00:00.000Z');
+  assert.equal(delSleep.changed, true);
+  assert.ok(delSleep.entry.deletedAt);
+  assert.deepEqual(delSleep.entry.data, {});
+
+  // Unknown category or invalid fields list are rejected.
+  assert.throws(() => repo.deleteEntryCategory('2026-12-07', 'unknown'), /Unknown category/);
+  assert.throws(() => repo.deleteEntryFields('2026-12-07', []), /non-empty/);
+  assert.throws(() => repo.deleteEntryFields('2026-12-07', ['__proto__']), /Invalid field name/);
+
+  db.close();
+});
+
 test('migrateFromJsonIfNeeded migrates legacy data.json once, preserving archived fields and creating backup', () => {
   const dir = tempDir();
   try {
