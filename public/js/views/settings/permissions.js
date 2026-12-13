@@ -2,7 +2,7 @@
 // Android permissions (#/settings/android/permissions): every permission the app asks for, by feature.
 import * as P from '../../../shared/permissions.js';
 import * as AndroidPermissions from '../../permissions.js';
-import { esc, main } from '../../core/dom.js';
+import { esc, html, main, setHtml } from '../../core/dom.js';
 import { bindAndroidPermissionActions, renderAndroidPermissionRowsHtml } from '../../ui/android-permissions.js';
 import { ico } from '../../ui/icons.js';
 import { androidPermissionsSummaryBadge } from '../../ui/status-badges.js';
@@ -56,9 +56,12 @@ export async function renderAndroidPermissionsContent() {
   const summary = P.summarizeAndroidPermissions(status);
   const pageBadge = document.getElementById('android-perms-page-badge');
   if (pageBadge) {
-    pageBadge.innerHTML = isAndroid
-      ? androidPermissionsSummaryBadge(status)
-      : '<span class="rem-badge rem-badge-muted">Android app only</span>';
+    setHtml(
+      pageBadge,
+      isAndroid
+        ? androidPermissionsSummaryBadge(status)
+        : html`<span class="rem-badge rem-badge-muted">Android app only</span>`,
+    );
   }
 
   currentHost.innerHTML = `

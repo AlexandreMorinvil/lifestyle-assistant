@@ -3,6 +3,7 @@
 import * as P from '../../shared/permissions.js';
 import * as AndroidPermissions from '../permissions.js';
 import { store } from '../core/data.js';
+import { html, setHtml } from '../core/dom.js';
 
 export function backendStatusBadge(info = store.getStatus()) {
   if (info.status === 'synced')
@@ -19,16 +20,16 @@ export function backendStatusBadge(info = store.getStatus()) {
 /** @param {import('../../shared/permissions.js').NativePermissionStatus | null} [status] */
 export function androidPermissionsSummaryBadge(status = AndroidPermissions.getCachedPermissionsStatus()) {
   if (!AndroidPermissions.isAndroidPermissionsSupported()) {
-    return '<span class="rem-badge rem-badge-muted">Android app</span>';
+    return html`<span class="rem-badge rem-badge-muted">Android app</span>`;
   }
   if (!status) {
-    return '<span class="rem-badge rem-badge-muted">Checking…</span>';
+    return html`<span class="rem-badge rem-badge-muted">Checking…</span>`;
   }
   const summary = P.summarizeAndroidPermissions(status);
   if (summary.allGranted) {
-    return `<span class="rem-badge rem-badge-ok">${summary.grantedCount}/${summary.totalCount} allowed</span>`;
+    return html`<span class="rem-badge rem-badge-ok">${summary.grantedCount}/${summary.totalCount} allowed</span>`;
   }
-  return `<span class="rem-badge rem-badge-warn">${summary.missingCount} needed</span>`;
+  return html`<span class="rem-badge rem-badge-warn">${summary.missingCount} needed</span>`;
 }
 
 export function refreshAndroidBadgeSlot(slotId) {
@@ -36,7 +37,7 @@ export function refreshAndroidBadgeSlot(slotId) {
   AndroidPermissions.getAndroidPermissionsStatus()
     .then((status) => {
       const slot = document.getElementById(slotId);
-      if (slot) slot.innerHTML = androidPermissionsSummaryBadge(status);
+      if (slot) setHtml(slot, androidPermissionsSummaryBadge(status));
     })
     .catch(() => {});
 }

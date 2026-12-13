@@ -2,6 +2,7 @@
 // Sync status in the top bar (the pill) and the banner shown when the server is not set up.
 import { store, refreshStateFromStore } from '../core/data.js';
 import { toast } from './toast.js';
+import { html } from '../core/dom.js';
 
 export function updateSyncPill(info = store.getStatus()) {
   const pill = document.getElementById('sync-pill');
@@ -49,10 +50,10 @@ export function updateSyncPill(info = store.getStatus()) {
 export function connectionBannerHtml() {
   const info = store.getStatus();
   if (info.status === 'unconfigured') {
-    return `<div class="card sync-banner"><div><strong>Connect your Lifestyle Assistant server</strong><p class="muted small">You can log offline right now. Add your Tailscale server URL in <b>Settings → Backend connection</b> to sync with your other devices.</p></div><a class="btn primary" href="#/settings/backend">Configure server</a></div>`;
+    return html`<div class="card sync-banner"><div><strong>Connect your Lifestyle Assistant server</strong><p class="muted small">You can log offline right now. Add your Tailscale server URL in <b>Settings → Backend connection</b> to sync with your other devices.</p></div><a class="btn primary" href="#/settings/backend">Configure server</a></div>`;
   }
   if (info.status === 'auth-required') {
-    return `<div class="card sync-banner sync-banner-warn"><div><strong>API token required</strong><p class="muted small">Your server requires a Bearer token to sync. Enter your token in <b>Settings → Backend connection</b>.</p></div><a class="btn primary" href="#/settings/backend">Enter token</a></div>`;
+    return html`<div class="card sync-banner sync-banner-warn"><div><strong>API token required</strong><p class="muted small">Your server requires a Bearer token to sync. Enter your token in <b>Settings → Backend connection</b>.</p></div><a class="btn primary" href="#/settings/backend">Enter token</a></div>`;
   }
   return '';
 }
