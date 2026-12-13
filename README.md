@@ -114,7 +114,7 @@ Playwright and fake-indexeddb, listed under `devDependencies`); the app itself s
 Type checking is opt-in per file: a file is checked when it starts with `// @ts-check`. All of `public/shared/`, the
 client modules in `public/js/core/`, `public/js/ui/` and `public/js/categories/`, and the server are. The data model
 (entries, settings, sync messages) is described in [public/shared/types.js](public/shared/types.js). The pages still in
-`public/js/app.js` (home, Move, profile, data, settings) are not checked yet.
+`public/js/app.js` (home, profile, data, settings) are not checked yet.
 
 The one-time Prettier reformat is listed in `.git-blame-ignore-revs`. GitHub skips it in blame views; to do the same
 locally, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
@@ -209,7 +209,7 @@ in the installed Chrome with `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.
 | `tests/unit/` | Pure logic: scoring and statistics, insights, assisted fill, reminders, activity, charts, demo data. Also the client's module structure (no import cycles, layered imports) | `node:test` |
 | `tests/integration/` | Server, SQLite and HTTP: storage and migrations, sync, auth, SSE, imports, security headers, CORS, static files, body limits, backups | `node:test` |
 | `tests/client/` | The browser-side store (`public/js/db.js`, `sync.js`) against a real server, with IndexedDB from fake-indexeddb; the page title of every route | `node:test` |
-| `tests/e2e/` | The app in Chromium: every route, logging, guided fill, offline sync, two devices, export/import, theme, steps, sidebar, collapsible cards, bedtime stamp, Sleep statistics and expanded charts, past days, history search, objectives | Playwright |
+| `tests/e2e/` | The app in Chromium: every route, logging, guided fill, offline sync, two devices, export/import, theme, steps, sidebar, collapsible cards, bedtime stamp, Sleep statistics and expanded charts, past days, history search, objectives, Move overview, steps dialog, calendar and trends, goals | Playwright |
 | `tools/tests/` | The spreadsheet importer, with synthetic workbooks | `unittest` |
 
 Shared helpers live in `tests/helpers/` (`startTestServer()` starts the app on a random port with its own temporary
@@ -237,6 +237,7 @@ public/                Web client (served as is, also packaged into the Android 
     core/              Shared state, data helpers, dates, UI preferences and the hash router
     ui/                Reusable widgets: icons, toasts, sidebar, collapsible cards, dialogs, progress bars, theme
     categories/sleep/  The Sleep pages: dashboard, log, guided fill, statistics, history, objectives, reminders
+    categories/move/   The Move pages: overview, steps dialog, calendar and trends, goals
   shared/              Pure domain logic shared by client, server and tests
 tests/                 unit, integration, client (node:test) and e2e (Playwright) tests
 scripts/               Demo data, version sync, release notes, database backup and the server-side deploy script

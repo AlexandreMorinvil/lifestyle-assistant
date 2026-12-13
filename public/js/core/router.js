@@ -7,6 +7,7 @@ import { closeSidebar, updateSidebarActive } from '../ui/sidebar.js';
 import { closeStampModal, closeStampConfirm } from '../ui/stamp-modal.js';
 import { closeChartModal } from '../ui/modal.js';
 import { applyCategoryTheme } from '../ui/theme.js';
+import { renderActivity } from '../categories/move/routes.js';
 import { renderAssist } from '../categories/sleep/assist.js';
 import { renderDashboard } from '../categories/sleep/dashboard.js';
 import { renderHistory } from '../categories/sleep/history.js';
@@ -55,6 +56,8 @@ export const ROUTES = {
   stats: renderStats,
   history: renderHistory,
   goals: renderGoals,
+  move: renderActivity,
+  activity: renderActivity,
 };
 
 /** @param {Record<string, (arg?: string, sub?: string) => unknown>} routes */
