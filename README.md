@@ -60,7 +60,8 @@ gamification) are **not implemented** at the moment. Their former design is docu
 - **Client** (`public/`): vanilla ES modules, no framework and no build step. Charts are hand-rolled SVG. Imports
   only point down the layers: `js/app.js` and `js/startup/` (startup) → `js/core/router.js` → pages (`js/views/`,
   `js/categories/`) → `js/ui/` (widgets) → `js/core/` (state, data, dates) → `shared/`. A test checks this and that
-  there are no import cycles.
+  there are no import cycles. The stylesheets in `css/` follow the same split and load in cascade order: `base.css`,
+  `components.css` (for `js/ui/`), `pages.css` (for `js/views/`), then one file per category.
 - **HTML escapes by construction**: pages build markup with the `` html`…` `` tagged template of
   `public/js/core/dom.js`, which escapes every value it is given unless it is itself `html` output (or `raw()` markup,
   used only for the icons). `setHtml()` is the one place that writes `innerHTML`, and accepts nothing else, so
@@ -239,6 +240,7 @@ browser tests, which do not measure coverage. The Android Java code has no autom
 server.js              Server entry point
 src/server/            HTTP server, API router, sync, SSE hub, SQLite storage and migrations
 public/                Web client (served as is, also packaged into the Android app)
+  css/                 Stylesheets: base (tokens, layout), components (ui/ widgets), pages (views/), sleep, move
   js/                  app.js (startup), IndexedDB store, sync engine, API client, charts, Android bridges
     startup/           Startup wiring split out of app.js: the Android app integration
     core/              Shared state, data helpers, dates, UI preferences and the hash router
