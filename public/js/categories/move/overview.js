@@ -6,7 +6,7 @@ import * as S from '../../../shared/stats.js';
 import { ring } from '../../charts.js';
 import { activityOverviewHash, entries } from '../../core/data.js';
 import { dayHeading, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
-import { esc, main } from '../../core/dom.js';
+import { html, main, setHtml } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
@@ -86,28 +86,28 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   let paceBadgeHtml;
   let weeklyBarColor = 'var(--act-3)';
   if (weeklyStretchMet) {
-    paceBadgeHtml = `<span class="pill pill-act-stretch">${ico('trophy')} Peak week reached!</span>`;
+    paceBadgeHtml = html`<span class="pill pill-act-stretch">${ico('trophy')} Peak week reached!</span>`;
     weeklyBarColor = 'var(--act-stretch)';
   } else if (viewedWeek.weeklyGoalMet) {
-    paceBadgeHtml = `<span class="pill pill-act-ok">${ico('trophy')} Weekly goal reached!</span>`;
+    paceBadgeHtml = html`<span class="pill pill-act-ok">${ico('trophy')} Weekly goal reached!</span>`;
     weeklyBarColor = 'var(--act-3)';
   } else if (viewedWeek.loggedDays === 0) {
-    paceBadgeHtml = '<span class="pill pill-act-calm">No steps logged yet</span>';
+    paceBadgeHtml = html`<span class="pill pill-act-calm">No steps logged yet</span>`;
   } else if (viewedWeek.isCurrentWeek) {
     if (viewedWeek.paceDelta >= 500) {
-      paceBadgeHtml = `<span class="pill pill-act-ok">+${Act.formatSteps(viewedWeek.paceDelta)} ahead of pace</span>`;
+      paceBadgeHtml = html`<span class="pill pill-act-ok">+${Act.formatSteps(viewedWeek.paceDelta)} ahead of pace</span>`;
       weeklyBarColor = 'var(--act-3)';
     } else if (viewedWeek.paceDelta <= -500) {
       const isCritical = paceRatio < 0.6;
-      paceBadgeHtml = `<span class="pill ${isCritical ? 'pill-act-low' : 'pill-act-warn'}">${Act.formatSteps(Math.abs(viewedWeek.paceDelta))} behind pace</span>`;
+      paceBadgeHtml = html`<span class="pill ${isCritical ? 'pill-act-low' : 'pill-act-warn'}">${Act.formatSteps(Math.abs(viewedWeek.paceDelta))} behind pace</span>`;
       weeklyBarColor = isCritical ? 'var(--act-1)' : 'var(--act-2)';
     } else {
-      paceBadgeHtml = '<span class="pill pill-act-ok">Right on pace</span>';
+      paceBadgeHtml = html`<span class="pill pill-act-ok">Right on pace</span>`;
       weeklyBarColor = 'var(--act-3)';
     }
   } else {
     const pastCls = viewedWeek.progress >= 0.6 ? 'pill-act-warn' : 'pill-act-low';
-    paceBadgeHtml = `<span class="pill ${pastCls}">${Math.round(viewedWeek.progress * 100)}% of weekly goal</span>`;
+    paceBadgeHtml = html`<span class="pill ${pastCls}">${Math.round(viewedWeek.progress * 100)}% of weekly goal</span>`;
     weeklyBarColor =
       viewedWeek.progress >= 0.6 ? 'var(--act-2)' : viewedWeek.progress >= 0.25 ? 'var(--act-1)' : 'var(--act-0)';
   }
@@ -117,16 +117,18 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   const weekRangeLabel = `${shortDate(viewedWeek.weekStart)} – ${shortDate(viewedWeek.weekEnd)}`;
 
   const actWeekTitleText = viewedWeek.isCurrentWeek ? 'This week' : `Week of ${shortDate(viewedWeek.weekStart)}`;
-  const actWeekSummary = `<b>${Act.formatSteps(viewedWeek.totalSteps)}</b> / ${Act.formatSteps(obj.weeklySteps)} steps · ${viewedWeek.activeDays}/${obj.activeDaysPerWeek} active`;
-  const actStreakSummary = `<b>${wStreak.current}</b> ${wStreak.current === 1 ? 'week' : 'weeks'} · best ${wStreak.best}`;
+  const actWeekSummary = html`<b>${Act.formatSteps(viewedWeek.totalSteps)}</b> / ${Act.formatSteps(obj.weeklySteps)} steps · ${viewedWeek.activeDays}/${obj.activeDaysPerWeek} active`;
+  const actStreakSummary = html`<b>${wStreak.current}</b> ${wStreak.current === 1 ? 'week' : 'weeks'} · best ${wStreak.best}`;
 
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   ${connectionBannerHtml()}
 
   <section class="hero ${isPastDay ? 'hero-past' : 'hero-activity'} act-hero">
     ${
       isPastDay
-        ? `
+        ? html`
     ${pastDayBarHtml({
       viewDate,
       today,
@@ -140,7 +142,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
     <div class="act-hero-body">
       <div class="act-hero-left">
         <div class="act-hero-head">
-          <h1>${esc(isPastDay ? pastHeading : greet)}</h1>
+          <h1>${isPastDay ? pastHeading : greet}</h1>
           <p class="muted act-hero-date">${longDate(viewDate)}</p>
         </div>
         <button type="button" id="act-today-edit" class="act-hero-count-btn" title="${isPastDay ? 'Tap to log or update steps for this day' : "Tap to log or update today's steps"}">
@@ -148,18 +150,18 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
           <span class="act-hero-target">/ ${Act.formatSteps(obj.dailyGoal)} steps</span>
         </button>
         <div class="act-hero-pills">
-          ${dayStatus ? `<span class="act-hero-pill ${dayStatus === 'stretch' ? 'is-stretch' : dayStatus === 'goal' ? 'is-goal' : ''}">${dayStatus === 'stretch' ? ico('trophy') : dayStatus === 'goal' ? ico('checkCircle') : ico('footprints')} ${Act.STEP_STATUS_LABELS[dayStatus]}</span>` : ''}
-          ${obj.showDistance && daySteps != null ? `<span class="act-hero-pill">~${Act.formatDistance(daySteps, obj)}</span>` : ''}
-          ${obj.stretchGoal ? `<span class="act-hero-pill">Peak ${Act.formatSteps(obj.stretchGoal)}</span>` : ''}
+          ${dayStatus ? html`<span class="act-hero-pill ${dayStatus === 'stretch' ? 'is-stretch' : dayStatus === 'goal' ? 'is-goal' : ''}">${dayStatus === 'stretch' ? ico('trophy') : dayStatus === 'goal' ? ico('checkCircle') : ico('footprints')} ${Act.STEP_STATUS_LABELS[dayStatus]}</span>` : ''}
+          ${obj.showDistance && daySteps != null ? html`<span class="act-hero-pill">~${Act.formatDistance(daySteps, obj)}</span>` : ''}
+          ${obj.stretchGoal ? html`<span class="act-hero-pill">Peak ${Act.formatSteps(obj.stretchGoal)}</span>` : ''}
         </div>
         <div class="act-hero-progress" aria-hidden="true">
           <div class="act-hero-progress-fill${dayStatus === 'stretch' ? ' is-stretch' : ''}" style="width:${dayBarPct.toFixed(1)}%"></div>
-          ${goalMarkerPct != null ? `<span class="act-hero-progress-marker" style="left:${goalMarkerPct.toFixed(1)}%" title="Daily goal: ${Act.formatSteps(obj.dailyGoal)}"></span>` : ''}
+          ${goalMarkerPct != null ? html`<span class="act-hero-progress-marker" style="left:${goalMarkerPct.toFixed(1)}%" title="Daily goal: ${Act.formatSteps(obj.dailyGoal)}"></span>` : ''}
         </div>
-        <p class="act-hero-msg">${esc(isPastDay ? pastMessage : Act.activityOverviewMessage(daySteps, thisWeek, obj, records.totalLoggedDays > 0))}</p>
+        <p class="act-hero-msg">${isPastDay ? pastMessage : Act.activityOverviewMessage(daySteps, thisWeek, obj, records.totalLoggedDays > 0)}</p>
         ${
           isPastDay
-            ? `
+            ? html`
         <div class="hero-actions act-hero-actions">
           <a class="btn hero-ghost" href="#/move/overview">${ico('arrowLeft')} Back to today</a>
         </div>`
@@ -178,7 +180,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   ${collapsibleCard({
     id: 'move.overview.week',
     cardClass: 'act-week-card',
-    titleHtml: `${ico('activity')} ${esc(actWeekTitleText)} <small class="muted collapsible-title-sub">${weekRangeLabel}</small>`,
+    titleHtml: html`${ico('activity')} ${actWeekTitleText} <small class="muted collapsible-title-sub">${weekRangeLabel}</small>`,
     label: actWeekTitleText,
     summaryHtml: actWeekSummary,
     headExtraHtml: periodNavHtml({
@@ -187,13 +189,13 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
       showNow: !viewedWeek.isCurrentWeek,
       nextDisabled: nextMonday > currentMonday,
     }),
-    bodyHtml: `
+    bodyHtml: html`
       <div class="act-pace-box">
         <div class="act-pace-top">
           <div class="act-pace-total" data-testid="move-week-total">
             <strong>${Act.formatSteps(viewedWeek.totalSteps)}</strong>
             <span class="muted">/ ${Act.formatSteps(obj.weeklySteps)} steps</span>
-            ${obj.showDistance && viewedWeek.totalSteps > 0 ? `<span class="small muted">· ~${Act.formatDistance(viewedWeek.totalSteps, obj)}</span>` : ''}
+            ${obj.showDistance && viewedWeek.totalSteps > 0 ? html`<span class="small muted">· ~${Act.formatDistance(viewedWeek.totalSteps, obj)}</span>` : ''}
           </div>
           <div class="act-pace-pills">
             ${paceBadgeHtml}
@@ -206,7 +208,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
       <div class="act-week-strip">
         ${
           peakLineBottomPct != null
-            ? `
+            ? html`
         <div class="act-week-goal-line act-week-peak-line" style="bottom:calc(49px + (var(--track-h, 118px) - 4px) * ${(peakLineBottomPct / 100).toFixed(4)})">
           <span>Peak ${Act.formatCompactSteps(obj.stretchGoal)}</span>
         </div>`
@@ -235,7 +237,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
                 : d.logged
                   ? `${shortDate(d.key)}: ${Act.formatSteps(d.steps)} steps — view day`
                   : `${shortDate(d.key)}: not logged — view day`;
-            return `<button type="button" class="${colCls}" data-view-day="${d.key}" title="${esc(tip)}" ${d.isFuture ? 'disabled' : ''}>
+            return html`<button type="button" class="${colCls}" data-view-day="${d.key}" title="${tip}" ${d.isFuture ? 'disabled' : ''}>
             <span class="act-day-val">${d.logged ? Act.formatCompactSteps(d.steps) : '—'}</span>
             <span class="act-day-track">
               <span class="act-day-bar ${barCls}" style="height:${hPct.toFixed(1)}%"></span>
@@ -245,8 +247,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
               <small>${S.fromKey(d.key).getDate()}</small>
             </span>
           </button>`;
-          })
-          .join('')}
+          })}
       </div>
 
       <div class="act-week-foot">
@@ -258,10 +259,10 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   ${collapsibleCard({
     id: 'move.overview.streak',
     cardClass: 'act-streak-card',
-    titleHtml: `${ico('flame')} Weekly consistency`,
+    titleHtml: html`${ico('flame')} Weekly consistency`,
     label: 'Weekly consistency',
     summaryHtml: actStreakSummary,
-    bodyHtml: `
+    bodyHtml: html`
       <div class="act-streak-row">
         <div class="act-streak-hero">
           <span class="act-streak-badge">${ico('flame')}</span>
@@ -278,13 +279,14 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
     ins.length
       ? collapsibleCard({
           id: 'move.overview.insights',
-          titleHtml: `${ico('bulb')} Move insights`,
+          titleHtml: html`${ico('bulb')} Move insights`,
           label: 'Move insights',
           summaryHtml: `${ins.length} ${ins.length === 1 ? 'insight' : 'insights'}`,
-          bodyHtml: `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>`,
+          bodyHtml: html`<ul class="insights">${ins.map((i) => html`<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${i.text}</li>`)}</ul>`,
         })
       : ''
-  }`;
+  }`,
+  );
 
   wireCollapsibles(main);
 
