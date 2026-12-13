@@ -4,7 +4,7 @@ import * as Act from '../../../shared/activity.js';
 import * as S from '../../../shared/stats.js';
 import { entries, saveEntries } from '../../core/data.js';
 import { isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
-import { esc } from '../../core/dom.js';
+import { html, setHtml } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
 import { syncModalScrollLock } from '../../ui/modal.js';
@@ -51,23 +51,25 @@ export function openStepsModal({ key, onSaved }) {
       .filter((n) => n > 0)
       .sort((a, b) => a - b);
 
-    modal.innerHTML = `
+    setHtml(
+      modal,
+      html`
       <div class="stamp-modal-panel">
         <div class="stamp-modal-top">
           <div class="steps-modal-date-nav">
             <button type="button" class="btn btn-sm" id="steps-modal-prev" title="Previous day" aria-label="Previous day">←</button>
-            <span class="stamp-time-pill">${ico('footprints')} ${esc(dateLabel)}</span>
+            <span class="stamp-time-pill">${ico('footprints')} ${dateLabel}</span>
             <button type="button" class="btn btn-sm" id="steps-modal-next" title="Next day" aria-label="Next day" ${nextKey > today ? 'disabled' : ''}>→</button>
           </div>
           <button type="button" class="stamp-modal-close" id="stamp-modal-close" aria-label="Close">${ico('x')}</button>
         </div>
         <div class="stamp-modal-head">
-          <h2 id="stamp-modal-title">${currentSteps != null ? `Steps for ${esc(dateLabel)}` : `Log steps for ${esc(dateLabel)}`}</h2>
-          <p>${esc(longDate(activeKey))}</p>
+          <h2 id="stamp-modal-title">${currentSteps != null ? `Steps for ${dateLabel}` : `Log steps for ${dateLabel}`}</h2>
+          <p>${longDate(activeKey)}</p>
         </div>
         <form id="steps-quick-form" class="stamp-custom-form" autocomplete="off">
           <div class="stamp-custom-row">
-            <input type="number" id="steps-quick-input" min="0" step="1" inputmode="numeric" value="${currentSteps != null ? esc(Math.round(currentSteps)) : ''}" placeholder="e.g. ${obj.dailyGoal}" required>
+            <input type="number" id="steps-quick-input" min="0" step="1" inputmode="numeric" value="${currentSteps != null ? Math.round(currentSteps) : ''}" placeholder="e.g. ${obj.dailyGoal}" required>
             <button type="submit" class="btn primary">${ico('check')} Save</button>
           </div>
         </form>
@@ -75,20 +77,21 @@ export function openStepsModal({ key, onSaved }) {
         <div class="steps-modal-group">
           <span class="small muted">Quick add</span>
           <div class="stamp-duration-grid steps-add-grid">
-            ${[500, 1000, 2500, 5000].map((d) => `<button type="button" class="stamp-dur-btn" data-add="${d}">+${d.toLocaleString()}</button>`).join('')}
+            ${[500, 1000, 2500, 5000].map((d) => html`<button type="button" class="stamp-dur-btn" data-add="${d}">+${d.toLocaleString()}</button>`)}
           </div>
         </div>
         <div class="steps-modal-group">
           <span class="small muted">Quick set</span>
           <div class="stamp-duration-grid">
-            ${presets.map((p) => `<button type="button" class="stamp-dur-btn" data-set="${p}">${p.toLocaleString()}</button>`).join('')}
+            ${presets.map((p) => html`<button type="button" class="stamp-dur-btn" data-set="${p}">${p.toLocaleString()}</button>`)}
           </div>
         </div>
         <div class="steps-modal-foot">
-          ${currentSteps != null ? '<button type="button" class="btn danger btn-sm" id="steps-modal-clear">Clear day</button>' : '<span class="small muted">Rest days stay quiet — never marked as failures.</span>'}
+          ${currentSteps != null ? html`<button type="button" class="btn danger btn-sm" id="steps-modal-clear">Clear day</button>` : html`<span class="small muted">Rest days stay quiet — never marked as failures.</span>`}
           <button type="button" class="btn btn-sm" id="steps-modal-cancel">Close</button>
         </div>
-      </div>`;
+      </div>`,
+    );
 
     const input = /** @type {HTMLInputElement} */ (document.getElementById('steps-quick-input'));
     const previewEl = /** @type {HTMLElement} */ (document.getElementById('steps-modal-preview'));
@@ -103,12 +106,15 @@ export function openStepsModal({ key, onSaved }) {
       const dist = valid && obj.showDistance ? ` · ~${Act.formatDistance(val, obj)}` : '';
       const barMax = obj.stretchGoal && valid && val > obj.dailyGoal ? obj.stretchGoal : obj.dailyGoal;
       const barPct = valid ? Math.min(1, val / Math.max(1, barMax)) : 0;
-      previewEl.innerHTML = `
+      setHtml(
+        previewEl,
+        html`
         <div class="steps-modal-preview-top">
-          <span>${valid ? `<b>${pct}%</b> of ${Act.formatSteps(obj.dailyGoal)} goal${dist}` : `Daily goal: <b>${Act.formatSteps(obj.dailyGoal)}</b>${obj.stretchGoal ? ` · Peak: ${Act.formatSteps(obj.stretchGoal)}` : ''}`}</span>
+          <span>${valid ? html`<b>${pct}%</b> of ${Act.formatSteps(obj.dailyGoal)} goal${dist}` : html`Daily goal: <b>${Act.formatSteps(obj.dailyGoal)}</b>${obj.stretchGoal ? ` · Peak: ${Act.formatSteps(obj.stretchGoal)}` : ''}`}</span>
           <span class="small muted">${status ? Act.STEP_STATUS_LABELS[status] : 'Not logged'}</span>
         </div>
-        ${progressBar(barPct, activityLevelColor(lvl))}`;
+        ${progressBar(barPct, activityLevelColor(lvl))}`,
+      );
     };
 
     const commitSteps = async (valOrNull) => {
