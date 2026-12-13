@@ -21,7 +21,7 @@ function createMockElement({ clientWidth = 360, clientHeight = 200, overflowX = 
         : children.reduce((max, c) => Math.max(max, c.scrollWidth || 0), 0);
       return Math.max(this.clientWidth, contentWidth);
     },
-    set innerHTML(_v) {
+    replaceChildren() {
       children.length = 0;
     },
     appendChild(child) {

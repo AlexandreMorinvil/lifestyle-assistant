@@ -7,7 +7,7 @@ import * as AndroidPermissions from '../../permissions.js';
 import * as Reminders from '../../reminders.js';
 import { entries } from '../../core/data.js';
 import { shortDate } from '../../core/dates.js';
-import { esc, main } from '../../core/dom.js';
+import { html, main, setHtml } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { bindAndroidPermissionActions, renderAndroidPermissionRowsHtml } from '../../ui/android-permissions.js';
 import { ico } from '../../ui/icons.js';
@@ -15,34 +15,39 @@ import { toast } from '../../ui/toast.js';
 
 export function sleepRemindersStatusBadge() {
   if (!Reminders.isAndroidRemindersSupported()) {
-    return '<span class="rem-badge rem-badge-muted">Android app</span>';
+    return html`<span class="rem-badge rem-badge-muted">Android app</span>`;
   }
   const prefs = Reminders.getReminderPrefs();
   const enabledCount = [prefs.windDownEnabled, prefs.bedtimeAlertEnabled, prefs.sleepGuardEnabled].filter(
     Boolean,
   ).length;
   return enabledCount > 0
-    ? `<span class="rem-badge rem-badge-ok">${enabledCount} active</span>`
-    : '<span class="rem-badge rem-badge-muted">All off</span>';
+    ? html`<span class="rem-badge rem-badge-ok">${enabledCount} active</span>`
+    : html`<span class="rem-badge rem-badge-muted">All off</span>`;
 }
 
 export function renderSleepReminders() {
   const isAndroid = Reminders.isAndroidRemindersSupported();
   if (isAndroid) {
-    main.innerHTML = `
+    setHtml(
+      main,
+      html`
     <div class="settings-nav-top">
       <a class="btn btn-sm" href="#/settings/sleep">${ico('arrowLeft')} Sleep settings</a>
     </div>
     <div class="page-head">
       <h1>${ico('bell')} Sleep reminders</h1>
     </div>
-    <section class="card reminders-card" id="android-reminders-card"></section>`;
+    <section class="card reminders-card" id="android-reminders-card"></section>`,
+    );
     renderAndroidRemindersCard();
     return;
   }
 
   const sched = R.computeReminderSchedule(state.settings.objectives, Reminders.getReminderPrefs());
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   <div class="settings-nav-top">
     <a class="btn btn-sm" href="#/settings/sleep">${ico('arrowLeft')} Sleep settings</a>
   </div>
@@ -59,19 +64,19 @@ export function renderSleepReminders() {
       <div class="rem-row">
         <div class="rem-info">
           <strong>Screen wind-down notification</strong>
-          <p class="small muted">Default schedule from your sleep objectives: <b>${esc(sched.windDownTime || '—')}</b> (${sched.windDownLeadMin} min before Ideal bedtime ${esc(sched.idealBedtime)}).</p>
+          <p class="small muted">Default schedule from your sleep objectives: <b>${sched.windDownTime || '—'}</b> (${sched.windDownLeadMin} min before Ideal bedtime ${sched.idealBedtime}).</p>
         </div>
       </div>
       <div class="rem-row">
         <div class="rem-info">
           <strong>Full-screen bedtime alert</strong>
-          <p class="small muted">Default schedule from your sleep objectives: <b>${esc(sched.bedtimeAlertTime || '—')}</b> (${sched.bedtimeAlertLeadMin} min before Goal bedtime ${esc(sched.goalBedtime)}).</p>
+          <p class="small muted">Default schedule from your sleep objectives: <b>${sched.bedtimeAlertTime || '—'}</b> (${sched.bedtimeAlertLeadMin} min before Goal bedtime ${sched.goalBedtime}).</p>
         </div>
       </div>
       <div class="rem-row">
         <div class="rem-info">
           <strong>Overnight sleep guard</strong>
-          <p class="small muted">Default window from your sleep objectives: <b>${esc(sched.sleepGuardStartTime || '—')}</b> to <b>${esc(sched.sleepGuardEndTime || '—')}</b>.</p>
+          <p class="small muted">Default window from your sleep objectives: <b>${sched.sleepGuardStartTime || '—'}</b> to <b>${sched.sleepGuardEndTime || '—'}</b>.</p>
         </div>
       </div>
     </div>
@@ -79,7 +84,8 @@ export function renderSleepReminders() {
       <a class="btn" href="#/settings/sleep/objectives">${ico('target')} Edit sleep objectives</a>
       <a class="btn" href="#/settings/android/permissions">${ico('shieldCheck')} Android permissions</a>
     </div>
-  </section>`;
+  </section>`,
+  );
 }
 
 export async function renderAndroidRemindersCard() {
@@ -107,9 +113,9 @@ export async function renderAndroidRemindersCard() {
   };
 
   const timingSummary = (mode, leadMin, anchorTime, anchorLabel, triggerTime) => {
-    if (mode === 'custom') return `Custom time: <b>${esc(triggerTime || '—')}</b>`;
-    if (leadMin === 0) return `At <b>${esc(triggerTime || '—')}</b> (at ${anchorLabel} bedtime ${esc(anchorTime)})`;
-    return `At <b>${esc(triggerTime || '—')}</b> (${leadMin} min before ${anchorLabel} bedtime ${esc(anchorTime)})`;
+    if (mode === 'custom') return html`Custom time: <b>${triggerTime || '—'}</b>`;
+    if (leadMin === 0) return html`At <b>${triggerTime || '—'}</b> (at ${anchorLabel} bedtime ${anchorTime})`;
+    return html`At <b>${triggerTime || '—'}</b> (${leadMin} min before ${anchorLabel} bedtime ${anchorTime})`;
   };
 
   const windAnchorLabel = prefs.windDownMode === 'goal' ? 'Goal' : 'Ideal';
@@ -121,7 +127,9 @@ export async function renderAndroidRemindersCard() {
   const guardEndLabel = prefs.sleepGuardEndMode === 'goalWake' ? 'Goal wake-up' : 'Ideal wake-up';
   const guardEndAnchor = prefs.sleepGuardEndMode === 'goalWake' ? sched.goalWake : sched.idealWake;
 
-  host.innerHTML = `
+  setHtml(
+    host,
+    html`
     <div class="card-head">
       <h3>${ico('bell')} Android sleep reminders</h3>
       <span class="small muted">This device only</span>
@@ -136,7 +144,7 @@ export async function renderAndroidRemindersCard() {
             <span class="rem-switch" aria-hidden="true"></span>
             <strong>Screen wind-down notification</strong>
           </label>
-          <p class="small muted">${timingSummary(prefs.windDownMode, prefs.windDownLeadMin, windAnchorTime, windAnchorLabel, sched.windDownTime)}. ${prefs.windDownEnabled ? `Next: ${esc(fmtNext(status.nextWindDownAt))}.` : 'Off.'}</p>
+          <p class="small muted">${timingSummary(prefs.windDownMode, prefs.windDownLeadMin, windAnchorTime, windAnchorLabel, sched.windDownTime)}. ${prefs.windDownEnabled ? `Next: ${fmtNext(status.nextWindDownAt)}.` : 'Off.'}</p>
           <div class="rem-timing-controls">
             <select id="rem-winddown-mode" aria-label="Wind-down reminder schedule">
               <option value="ideal" ${prefs.windDownMode === 'ideal' ? 'selected' : ''}>Before Ideal bedtime</option>
@@ -145,8 +153,8 @@ export async function renderAndroidRemindersCard() {
             </select>
             ${
               prefs.windDownMode === 'custom'
-                ? `<input type="time" id="rem-winddown-time" value="${esc(prefs.windDownCustomTime)}" aria-label="Custom wind-down notification time">`
-                : `<label class="rem-min-field"><input type="number" id="rem-winddown-lead" min="0" max="240" step="5" value="${esc(prefs.windDownLeadMin)}"><span>min before</span></label>`
+                ? html`<input type="time" id="rem-winddown-time" value="${prefs.windDownCustomTime}" aria-label="Custom wind-down notification time">`
+                : html`<label class="rem-min-field"><input type="number" id="rem-winddown-lead" min="0" max="240" step="5" value="${prefs.windDownLeadMin}"><span>min before</span></label>`
             }
           </div>
         </div>
@@ -162,7 +170,7 @@ export async function renderAndroidRemindersCard() {
             <span class="rem-switch" aria-hidden="true"></span>
             <strong>Full-screen bedtime alert</strong>
           </label>
-          <p class="small muted">${timingSummary(prefs.bedtimeAlertMode, prefs.bedtimeAlertLeadMin, bedAnchorTime, bedAnchorLabel, sched.bedtimeAlertTime)}. Silent with gentle vibration; only shown if your screen is on. ${prefs.bedtimeAlertEnabled ? `Next: ${esc(fmtNext(status.nextBedtimeAlertAt))}.` : 'Off.'}</p>
+          <p class="small muted">${timingSummary(prefs.bedtimeAlertMode, prefs.bedtimeAlertLeadMin, bedAnchorTime, bedAnchorLabel, sched.bedtimeAlertTime)}. Silent with gentle vibration; only shown if your screen is on. ${prefs.bedtimeAlertEnabled ? `Next: ${fmtNext(status.nextBedtimeAlertAt)}.` : 'Off.'}</p>
           <div class="rem-timing-controls">
             <select id="rem-bedtime-mode" aria-label="Bedtime alert schedule">
               <option value="goal" ${prefs.bedtimeAlertMode === 'goal' ? 'selected' : ''}>Before Goal bedtime</option>
@@ -171,8 +179,8 @@ export async function renderAndroidRemindersCard() {
             </select>
             ${
               prefs.bedtimeAlertMode === 'custom'
-                ? `<input type="time" id="rem-bedtime-time" value="${esc(prefs.bedtimeAlertCustomTime)}" aria-label="Custom bedtime alert time">`
-                : `<label class="rem-min-field"><input type="number" id="rem-bedtime-lead" min="0" max="120" step="1" value="${esc(prefs.bedtimeAlertLeadMin)}"><span>min before</span></label>`
+                ? html`<input type="time" id="rem-bedtime-time" value="${prefs.bedtimeAlertCustomTime}" aria-label="Custom bedtime alert time">`
+                : html`<label class="rem-min-field"><input type="number" id="rem-bedtime-lead" min="0" max="120" step="1" value="${prefs.bedtimeAlertLeadMin}"><span>min before</span></label>`
             }
           </div>
         </div>
@@ -188,34 +196,34 @@ export async function renderAndroidRemindersCard() {
             <input type="checkbox" role="switch" class="rem-switch-input" id="rem-guard-toggle" ${prefs.sleepGuardEnabled ? 'checked' : ''}>
             <span class="rem-switch" aria-hidden="true"></span>
             <strong>Overnight sleep guard</strong>
-            ${status.sleepGuardActive ? '<span class="rem-badge rem-badge-ok">Active now</span>' : ''}
+            ${status.sleepGuardActive ? html`<span class="rem-badge rem-badge-ok">Active now</span>` : ''}
           </label>
-          <p class="small muted">Active from <b>${esc(sched.sleepGuardStartTime || '—')}</b> to <b>${esc(sched.sleepGuardEndTime || '—')}</b>. Shows <em>"You should be sleeping. You've told yourself you would."</em> on every screen wake &amp; unlock, updates bedtime if unlocked within 1h of bedtime, or logs night interruptions (including peeks) after 1h.</p>
+          <p class="small muted">Active from <b>${sched.sleepGuardStartTime || '—'}</b> to <b>${sched.sleepGuardEndTime || '—'}</b>. Shows <em>"You should be sleeping. You've told yourself you would."</em> on every screen wake &amp; unlock, updates bedtime if unlocked within 1h of bedtime, or logs night interruptions (including peeks) after 1h.</p>
           <div class="rem-guard-grid">
             <div class="rem-timing-controls">
               <span class="rem-timing-label">Start:</span>
               <select id="rem-guard-start-mode" aria-label="Sleep guard start schedule">
-                <option value="goal" ${prefs.sleepGuardStartMode === 'goal' ? 'selected' : ''}>At/before Goal bedtime (${esc(sched.goalBedtime)})</option>
-                <option value="ideal" ${prefs.sleepGuardStartMode === 'ideal' ? 'selected' : ''}>At/before Ideal bedtime (${esc(sched.idealBedtime)})</option>
+                <option value="goal" ${prefs.sleepGuardStartMode === 'goal' ? 'selected' : ''}>At/before Goal bedtime (${sched.goalBedtime})</option>
+                <option value="ideal" ${prefs.sleepGuardStartMode === 'ideal' ? 'selected' : ''}>At/before Ideal bedtime (${sched.idealBedtime})</option>
                 <option value="custom" ${prefs.sleepGuardStartMode === 'custom' ? 'selected' : ''}>Custom time</option>
               </select>
               ${
                 prefs.sleepGuardStartMode === 'custom'
-                  ? `<input type="time" id="rem-guard-start-time" value="${esc(prefs.sleepGuardStartCustomTime)}" aria-label="Custom sleep guard start time">`
-                  : `<label class="rem-min-field"><input type="number" id="rem-guard-start-lead" min="0" max="120" step="5" value="${esc(prefs.sleepGuardStartLeadMin)}"><span>min before ${esc(guardStartLabel)} (${esc(guardStartAnchor)})</span></label>`
+                  ? html`<input type="time" id="rem-guard-start-time" value="${prefs.sleepGuardStartCustomTime}" aria-label="Custom sleep guard start time">`
+                  : html`<label class="rem-min-field"><input type="number" id="rem-guard-start-lead" min="0" max="120" step="5" value="${prefs.sleepGuardStartLeadMin}"><span>min before ${guardStartLabel} (${guardStartAnchor})</span></label>`
               }
             </div>
             <div class="rem-timing-controls">
               <span class="rem-timing-label">End:</span>
               <select id="rem-guard-end-mode" aria-label="Sleep guard end schedule">
-                <option value="idealWake" ${prefs.sleepGuardEndMode === 'idealWake' ? 'selected' : ''}>Before Ideal wake-up (${esc(sched.idealWake)})</option>
-                <option value="goalWake" ${prefs.sleepGuardEndMode === 'goalWake' ? 'selected' : ''}>Before Goal wake-up (${esc(sched.goalWake)})</option>
+                <option value="idealWake" ${prefs.sleepGuardEndMode === 'idealWake' ? 'selected' : ''}>Before Ideal wake-up (${sched.idealWake})</option>
+                <option value="goalWake" ${prefs.sleepGuardEndMode === 'goalWake' ? 'selected' : ''}>Before Goal wake-up (${sched.goalWake})</option>
                 <option value="custom" ${prefs.sleepGuardEndMode === 'custom' ? 'selected' : ''}>Custom time</option>
               </select>
               ${
                 prefs.sleepGuardEndMode === 'custom'
-                  ? `<input type="time" id="rem-guard-end-time" value="${esc(prefs.sleepGuardEndCustomTime)}" aria-label="Custom sleep guard end time">`
-                  : `<label class="rem-min-field"><input type="number" id="rem-guard-end-lead" min="0" max="240" step="5" value="${esc(prefs.sleepGuardEndLeadMin)}"><span>min before ${esc(guardEndLabel)} (${esc(guardEndAnchor)})</span></label>`
+                  ? html`<input type="time" id="rem-guard-end-time" value="${prefs.sleepGuardEndCustomTime}" aria-label="Custom sleep guard end time">`
+                  : html`<label class="rem-min-field"><input type="number" id="rem-guard-end-lead" min="0" max="240" step="5" value="${prefs.sleepGuardEndLeadMin}"><span>min before ${guardEndLabel} (${guardEndAnchor})</span></label>`
               }
             </div>
           </div>
@@ -232,7 +240,8 @@ export async function renderAndroidRemindersCard() {
         <a class="perm-central-link small" href="#/settings/android/permissions">All Android permissions ${ico('chevronRight')}</a>
       </div>
       ${renderAndroidPermissionRowsHtml(sleepPerms, { interactive: true })}
-    </div>`;
+    </div>`,
+  );
 
   const saveAndRefresh = async (patch) => {
     Reminders.saveReminderPrefs(patch);

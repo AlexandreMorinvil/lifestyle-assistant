@@ -2,7 +2,7 @@
 // The settings hub (#/settings): one card per settings page, with its current status.
 import * as Act from '../../../shared/activity.js';
 import { store } from '../../core/data.js';
-import { esc, main } from '../../core/dom.js';
+import { html, main, setHtml } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
 import { androidPermissionsSummaryBadge, backendStatusBadge, refreshAndroidBadgeSlot } from '../../ui/status-badges.js';
@@ -11,7 +11,7 @@ import { sleepRemindersStatusBadge } from '../../categories/sleep/reminders-sett
 export function renderSettingsHub() {
   const sleepBadge = sleepRemindersStatusBadge();
   const actObj = Act.activityObjectives(state.settings);
-  const activityBadge = `<span class="rem-badge rem-badge-muted">${Act.formatCompactSteps(actObj.dailyGoal)}/day · ${Act.formatCompactSteps(actObj.weeklySteps)}/wk</span>`;
+  const activityBadge = html`<span class="rem-badge rem-badge-muted">${Act.formatCompactSteps(actObj.dailyGoal)}/day · ${Act.formatCompactSteps(actObj.weeklySteps)}/wk</span>`;
   const androidBadge = androidPermissionsSummaryBadge();
   const cfg = store.getConnectionConfig();
   const syncInfo = store.getStatus();
@@ -25,7 +25,9 @@ export function renderSettingsHub() {
     }
   }
 
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   <div class="settings-hub">
     <div class="page-head"><h1>${ico('settings')} Settings</h1></div>
     <p class="muted">Choose a settings category to configure this device.</p>
@@ -72,14 +74,15 @@ export function renderSettingsHub() {
         <div class="settings-card-body">
           <div class="settings-card-head">
             <h3>Backend connection</h3>
-            <span class="rem-badge ${bBadge.cls}">${esc(bBadge.label)}</span>
+            <span class="rem-badge ${bBadge.cls}">${bBadge.label}</span>
           </div>
-          <p class="muted small">Server URL, API Bearer token, and multi-device synchronization · <span>${esc(serverLabel)}</span></p>
+          <p class="muted small">Server URL, API Bearer token, and multi-device synchronization · <span>${serverLabel}</span></p>
         </div>
         <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
       </a>
     </div>
-  </div>`;
+  </div>`,
+  );
 
   refreshAndroidBadgeSlot('settings-android-badge');
 }

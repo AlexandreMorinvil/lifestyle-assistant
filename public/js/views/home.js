@@ -6,7 +6,7 @@ import * as S from '../../shared/stats.js';
 import { hideTooltip } from '../charts.js';
 import { context, entries } from '../core/data.js';
 import { longDate, todayKey } from '../core/dates.js';
-import { esc, main } from '../core/dom.js';
+import { html, main, setHtml } from '../core/dom.js';
 import { saveHomeView } from '../core/prefs.js';
 import { state } from '../core/state.js';
 import { ico } from '../ui/icons.js';
@@ -99,22 +99,19 @@ const CATEGORIES = [
 
 function categoryCard(cat) {
   const metrics = cat.metrics
-    ? `<div class="cat-metrics">${cat
-        .metrics()
-        .map((m) => {
-          const meta = m.trend && TREND_META[m.trend.direction];
-          const tip = meta ? m.trend.title || meta.label : '';
-          const arrow = meta
-            ? `<span class="cat-trend cat-trend-${esc(m.trend.direction)}" title="${esc(tip)}" aria-label="${esc(tip)}">${ico(meta.icon)}</span>`
-            : '';
-          return `<div class="cat-metric"><span>${esc(m.label)}</span><b>${esc(m.value)}${arrow}</b></div>`;
-        })
-        .join('')}</div>`
+    ? html`<div class="cat-metrics">${cat.metrics().map((m) => {
+        const meta = m.trend && TREND_META[m.trend.direction];
+        const tip = meta ? m.trend.title || meta.label : '';
+        const arrow = meta
+          ? html`<span class="cat-trend cat-trend-${m.trend.direction}" title="${tip}" aria-label="${tip}">${ico(meta.icon)}</span>`
+          : '';
+        return html`<div class="cat-metric"><span>${m.label}</span><b>${m.value}${arrow}</b></div>`;
+      })}</div>`
     : '';
-  return `<a href="${cat.route}" class="cat-card cat-${cat.id}" data-category="${cat.id}">
+  return html`<a href="${cat.route}" class="cat-card cat-${cat.id}" data-category="${cat.id}">
     <div class="cat-head">
       <span class="cat-icon">${ico(cat.icon)}</span>
-      <h3>${esc(cat.name)}</h3>
+      <h3>${cat.name}</h3>
     </div>
     ${metrics}
   </a>`;
@@ -122,22 +119,22 @@ function categoryCard(cat) {
 
 function summaryCard(cat) {
   const hasSummary = Boolean(cat.summary?.render);
-  return `<article class="card summary-card summary-${cat.id}" data-summary="${cat.id}">
+  return html`<article class="card summary-card summary-${cat.id}" data-summary="${cat.id}">
     <a href="${cat.route}" class="summary-head">
       <div class="summary-title">
         <span class="summary-icon">${ico(cat.icon)}</span>
         <div class="summary-title-text">
-          <h3>${esc(cat.name)}</h3>
-          ${cat.summary?.subtitle ? `<span class="summary-sub">${esc(cat.summary.subtitle)}</span>` : ''}
+          <h3>${cat.name}</h3>
+          ${cat.summary?.subtitle ? html`<span class="summary-sub">${cat.summary.subtitle}</span>` : ''}
         </div>
       </div>
       <span class="summary-open"><span>Open</span>${ico('chevronRight')}</span>
     </a>
     ${
       hasSummary
-        ? `
+        ? html`
     <div class="summary-body">
-      ${cat.summary.legendHtml ? `<div class="summary-legend">${cat.summary.legendHtml}</div>` : ''}
+      ${cat.summary.legendHtml ? html`<div class="summary-legend">${cat.summary.legendHtml}</div>` : ''}
       <div id="home-summary-${cat.id}" class="scroll-x"></div>
     </div>`
         : ''
@@ -153,10 +150,12 @@ export function renderHome() {
   const greet = I.homeGreeting(hour, name);
   const isSummary = state.homeView === 'summary';
 
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   ${connectionBannerHtml()}
   <section class="hero home-hero">
-    <h1>${esc(greet)}</h1>
+    <h1>${greet}</h1>
     <p class="muted">${longDate(today)}</p>
   </section>
 
@@ -170,10 +169,11 @@ export function renderHome() {
     </div>
     ${
       isSummary
-        ? `<div class="summary-stack">${CATEGORIES.map(summaryCard).join('')}</div>`
-        : `<div class="category-grid">${CATEGORIES.map(categoryCard).join('')}</div>`
+        ? html`<div class="summary-stack">${CATEGORIES.map(summaryCard)}</div>`
+        : html`<div class="category-grid">${CATEGORIES.map(categoryCard)}</div>`
     }
-  </section>`;
+  </section>`,
+  );
 
   main.querySelectorAll('[data-home-view]').forEach((/** @type {DataElement} */ btn) => {
     btn.onclick = () => {

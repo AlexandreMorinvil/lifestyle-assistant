@@ -3,7 +3,7 @@
 import * as S from '../../../shared/stats.js';
 import { dashboardHash, entries } from '../../core/data.js';
 import { shortDate, todayKey } from '../../core/dates.js';
-import { esc, main } from '../../core/dom.js';
+import { html, main, setHtml } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
 import { scoreColor } from './metrics.js';
@@ -18,9 +18,12 @@ export function renderHistory() {
     return st ? `t-${st}` : '';
   };
 
-  main.innerHTML = `<div class="page-head"><h1>${ico('history')} History</h1><input id="q" type="search" placeholder="Search notes or dates…"></div>
+  setHtml(
+    main,
+    html`<div class="page-head"><h1>${ico('history')} History</h1><input id="q" type="search" placeholder="Search notes or dates…"></div>
     <p class="muted">${keys.length} logged ${keys.length === 1 ? 'night' : 'nights'} (previous night's bedtime &amp; screen through that morning's wake-up). Click a row to view that day on the dashboard.</p>
-    <div class="card scroll-x"><table class="table history" id="hist"></table></div>`;
+    <div class="card scroll-x"><table class="table history" id="hist"></table></div>`,
+  );
 
   const draw = (q = '') => {
     const ql = q.trim().toLowerCase();
@@ -34,50 +37,52 @@ export function renderHistory() {
         [prev.screenNote, x.sleepNote].join(' ').toLowerCase().includes(ql)
       );
     });
-    /** @type {HTMLElement} */ (document.getElementById('hist')).innerHTML =
-      `<thead><tr><th>Date</th><th>Score</th><th>Bedtime</th><th>Screen</th><th>Sleep</th><th>Wake</th><th>Out of bed</th><th>Disrupted</th><th>Nap</th><th>Notes</th></tr></thead><tbody>
+    setHtml(
+      /** @type {HTMLElement} */ (document.getElementById('hist')),
+      html`<thead><tr><th>Date</th><th>Score</th><th>Bedtime</th><th>Screen</th><th>Sleep</th><th>Wake</th><th>Out of bed</th><th>Disrupted</th><th>Nap</th><th>Notes</th></tr></thead><tbody>
     ${
-      rows
-        .map((k) => {
-          const prevKey = S.addDays(k, -1);
-          const prev = e[prevKey] || {};
-          const x = e[k] || {};
-          const m = S.nightMetrics(e, k);
-          const s = S.dayScore(e, k, state.settings)?.score;
-          const napMin = S.napMinutes(x);
-          const note = [prev.screenNote, x.sleepNote].filter(Boolean).join(' · ');
-          const isTonight = k > today;
-          const editKey = isTonight ? today : k;
-          const oobCls = tierClass('outOfBed', m.outOfBed);
-          const oobCell = x.outOfBed
-            ? `${esc(x.outOfBed)}${m.outOfBed != null ? ` <small class="${oobCls || 'muted'}">(${Math.round(m.outOfBed)}m)</small>` : ''}`
-            : '—';
-          const screenCell =
-            m.screenInBed === 0
-              ? '<span title="0 min">✓</span>'
-              : m.screenInBed != null
-                ? `${Math.round(m.screenInBed)}m`
-                : '—';
-          const disruptedCell =
-            x.disrupted === true
-              ? `<span class="t-critical">Yes${/** @type {number} */ (x.disruptedMin) > 0 ? ` (−${Math.round(/** @type {number} */ (x.disruptedMin))}m)` : ''}</span>`
-              : x.disrupted === false
-                ? '<span class="t-ideal">No</span>'
-                : '—';
-          const napCell =
-            napMin == null ? '—' : napMin === 0 ? '<span class="muted">0m</span>' : `${Math.round(napMin)}m`;
-          return `<tr data-k="${editKey}"><td>${shortDate(k)} <small class="muted">${k.slice(0, 4)}</small>${isTonight ? ' <span class="pill">Tonight</span>' : ''}</td><td><b style="color:${scoreColor(s)}">${s ?? '—'}</b></td>
+      rows.length
+        ? rows.map((k) => {
+            const prevKey = S.addDays(k, -1);
+            const prev = e[prevKey] || {};
+            const x = e[k] || {};
+            const m = S.nightMetrics(e, k);
+            const s = S.dayScore(e, k, state.settings)?.score;
+            const napMin = S.napMinutes(x);
+            const note = [prev.screenNote, x.sleepNote].filter(Boolean).join(' · ');
+            const isTonight = k > today;
+            const editKey = isTonight ? today : k;
+            const oobCls = tierClass('outOfBed', m.outOfBed);
+            const oobCell = x.outOfBed
+              ? html`${x.outOfBed}${m.outOfBed != null ? html` <small class="${oobCls || 'muted'}">(${Math.round(m.outOfBed)}m)</small>` : ''}`
+              : '—';
+            const screenCell =
+              m.screenInBed === 0
+                ? html`<span title="0 min">✓</span>`
+                : m.screenInBed != null
+                  ? `${Math.round(m.screenInBed)}m`
+                  : '—';
+            const disruptedCell =
+              x.disrupted === true
+                ? html`<span class="t-critical">Yes${/** @type {number} */ (x.disruptedMin) > 0 ? ` (−${Math.round(/** @type {number} */ (x.disruptedMin))}m)` : ''}</span>`
+                : x.disrupted === false
+                  ? html`<span class="t-ideal">No</span>`
+                  : '—';
+            const napCell =
+              napMin == null ? '—' : napMin === 0 ? html`<span class="muted">0m</span>` : `${Math.round(napMin)}m`;
+            return html`<tr data-k="${editKey}"><td>${shortDate(k)} <small class="muted">${k.slice(0, 4)}</small>${isTonight ? html` <span class="pill">Tonight</span>` : ''}</td><td><b style="color:${scoreColor(s)}">${s ?? '—'}</b></td>
         <td class="${tierClass('bedtime', m.bedtime)}">${S.formatBedtime(m.bedtime)}</td>
         <td class="${tierClass('screenInBed', m.screenInBed)}">${screenCell}</td>
         <td class="${tierClass('sleepHours', m.sleepHours)}">${S.formatHours(m.sleepHours)}</td>
-        <td class="${tierClass('wake', m.wake)}">${esc(x.wake || '—')}</td>
+        <td class="${tierClass('wake', m.wake)}">${x.wake || '—'}</td>
         <td>${oobCell}</td>
         <td>${disruptedCell}</td>
         <td>${napCell}</td>
-        <td class="note">${esc(note)}</td></tr>`;
-        })
-        .join('') || '<tr><td colspan="10" class="muted">Nothing found.</td></tr>'
-    }</tbody>`;
+        <td class="note">${note}</td></tr>`;
+          })
+        : html`<tr><td colspan="10" class="muted">Nothing found.</td></tr>`
+    }</tbody>`,
+    );
   };
   draw();
   /** @type {HTMLInputElement} */ (document.getElementById('q')).oninput = (ev) =>

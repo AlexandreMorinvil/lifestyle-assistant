@@ -15,6 +15,9 @@ All notable changes to this project are listed here. The format follows
   `deploy-android.bat`, `deploy-android-release.bat` and `deploy-android.ps1` are now in `mobile/scripts/`.
 - `DEPLOY.md` moved to `docs/deployment.md`, and `docs/FUTURE_FEATURES.md` to `docs/roadmap.md`. `docs/README.md`
   lists the documentation.
+- The web client builds every page with an `html` tagged template that escapes each value it is given, and writes
+  markup only through one function that accepts nothing else. Before, each page had to remember to escape user text
+  itself. The pages look the same.
 
 ### Deprecated
 
@@ -30,6 +33,12 @@ All notable changes to this project are listed here. The format follows
   device. That page shows none of the synced data.
 - An impossible date in the address, such as `#/dashboard/2026-02-30`, now opens today instead of showing a day that
   does not exist (the app showed it as "Mon, Mar 2"). The app and the server now share one date check.
+
+### Security
+
+- Short messages (toasts) are shown as plain text. A sync error message from the server, shown after "Sync now",
+  was inserted into the page as HTML.
+- Chart tooltips escape series names and values.
 
 ## [2.1.0] - 2026-12-12
 

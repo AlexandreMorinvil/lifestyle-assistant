@@ -2,7 +2,7 @@
 // Sleep objectives (#/settings/sleep/objectives): the ideal, goal and critical thresholds of each metric.
 import * as S from '../../../shared/stats.js';
 import { saveSettings } from '../../core/data.js';
-import { esc, main } from '../../core/dom.js';
+import { html, main, setHtml } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
@@ -18,7 +18,9 @@ const TIERED = [
 
 export function renderGoals() {
   const { objectives: o } = state.settings;
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   <div class="settings-nav-top">
     <a class="btn btn-sm" href="#/settings/sleep">${ico('arrowLeft')} Sleep settings</a>
   </div>
@@ -29,20 +31,21 @@ export function renderGoals() {
       <p class="muted small">Each day is scored from these thresholds: reaching <b class="t-ideal">ideal</b> = 100 pts, <b class="t-goal">goal</b> = 75 pts, <b class="t-critical">critical</b> or worse = 0 pts.</p>
       <div class="scroll-x"><table class="table goals-table"><thead><tr><th>Objective</th><th class="t-ideal">Ideal</th><th class="t-goal">Goal</th><th class="t-critical">Critical</th><th>Weight in score</th></tr></thead><tbody>
       ${TIERED.map(
-        ([k, label, type, step]) => `<tr><td>${METRICS[k].icon} ${label}</td>
-        ${['ideal', 'goal', 'critical'].map((t) => `<td><input type="${type}" ${step ? `step="${step}"` : ''} name="${k}.${t}" value="${esc(o[k]?.[t] ?? '')}" required></td>`).join('')}
+        ([k, label, type, step]) => html`<tr><td>${METRICS[k].icon} ${label}</td>
+        ${['ideal', 'goal', 'critical'].map((t) => html`<td><input type="${type}" ${step ? html`step="${step}"` : ''} name="${k}.${t}" value="${o[k]?.[t] ?? ''}" required></td>`)}
         <td class="muted">${S.SCORE_WEIGHTS[k]}%</td></tr>`,
-      ).join('')}
+      )}
       </tbody></table></div>
     </section>
 
     <section class="card">
       <h3>Sleep debt</h3>
-      <label>Sleep needed per night (hours)<input type="number" step="0.25" min="0" name="sleepNeed" value="${esc(o.sleepNeed ?? 7)}"></label>
+      <label>Sleep needed per night (hours)<input type="number" step="0.25" min="0" name="sleepNeed" value="${o.sleepNeed ?? 7}"></label>
     </section>
 
     <div class="actions sticky"><button type="button" class="btn" id="reset">Reset objectives to defaults</button><button class="btn primary big">${ico('save')} Save objectives</button></div>
-  </form>`;
+  </form>`,
+  );
 
   const form = /** @type {HTMLFormElement} */ (document.getElementById('goals'));
   /** @type {HTMLElement} */ (document.getElementById('reset')).onclick = async () => {
@@ -69,7 +72,7 @@ export function renderGoals() {
       await saveSettings({ objectives: objectivesPatch });
       toast('Objectives saved');
     } catch (err) {
-      toast(`Could not save: ${esc(err.message)}`, 'error');
+      toast(`Could not save: ${err.message}`, 'error');
     }
   };
 }

@@ -18,6 +18,7 @@ import { renderData } from '../views/data.js';
 import { renderHome } from '../views/home.js';
 import { renderProfile } from '../views/profile.js';
 import { renderSettings } from '../views/settings/routes.js';
+import { html, setHtml } from './dom.js';
 
 const CATEGORY_NAV_TABS = {
   sleep: [
@@ -40,9 +41,10 @@ function syncCategoryNav(category, activeView) {
   if (!nav) return;
   if (renderedNavCategory !== category) {
     const tabs = CATEGORY_NAV_TABS[category] || CATEGORY_NAV_TABS.sleep;
-    nav.innerHTML = tabs
-      .map((t) => `<a href="${t.href}" data-view="${t.view}">${ico(t.icon)} <span>${t.label}</span></a>`)
-      .join('');
+    setHtml(
+      nav,
+      html`${tabs.map((t) => html`<a href="${t.href}" data-view="${t.view}">${ico(t.icon)} <span>${t.label}</span></a>`)}`,
+    );
     renderedNavCategory = category;
   }
   nav.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.view === activeView));
@@ -166,15 +168,15 @@ export function route() {
   if (crumb) {
     crumb.hidden = isHome;
     if (isProfile) {
-      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('user')} <span>Profile</span>`;
+      setHtml(crumb, html`<span class="crumb-sep">/</span> ${ico('user')} <span>Profile</span>`);
     } else if (isData) {
-      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('database')} <span>Data</span>`;
+      setHtml(crumb, html`<span class="crumb-sep">/</span> ${ico('database')} <span>Data</span>`);
     } else if (isGlobalSettings) {
-      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('settings')} <span>Settings</span>`;
+      setHtml(crumb, html`<span class="crumb-sep">/</span> ${ico('settings')} <span>Settings</span>`);
     } else if (isActivity) {
-      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('activity')} <span>Move</span>`;
+      setHtml(crumb, html`<span class="crumb-sep">/</span> ${ico('activity')} <span>Move</span>`);
     } else if (!isHome) {
-      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('moon')} <span>Sleep</span>`;
+      setHtml(crumb, html`<span class="crumb-sep">/</span> ${ico('moon')} <span>Sleep</span>`);
     }
   }
   document.title = pageTitle(view, arg, sub);

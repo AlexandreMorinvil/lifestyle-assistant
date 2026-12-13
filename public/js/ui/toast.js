@@ -2,13 +2,13 @@
 // Short notifications shown in the #toasts corner for a few seconds.
 
 /**
- * @param {string} msg Trusted HTML: escape any user data in it.
+ * @param {string} msg Plain text.
  * @param {'ok' | 'warn' | 'error'} [kind]
  */
 export function toast(msg, kind = 'ok') {
   const t = document.createElement('div');
   t.className = `toast toast-${kind}`;
-  t.innerHTML = msg;
+  t.textContent = msg;
   /** @type {HTMLElement} */ (document.getElementById('toasts')).appendChild(t);
   setTimeout(() => t.classList.add('show'), 10);
   setTimeout(() => {
