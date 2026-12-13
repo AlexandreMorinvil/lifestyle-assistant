@@ -1,5 +1,6 @@
 // Tiny dependency-free SVG chart helpers.
 import { fromKey } from '../shared/stats.js';
+import { html, raw, setHtml } from './core/dom.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -13,19 +14,19 @@ function el(tag, attrs = {}, parent) {
 let tooltip;
 /**
  * Shows the shared chart tooltip near a point of the page.
- * @param {string} html Trusted HTML.
+ * @param {import('./core/dom.js').SafeHtml | string} content Markup; a string is trusted HTML.
  * @param {number} x
  * @param {number} y
  * @param {{ centered?: boolean, flipBelowY?: number }} [options] `flipBelowY`: where to show it instead when there
  *   is no room above `y`.
  */
-export function showTooltip(html, x, y, { centered = false, flipBelowY } = {}) {
+export function showTooltip(content, x, y, { centered = false, flipBelowY } = {}) {
   if (!tooltip) {
     tooltip = document.createElement('div');
     tooltip.className = 'chart-tooltip';
     document.body.appendChild(tooltip);
   }
-  tooltip.innerHTML = html;
+  setHtml(tooltip, raw(content));
   tooltip.style.display = 'block';
   const r = tooltip.getBoundingClientRect();
   const rawLeft = centered ? x - r.width / 2 : x + 14;
@@ -93,7 +94,7 @@ export function timeChart(
     stacked = false,
   },
 ) {
-  container.innerHTML = '';
+  container.replaceChildren();
   const width = Math.max(320, container.clientWidth || 600);
   const large = height >= 360;
   const pad = large ? { l: 68, r: 18, t: 16, b: 32 } : { l: 60, r: 12, t: 12, b: 26 };
@@ -231,9 +232,8 @@ export function timeChart(
       .filter((s) => !s.hideInTooltip)
       .map(
         (s) =>
-          `<div><span class="dot" style="background:${s.color}"></span>${s.name}: <b>${s.values[i] == null ? '—' : yFormat(s.values[i])}</b></div>`,
-      )
-      .join('');
+          html`<div><span class="dot" style="background:${s.color}"></span>${s.name}: <b>${s.values[i] == null ? '—' : yFormat(s.values[i])}</b></div>`,
+      );
     const ttTitle = xTooltipFormat
       ? xTooltipFormat(keys[i], i)
       : fromKey(keys[i]).toLocaleDateString(undefined, {
@@ -242,7 +242,7 @@ export function timeChart(
           day: 'numeric',
           year: 'numeric',
         });
-    showTooltip(`<div class="tt-date">${ttTitle}</div>${rows}`, ev.clientX, ev.clientY);
+    showTooltip(html`<div class="tt-date">${ttTitle}</div>${rows}`, ev.clientX, ev.clientY);
   });
   overlay.addEventListener('mouseleave', () => {
     cursor.setAttribute('visibility', 'hidden');
@@ -267,7 +267,7 @@ export function heatmap(
   container,
   { keys, values, onClick, label = (v) => `${v}`, classFor = heatClass, fit = false, selectedKey = null },
 ) {
-  container.innerHTML = '';
+  container.replaceChildren();
   if (!keys.length) return;
   const first = fromKey(keys[0]);
   const offset = (first.getDay() + 6) % 7;
@@ -329,7 +329,7 @@ export function heatmap(
     );
     rect.addEventListener('mousemove', (ev) =>
       showTooltip(
-        `<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${isSelected ? ' · Selected' : ''}</div>${v == null ? 'Not logged' : label(v, k)}`,
+        html`<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${isSelected ? ' · Selected' : ''}</div>${v == null ? 'Not logged' : raw(label(v, k))}`,
         ev.clientX,
         ev.clientY,
       ),
@@ -406,18 +406,18 @@ function heatClass(v) {
  * Circular progress ring, as an SVG string.
  * @param {number} progress From 0 to 1.
  * @param {{ size?: number, stroke?: number, color?: string, label?: string | number, sub?: string }} [options]
- *   `label` and `sub` are trusted HTML.
+ *   `label` and `sub` are plain text.
  */
 export function ring(progress, { size = 120, stroke = 10, color = 'var(--accent)', label = '', sub = '' } = {}) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const p = Math.max(0, Math.min(1, progress || 0));
-  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+  return html`<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" class="ring-bg" fill="none"/>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" fill="none" stroke="${color}"
       stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
     <text x="50%" y="${sub ? '47%' : '53%'}" text-anchor="middle" class="ring-label">${label}</text>
-    ${sub ? `<text x="50%" y="64%" text-anchor="middle" class="ring-sub">${sub}</text>` : ''}
+    ${sub ? html`<text x="50%" y="64%" text-anchor="middle" class="ring-sub">${sub}</text>` : ''}
   </svg>`;
 }
 
