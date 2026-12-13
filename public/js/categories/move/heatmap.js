@@ -6,9 +6,9 @@ import { heatmap } from '../../charts.js';
 import { activityOverviewHash, entries } from '../../core/data.js';
 import { todayKey } from '../../core/dates.js';
 import { state } from '../../core/state.js';
+import { html } from '../../core/dom.js';
 
-export const ACTIVITY_HEATMAP_LEGEND =
-  '<span class="legend"><i class="act-hm-0"></i>Sedentary <i class="act-hm-1"></i>Light <i class="act-hm-2"></i>Moderate <i class="act-hm-3"></i>Goal <i class="act-hm-4"></i>Peak</span>';
+export const ACTIVITY_HEATMAP_LEGEND = html`<span class="legend"><i class="act-hm-0"></i>Sedentary <i class="act-hm-1"></i>Light <i class="act-hm-2"></i>Moderate <i class="act-hm-3"></i>Goal <i class="act-hm-4"></i>Peak</span>`;
 
 /** @param {number | null} level */
 const activityHeatClass = (level) => (level == null ? 'hm-empty' : `act-hm-${Math.max(0, Math.min(4, level))}`);
@@ -31,7 +31,7 @@ export function renderActivityHeatmap(container, { endDate = todayKey(), selecte
       const st = Act.daySteps(e, k);
       const status = Act.stepStatus(st, obj);
       const dist = obj.showDistance && st != null ? ` · ~${Act.formatDistance(st, obj)}` : '';
-      return `<b>${Act.formatSteps(st)}</b> steps${dist}${status ? `<br><span class="tt-muted">${Act.STEP_STATUS_LABELS[status]}</span>` : ''}`;
+      return html`<b>${Act.formatSteps(st)}</b> steps${dist}${status ? html`<br><span class="tt-muted">${Act.STEP_STATUS_LABELS[status]}</span>` : ''}`;
     },
     selectedKey,
     onClick: (k) => {
