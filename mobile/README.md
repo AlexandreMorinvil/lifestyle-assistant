@@ -4,8 +4,9 @@ This folder wraps the offline-first web client (`../public`) into a native Andro
 
 ## Prerequisites
 
-* **Node.js 22.13+** (already required by the server)
-* **Android Studio**, or the command-line tools, with the toolchain below
+* **Node.js 24+** for the Capacitor CLI. Use `nvm use` inside `mobile/` with a compatible version manager.
+  The server still supports Node 22.13+.
+* **Android Studio 2026.1.4+**, or the command-line tools, with the toolchain below
 * **Tailscale** installed and signed in on your Android tablet (same tailnet as your GCP server)
 
 ### Toolchain
@@ -16,10 +17,10 @@ known to.
 | Tool | Version | Where it is set |
 | --- | --- | --- |
 | JDK | 21 (Temurin) | Your machine (`JAVA_HOME`); Android Studio's bundled JDK 21 also works |
-| Android SDK platform | 35 (`compileSdkVersion` and `targetSdkVersion`); `minSdkVersion` 26 | `android/variables.gradle` |
-| Android Gradle Plugin | 8.7.2 | `android/build.gradle` |
-| Gradle | 9.9.3, downloaded by the wrapper | `android/gradle/wrapper/gradle-wrapper.properties` |
-| Capacitor | 7 | `package.json` (the lockfile pins the exact versions) |
+| Android SDK platform | 37 (`platforms;android-37.0`, build tools `37.0.0`); `minSdkVersion` 26 | `android/variables.gradle` |
+| Android Gradle Plugin | 9.4.1 | `android/build.gradle` |
+| Gradle | 9.9.4, downloaded by the wrapper | `android/gradle/wrapper/gradle-wrapper.properties` |
+| Capacitor | 9 | `package.json` (the lockfile pins the exact versions) |
 
 The app's `versionName` and `versionCode` are written by `npm run sync-version` in the project root, from the root
 `package.json` (2.1.0 becomes `versionCode` 20100). Do not edit them in `android/app/build.gradle`.
@@ -31,7 +32,7 @@ packages and copy the web assets into it. Run these commands from the `mobile/` 
 
 ```powershell
 cd mobile
-npm.cmd install
+npm.cmd ci
 npm.cmd run cap:sync
 ```
 
@@ -111,7 +112,6 @@ If your server uses plain `http://` instead of `tailscale serve` HTTPS:
 3. Run `npm.cmd run cap:sync`.
 
 > **Recommended:** Use `tailscale serve` (Option A in [docs/deployment.md](../docs/deployment.md)) so the server uses real HTTPS with zero cleartext exceptions needed.
-
 
 ## Native layer
 

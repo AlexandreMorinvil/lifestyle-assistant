@@ -17,7 +17,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
-- The Android app requires Android 8.0 (API 26) or newer. Java and JavaScript now share sleep reminder
+- The Android app uses Capacitor 9 and requires Android 8.0 (API 26) or newer. Building it now takes
+  Node.js 24+ and the Android 37 SDK. Java and JavaScript now share sleep reminder
   test cases, and the Android workflow runs lint.
 
 - The systemd service is now called `lifestyle-assistant` (was `habit-tracker`), and deploys restart it by that name.
