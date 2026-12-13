@@ -1,7 +1,7 @@
 // @ts-check
 // The Sleep settings hub (#/settings/sleep): links to objectives and reminders.
 import * as S from '../../../shared/stats.js';
-import { esc, main } from '../../core/dom.js';
+import { html, main, setHtml } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
 import { sleepRemindersStatusBadge } from './reminders-settings.js';
@@ -11,7 +11,9 @@ export function renderSleepSettingsHub() {
   const objSummary = `${S.formatHours(o.sleepHours?.goal)} · Bed ${o.bedtime?.goal || '—'} · Wake ${o.wake?.goal || '—'}`;
   const remBadge = sleepRemindersStatusBadge();
 
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   <div class="page-head">
     <h1>${ico('settings')} Sleep settings</h1>
     <a class="btn btn-sm" href="#/settings">All settings ${ico('chevronRight')}</a>
@@ -22,7 +24,7 @@ export function renderSleepSettingsHub() {
     <a href="#/settings/sleep/objectives" class="settings-choice-card">
       <div class="settings-choice-top">
         <span class="settings-choice-ico is-objectives">${ico('target')}</span>
-        <span class="rem-badge rem-badge-muted">${esc(objSummary)}</span>
+        <span class="rem-badge rem-badge-muted">${objSummary}</span>
       </div>
       <div class="settings-choice-body">
         <h2>Objectives</h2>
@@ -42,5 +44,6 @@ export function renderSleepSettingsHub() {
       </div>
       <span class="settings-choice-foot">Manage reminders ${ico('chevronRight')}</span>
     </a>
-  </div>`;
+  </div>`,
+  );
 }
