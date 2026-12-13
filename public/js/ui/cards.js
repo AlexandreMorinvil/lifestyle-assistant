@@ -5,7 +5,7 @@ import { html, main, raw } from '../core/dom.js';
 import { isCardOpen, setCardOpen } from '../core/prefs.js';
 import { ico } from './icons.js';
 
-/** @typedef {import('../core/dom.js').SafeHtml | string} Markup A string is trusted HTML (until 7f converts every page). */
+/** @typedef {import('../core/dom.js').Markup} Markup For now, a string is trusted HTML. */
 
 /**
  * @typedef {object} CollapsibleCardParts

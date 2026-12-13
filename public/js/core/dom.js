@@ -35,6 +35,12 @@ function htmlValue(value) {
 }
 
 /**
+ * Content a helper puts in its markup: SafeHtml is inserted as it is, a string is text. (While 7f converts the pages,
+ * some helpers still treat a string as trusted HTML; they say so.)
+ * @typedef {SafeHtml | string} Markup
+ */
+
+/**
  * Tagged template that builds HTML: `` html`<b>${name}</b>` ``. Every interpolated value is escaped, except a
  * SafeHtml (the result of another html`` or of raw()), which is inserted as it is. Arrays are joined, each item
  * handled the same way, so `${items.map((i) => html`<li>${i}</li>`)}` needs no `.join('')`. `null` and
