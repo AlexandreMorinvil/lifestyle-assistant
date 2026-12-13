@@ -6,9 +6,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 
+import com.lifestyleassistant.app.pedometer.PedometerBootHelper;
+
 /**
  * Receives system-protected boot, package-replace, clock, timezone, and exact-alarm
- * permission broadcasts to restore scheduled sleep reminders automatically.
+ * permission broadcasts to restore scheduled sleep reminders and (when explicitly enabled)
+ * automatic step counting.
  */
 public class SleepReminderBootReceiver extends BroadcastReceiver {
     @Override
@@ -26,6 +29,7 @@ public class SleepReminderBootReceiver extends BroadcastReceiver {
                     && AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(action))
         ) {
             SleepReminderScheduler.rescheduleAll(context);
+            PedometerBootHelper.onSystemBroadcast(context, action);
         }
     }
 }
