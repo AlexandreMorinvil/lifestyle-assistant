@@ -155,3 +155,24 @@ test('the Data page exports a CSV of every logged day and syncs on demand', asyn
   await page.locator('.data-sync-strip a[href="#/settings/backend"]').click();
   await expect(page.locator('main h1')).toHaveText('Backend connection');
 });
+
+test('the backend page does not claim an update from another device after its first sync', async ({ page }) => {
+  // A fresh browser has no local data, so its first sync pulls everything as a remote change. The backend page shows
+  // none of that data, and re-rendering it would wipe a half-typed server URL or token. Toasts fade, so record them.
+  // These callbacks run in the browser.
+  /* global window, document, MutationObserver, HTMLElement */
+  await page.addInitScript(() => {
+    const seen = /** @type {string[]} */ ([]);
+    Object.assign(window, { seenToasts: seen });
+    new MutationObserver((records) => {
+      for (const r of records) for (const n of r.addedNodes) if (n instanceof HTMLElement) seen.push(n.innerText);
+    }).observe(document, { subtree: true, childList: true });
+  });
+  await openRoute(page, 'settings/backend');
+  await page.locator('#conn-form [name="serverUrl"]').fill('https://typing.example');
+  await expect(page.locator('main .card-head .small')).toContainText('Rev ');
+  await page.waitForTimeout(500);
+  const toasts = await page.evaluate(() => /** @type {any} */ (window).seenToasts);
+  expect(toasts).not.toContainEqual(expect.stringContaining('Updated from another device'));
+  await expect(page.locator('#conn-form [name="serverUrl"]')).toHaveValue('https://typing.example');
+});

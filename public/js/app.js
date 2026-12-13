@@ -42,13 +42,11 @@ store.onStatus((info) => {
 store.onRemoteChange(() => {
   refreshStateFromStore();
   const { view, arg, sub } = currentRoute();
+  // The backend page shows none of the synced data, and re-rendering it would wipe a half-typed URL or token.
+  if (view === 'settings' && arg === 'backend') return;
   const isReadOnlyActivity = (view === 'move' || view === 'activity') && !state.activeStampModal;
   const isReadOnlySettings =
-    view === 'settings' &&
-    arg !== 'backend' &&
-    arg !== 'activity' &&
-    arg !== 'move' &&
-    !(arg === 'sleep' && sub === 'objectives');
+    view === 'settings' && arg !== 'activity' && arg !== 'move' && !(arg === 'sleep' && sub === 'objectives');
   if (READ_ONLY_VIEWS.has(view) || isReadOnlyActivity || isReadOnlySettings) {
     const y = window.scrollY;
     if (isReadOnlyActivity && (!arg || arg === 'overview')) {
