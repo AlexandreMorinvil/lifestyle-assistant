@@ -22,6 +22,10 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- The Android app uses Capacitor 9 and requires Android 8.0 (API 26) or newer. Building it now takes
+  Node.js 24+ and the Android 37 SDK. Java and JavaScript now share sleep reminder
+  test cases, and the Android workflow runs lint.
+
 - The systemd service is now called `lifestyle-assistant` (was `habit-tracker`), and deploys restart it by that name.
   An existing VM must rename its service first: see `docs/deployment.md`, *Renaming an older `habit-tracker`
   service*.
@@ -52,6 +56,9 @@ All notable changes to this project are listed here. The format follows
   instead.
 
 ### Fixed
+
+- Sleep Guard sends the original UTC edit time, preserves pending sessions until the web outbox accepts
+  them and replays an unanswered write without adding its interruption minutes twice.
 
 - Move overview: a week a little behind pace (at least 60% of the steps expected so far) shows the amber "behind
   pace" pill and bar again. Every week 500 or more steps behind was shown in red.

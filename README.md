@@ -82,7 +82,7 @@ The REST and sync API is described in [docs/openapi.yaml](docs/openapi.yaml).
 | --- | --- |
 | Server | Node.js ≥ 22.13 (`node:http`, `node:sqlite`, `node:test`). No runtime dependencies |
 | Web client | HTML, CSS, JavaScript ES modules, IndexedDB, Service Worker |
-| Android | Capacitor 7, Java (alarms, notifications, foreground service) |
+| Android | Capacitor 9, Java (alarms, notifications, foreground service) |
 | Tooling | Development only: ESLint, Prettier, TypeScript (checks JSDoc types, no build step), Playwright and fake-indexeddb for tests. Python 3 (standard library only) for the spreadsheet importer |
 | CI/CD | GitHub Actions: lint, type check, tests with coverage on Node 22 and 24, browser and Python tests, Android build, dependency audit; then deploy of the tested commit over Tailscale SSH with a health check. Dependabot for updates |
 
@@ -199,7 +199,8 @@ start**, when the database is still empty. `--force` overwrites the sleep fields
 
 ## Android app
 
-See [mobile/README.md](mobile/README.md) to build the APK and connect it to your server.
+Building the APK requires Node.js 24 or later, JDK 21 and the Android 37 SDK. The app runs on Android 8.0
+and newer. See [mobile/README.md](mobile/README.md) for setup, reminders, tests and server connection.
 
 ## Deployment
 
@@ -241,7 +242,8 @@ Each browser test starts its own server, seeded with the demo data, and freezes 
 CI uploads the Playwright report and traces when a browser test fails.
 
 Coverage is measured on `src/`, `public/shared/` and the client store. The rest of `public/js/` is covered mainly by the
-browser tests, which do not measure coverage. The Android Java code has no automated tests yet.
+browser tests, which do not measure coverage. Android CI runs JUnit, lint and a debug build. JavaScript and
+Java share the cases in `tests/fixtures/reminders/` for alarm times and overnight screen sessions.
 
 ## Project structure
 

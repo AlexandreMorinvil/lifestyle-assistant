@@ -6,6 +6,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 
+import androidx.activity.EdgeToEdge;
+
 import com.getcapacitor.BridgeActivity;
 
 import java.util.Collections;
@@ -15,6 +17,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SleepReminderPlugin.class);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
         SleepReminderScheduler.ensureNotificationChannels(this);
         installLeftEdgeSwipeExclusion();
         captureIntentAction(getIntent(), false);

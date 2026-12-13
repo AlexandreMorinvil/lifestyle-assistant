@@ -354,8 +354,8 @@ export function createSyncStore() {
       clientUpdatedAt: new Date().toISOString(),
       ...mutation,
     };
-    outbox.push(full);
     await db.saveOutboxMutation(full);
+    outbox.push(full);
     rebuildViewDoc();
     emitStatus();
     scheduleSync(50);
@@ -454,6 +454,10 @@ export function createSyncStore() {
     getStatus,
     syncNow,
     commitEntries,
+    async commitEntryPatch(dateKey, fields, id, editMs) {
+      if (outbox.some((mutation) => mutation.id === id)) return;
+      await enqueue({ type: 'entry.patch', dateKey, fields, id, clientUpdatedAt: new Date(editMs).toISOString() });
+    },
     commitSettings,
     importBackup,
     updateConnection,

@@ -118,21 +118,16 @@ public class BedtimeAlertActivity extends AppCompatActivity {
                 VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
                 vibrator = vm != null ? vm.getDefaultVibrator() : null;
             } else {
-                vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                vibrator = getSystemService(Vibrator.class);
             }
             if (vibrator == null || !vibrator.hasVibrator()) return;
 
             long[] timings = new long[] { 0, 140, 120, 180 };
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (vibrator.hasAmplitudeControl()) {
-                    int[] amplitudes = new int[] { 0, 90, 0, 110 };
-                    vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1));
-                } else {
-                    vibrator.vibrate(VibrationEffect.createWaveform(timings, -1));
-                }
+            if (vibrator.hasAmplitudeControl()) {
+                int[] amplitudes = new int[] { 0, 90, 0, 110 };
+                vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1));
             } else {
-                //noinspection deprecation
-                vibrator.vibrate(timings, -1);
+                vibrator.vibrate(VibrationEffect.createWaveform(timings, -1));
             }
         } catch (Exception ignored) {
             // Best-effort haptics only.

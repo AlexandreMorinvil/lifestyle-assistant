@@ -1,0 +1,21 @@
+{
+  "zone": "UTC",
+  "entries": {
+    "2026-12-09": {
+      "bedtime": "00:15"
+    }
+  },
+  "event": {
+    "nightKey": "2026-12-09",
+    "start": "2026-12-10T01:15:00Z",
+    "end": "2026-12-10T01:19:00Z",
+    "unlocked": true,
+    "deviceLabel": "Tablet"
+  },
+  "expected": {
+    "decision": "UPDATE_BEDTIME",
+    "fields": {
+      "bedtime": "01:19"
+    }
+  }
+}

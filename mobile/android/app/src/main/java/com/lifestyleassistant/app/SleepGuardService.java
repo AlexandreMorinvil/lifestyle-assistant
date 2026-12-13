@@ -17,6 +17,7 @@ import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -25,10 +26,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.Locale;
+import java.time.ZoneId;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -49,7 +48,6 @@ public class SleepGuardService extends Service {
     public static final String ACTION_START = "com.lifestyleassistant.app.SLEEP_GUARD_START";
     public static final String ACTION_STOP = "com.lifestyleassistant.app.SLEEP_GUARD_STOP";
 
-    private static final long ACTIVE_BEDTIME_WINDOW_MS = 60L * 60L * 1000L; // 1 hour
     private static final long MIN_PEEK_MS = 2_000L;
     private static final ExecutorService IO_EXECUTOR = Executors.newSingleThreadExecutor();
 
@@ -72,7 +70,7 @@ public class SleepGuardService extends Service {
             SleepReminderStore store = new SleepReminderStore(context);
 
             if (Intent.ACTION_SCREEN_ON.equals(action)) {
-                if (!store.isWithinSleepGuardWindow(Calendar.getInstance())) {
+                if (!store.isWithinSleepGuardWindow()) {
                     stopSelf();
                     return;
                 }
@@ -84,7 +82,7 @@ public class SleepGuardService extends Service {
             }
 
             if (Intent.ACTION_USER_PRESENT.equals(action)) {
-                if (!store.isWithinSleepGuardWindow(Calendar.getInstance())) {
+                if (!store.isWithinSleepGuardWindow()) {
                     stopSelf();
                     return;
                 }
@@ -140,7 +138,7 @@ public class SleepGuardService extends Service {
         }
 
         SleepReminderStore store = new SleepReminderStore(this);
-        if (!store.isWithinSleepGuardWindow(Calendar.getInstance())) {
+        if (!store.isWithinSleepGuardWindow()) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -180,10 +178,7 @@ public class SleepGuardService extends Service {
     private Notification buildOngoingNotification(SleepReminderStore store) {
         Intent openIntent = new Intent(this, MainActivity.class);
         openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            piFlags |= PendingIntent.FLAG_IMMUTABLE;
-        }
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent contentIntent = PendingIntent.getActivity(this, 4203, openIntent, piFlags);
 
         return new NotificationCompat.Builder(this, SleepReminderScheduler.CHANNEL_SLEEP_GUARD)
@@ -231,109 +226,57 @@ public class SleepGuardService extends Service {
     private void recordCompletedSession(Context appContext, long startedAtMs, long endedAtMs, boolean unlocked) {
         SleepReminderStore store = new SleepReminderStore(appContext);
 
-        Calendar startCal = Calendar.getInstance();
-        startCal.setTimeInMillis(startedAtMs);
-        String nightKey = SleepReminderStore.nightKeyForCalendar(startCal);
-        String morningKey = SleepReminderStore.addDays(nightKey, 1);
+        SleepGuardRules session = new SleepGuardRules(startedAtMs, endedAtMs, unlocked,
+            getDeviceLabel(appContext), ZoneId.systemDefault());
+        String nightKey = session.night().toString();
+        String morningKey = session.night().plusDays(1).toString();
 
-        // Check local bedtime first; fall back to remote server in case bedtime was logged on another device.
-        String loggedBedtime = store.getLoggedBedtime(nightKey);
-        if ((loggedBedtime == null || loggedBedtime.isEmpty()) && !store.getServerUrl().isEmpty()) {
-            JSONObject remoteNight = fetchRemoteEntryData(store, nightKey);
-            if (remoteNight != null) {
-                String remoteBed = remoteNight.optString("bedtime", "").trim();
-                if (!remoteBed.isEmpty()) {
-                    loggedBedtime = remoteBed;
-                    store.setLoggedBedtime(nightKey, remoteBed);
-                }
+        String bedtime = store.getLoggedBedtime(nightKey);
+        if (bedtime == null) {
+            JSONObject night = fetchRemoteEntryData(store, nightKey);
+            if (night != null && night.opt("bedtime") instanceof String value) {
+                bedtime = value.trim();
+                store.setLoggedBedtime(nightKey, bedtime);
             }
         }
-        if (loggedBedtime == null || loggedBedtime.isEmpty()) return;
+        SleepGuardRules.Decision decision = session.decide(bedtime);
+        if (decision == SleepGuardRules.Decision.IGNORE) return;
 
-        long bedtimeMs = SleepReminderStore.bedtimeToTimestampMs(nightKey, loggedBedtime);
-        if (bedtimeMs <= 0L) return;
+        boolean interruption = decision == SleepGuardRules.Decision.LOG_INTERRUPTION;
+        String targetKey = interruption ? morningKey : nightKey;
+        // Keep later increments behind an offline one until the WebView has received both.
+        JSONObject morning = interruption && !store.hasPendingInterruption(morningKey)
+            ? fetchRemoteEntryData(store, morningKey) : null;
+        Map<String, Object> fields = session.fields(decision,
+            morning == null ? 0 : morning.optDouble("disruptedMin", 0),
+            morning != null && morning.opt("sleepNote") instanceof String note ? note : "");
+        if (!interruption) store.setLoggedBedtime(nightKey, (String) fields.get("bedtime"));
 
-        long elapsedSinceBedtimeMs = startedAtMs - bedtimeMs;
-        String deviceLabel = getDeviceLabel(appContext);
-        SimpleDateFormat hhmmFmt = new SimpleDateFormat("HH:mm", Locale.US);
+        try {
+            JSONObject event = new JSONObject()
+                .put("id", UUID.randomUUID().toString())
+                .put("nightKey", nightKey)
+                .put("morningKey", morningKey)
+                .put("startedAtMs", startedAtMs)
+                .put("endedAtMs", endedAtMs)
+                .put("unlocked", unlocked)
+                .put("deviceLabel", session.deviceLabel());
+            if (interruption) {
+                event.put("note", session.note());
+                if (morning == null) event.put("durationMin", fields.get("disruptedMin"));
+            }
 
-        // Case 1: Unlocked within 1 hour of logged bedtime -> still awake, advance bedtime to screen-off time.
-        if (unlocked && elapsedSinceBedtimeMs >= -5L * 60_000L && elapsedSinceBedtimeMs <= ACTIVE_BEDTIME_WINDOW_MS) {
-            if (endedAtMs <= bedtimeMs) return;
-            String newBedtime = hhmmFmt.format(new Date(endedAtMs));
-            if (newBedtime.equals(loggedBedtime)) return;
-
-            store.setLoggedBedtime(nightKey, newBedtime);
-
+            // Never replace an unknown morning total with zero after a timeout or an auth failure.
+            // If a PATCH loses its response, replay its absolute fields instead of adding minutes twice.
             boolean pushed = false;
-            if (!store.getServerUrl().isEmpty()) {
-                try {
-                    JSONObject fields = new JSONObject();
-                    fields.put("bedtime", newBedtime);
-                    pushed = patchRemoteEntry(store, nightKey, fields);
-                } catch (Exception ignored) {}
+            if (!interruption || morning != null) {
+                JSONObject body = SleepReminderStore.patchBody(fields, endedAtMs);
+                pushed = patchRemoteEntry(store, targetKey, body);
+                if (!pushed) event.put("targetKey", targetKey).put("fields", body.getJSONObject("fields"));
             }
-
-            try {
-                JSONObject ev = new JSONObject();
-                ev.put("id", UUID.randomUUID().toString());
-                ev.put("nightKey", nightKey);
-                ev.put("morningKey", morningKey);
-                ev.put("startedAtMs", startedAtMs);
-                ev.put("endedAtMs", endedAtMs);
-                ev.put("unlocked", true);
-                ev.put("deviceLabel", deviceLabel);
-                ev.put("pushedToServer", pushed);
-                store.enqueuePendingSleepEvent(ev);
-            } catch (Exception ignored) {}
-            return;
-        }
-
-        // Case 2: More than 1 hour past logged bedtime -> night interruption (unlocked OR peek).
-        if (elapsedSinceBedtimeMs > ACTIVE_BEDTIME_WINDOW_MS) {
-            long durationSec = Math.max(0L, Math.round((endedAtMs - startedAtMs) / 1000.0));
-            int rawMin = (int) Math.round(durationSec / 60.0);
-            int durationMin = unlocked ? Math.max(1, rawMin) : rawMin;
-            String startStr = hhmmFmt.format(new Date(startedAtMs));
-            String endStr = hhmmFmt.format(new Date(endedAtMs));
-            String note;
-            if (!unlocked) {
-                note = deviceLabel + " screen checked at " + startStr + " during the night (not unlocked)";
-            } else if (rawMin < 1) {
-                note = deviceLabel + " unlocked for <1 min during the night (" + startStr + ")";
-            } else {
-                note = deviceLabel + " unlocked for " + rawMin + " min during the night (" + startStr + "–" + endStr + ")";
-            }
-
-            boolean pushed = false;
-            if (!store.getServerUrl().isEmpty()) {
-                try {
-                    JSONObject remoteMorning = fetchRemoteEntryData(store, morningKey);
-                    int prevMin = remoteMorning != null ? remoteMorning.optInt("disruptedMin", 0) : 0;
-                    String prevNote = remoteMorning != null ? remoteMorning.optString("sleepNote", "").trim() : "";
-                    String nextNote = prevNote.isEmpty() ? note : (prevNote + " · " + note);
-
-                    JSONObject fields = new JSONObject();
-                    fields.put("disrupted", true);
-                    fields.put("disruptedMin", prevMin + durationMin);
-                    fields.put("sleepNote", nextNote);
-                    pushed = patchRemoteEntry(store, morningKey, fields);
-                } catch (Exception ignored) {}
-            }
-
-            try {
-                JSONObject ev = new JSONObject();
-                ev.put("id", UUID.randomUUID().toString());
-                ev.put("nightKey", nightKey);
-                ev.put("morningKey", morningKey);
-                ev.put("startedAtMs", startedAtMs);
-                ev.put("endedAtMs", endedAtMs);
-                ev.put("unlocked", unlocked);
-                ev.put("deviceLabel", deviceLabel);
-                ev.put("note", note);
-                ev.put("pushedToServer", pushed);
-                store.enqueuePendingSleepEvent(ev);
-            } catch (Exception ignored) {}
+            store.enqueuePendingSleepEvent(event.put("pushedToServer", pushed));
+        } catch (JSONException invalid) {
+            android.util.Log.e("SleepGuard", "Could not encode screen session", invalid);
         }
     }
 
@@ -353,7 +296,9 @@ public class SleepGuardService extends Service {
             if (token != null && !token.isEmpty()) {
                 conn.setRequestProperty("Authorization", "Bearer " + token);
             }
-            if (conn.getResponseCode() != 200) return null;
+            int code = conn.getResponseCode();
+            if (code == 404) return new JSONObject();
+            if (code != 200) return null;
 
             StringBuilder sb = new StringBuilder();
             try (BufferedReader br = new BufferedReader(
@@ -371,7 +316,7 @@ public class SleepGuardService extends Service {
         }
     }
 
-    private static boolean patchRemoteEntry(SleepReminderStore store, String dateKey, JSONObject fields) {
+    private static boolean patchRemoteEntry(SleepReminderStore store, String dateKey, JSONObject body) {
         String baseUrl = store.getServerUrl();
         if (baseUrl == null || baseUrl.isEmpty() || dateKey == null || dateKey.isEmpty()) return false;
         HttpURLConnection conn = null;
@@ -389,10 +334,6 @@ public class SleepGuardService extends Service {
             if (token != null && !token.isEmpty()) {
                 conn.setRequestProperty("Authorization", "Bearer " + token);
             }
-
-            JSONObject body = new JSONObject();
-            body.put("fields", fields);
-            body.put("clientUpdatedAt", System.currentTimeMillis());
 
             byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
             try (OutputStream os = conn.getOutputStream()) {

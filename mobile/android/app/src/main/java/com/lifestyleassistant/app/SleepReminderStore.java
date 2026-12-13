@@ -4,9 +4,11 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.util.Calendar;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -254,17 +256,24 @@ public final class SleepReminderStore {
         ed.apply();
     }
 
+    static JSONObject patchBody(Map<String, Object> fields, long editMs) throws JSONException {
+        return new JSONObject().put("fields", new JSONObject(fields))
+            .put("clientUpdatedAt", Instant.ofEpochMilli(editMs).toString());
+    }
+
     public Map<String, String> getLoggedNightBedtimes() {
+        return parseBedtimes(prefs.getString(KEY_LOGGED_NIGHT_BEDTIMES, ""));
+    }
+
+    static Map<String, String> parseBedtimes(String raw) {
         Map<String, String> out = new HashMap<>();
-        String raw = prefs.getString(KEY_LOGGED_NIGHT_BEDTIMES, "");
         if (raw != null && !raw.isEmpty()) {
             try {
                 JSONObject obj = new JSONObject(raw);
                 Iterator<String> it = obj.keys();
                 while (it.hasNext()) {
                     String k = it.next();
-                    String v = obj.optString(k, "").trim();
-                    if (!v.isEmpty()) out.put(k, v);
+                    if (obj.opt(k) instanceof String v && !v.trim().isEmpty()) out.put(k, v.trim());
                 }
             } catch (Exception ignored) {}
         }
@@ -317,31 +326,45 @@ public final class SleepReminderStore {
         return wakes != null && wakes.contains(morningKey);
     }
 
-    public synchronized void enqueuePendingSleepEvent(JSONObject eventObj) {
-        if (eventObj == null) return;
-        JSONArray arr = getPendingSleepEventsArray();
-        arr.put(eventObj);
-        // Keep queue bounded defensively.
-        while (arr.length() > 50) {
-            arr.remove(0);
+    // The service and plugin have different store instances but share this preference.
+    private static final Object EVENTS_LOCK = new Object();
+
+    public void enqueuePendingSleepEvent(JSONObject event) {
+        synchronized (EVENTS_LOCK) {
+            JSONArray events = getPendingSleepEventsArray();
+            events.put(event);
+            while (events.length() > 50) events.remove(0);
+            prefs.edit().putString(KEY_PENDING_SLEEP_EVENTS, events.toString()).apply();
         }
-        prefs.edit().putString(KEY_PENDING_SLEEP_EVENTS, arr.toString()).apply();
     }
 
-    public synchronized JSONArray getPendingSleepEventsArray() {
-        String raw = prefs.getString(KEY_PENDING_SLEEP_EVENTS, "");
-        if (raw != null && !raw.isEmpty()) {
-            try {
-                return new JSONArray(raw);
-            } catch (Exception ignored) {}
+    public JSONArray getPendingSleepEventsArray() {
+        try {
+            return new JSONArray(prefs.getString(KEY_PENDING_SLEEP_EVENTS, "[]"));
+        } catch (JSONException invalid) {
+            return new JSONArray();
         }
-        return new JSONArray();
     }
 
-    public synchronized JSONArray consumePendingSleepEvents() {
-        JSONArray arr = getPendingSleepEventsArray();
-        prefs.edit().remove(KEY_PENDING_SLEEP_EVENTS).apply();
-        return arr;
+    boolean hasPendingInterruption(String morningKey) {
+        JSONArray events = getPendingSleepEventsArray();
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject event = events.optJSONObject(i);
+            if (event != null && !event.optBoolean("pushedToServer") && event.has("note")
+                && morningKey.equals(event.optString("morningKey"))) return true;
+        }
+        return false;
+    }
+
+    public void acknowledgeSleepEvents(Set<String> ids) {
+        synchronized (EVENTS_LOCK) {
+            JSONArray events = getPendingSleepEventsArray();
+            for (int i = events.length() - 1; i >= 0; i--) {
+                JSONObject event = events.optJSONObject(i);
+                if (event != null && ids.contains(event.optString("id"))) events.remove(i);
+            }
+            prefs.edit().putString(KEY_PENDING_SLEEP_EVENTS, events.toString()).apply();
+        }
     }
 
     public void setPendingAction(String action) {
@@ -361,91 +384,20 @@ public final class SleepReminderStore {
         return null;
     }
 
-    public boolean isWithinSleepGuardWindow(Calendar now) {
-        if (!isSleepGuardEnabled()) return false;
-        int nowMin = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
-        int startMin = getSleepGuardStartHour() * 60 + getSleepGuardStartMinute();
-        int endMin = getSleepGuardEndHour() * 60 + getSleepGuardEndMinute();
-        if (startMin == endMin) return false;
-        boolean inWindow = startMin < endMin
-            ? (nowMin >= startMin && nowMin < endMin)
-            : (nowMin >= startMin || nowMin < endMin);
-        if (!inWindow) return false;
-
-        // If user already logged morning wake-up for this night, stop sleep guard.
-        String nightKey = nightKeyForCalendar(now);
-        String morningKey = addDays(nightKey, 1);
-        return !isMorningWakeLogged(morningKey);
+    Set<String> loggedNights() {
+        Set<String> keys = new HashSet<>(prefs.getStringSet(KEY_LOGGED_NIGHT_KEYS, Collections.emptySet()));
+        keys.addAll(getLoggedNightBedtimes().keySet());
+        return keys;
     }
 
-    /**
-     * Matches the web app's night-key convention (assisted.js / stats.js):
-     * times before noon (00:00..11:59) belong to the previous calendar day's night.
-     */
-    public static String nightKeyForCalendar(Calendar cal) {
-        Calendar copy = (Calendar) cal.clone();
-        if (copy.get(Calendar.HOUR_OF_DAY) < 12) {
-            copy.add(Calendar.DAY_OF_MONTH, -1);
-        }
-        return formatDateKey(copy);
+    boolean isWithinSleepGuardWindow() {
+        return isWithinSleepGuardWindow(new ReminderTimes(System.currentTimeMillis(), ZoneId.systemDefault()));
     }
 
-    public static String formatDateKey(Calendar cal) {
-        return String.format(
-            Locale.US,
-            "%04d-%02d-%02d",
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH) + 1,
-            cal.get(Calendar.DAY_OF_MONTH)
-        );
-    }
-
-    public static String addDays(String dateKey, int days) {
-        try {
-            String[] parts = dateKey.split("-");
-            Calendar cal = Calendar.getInstance();
-            cal.set(Calendar.YEAR, Integer.parseInt(parts[0]));
-            cal.set(Calendar.MONTH, Integer.parseInt(parts[1]) - 1);
-            cal.set(Calendar.DAY_OF_MONTH, Integer.parseInt(parts[2]));
-            cal.set(Calendar.HOUR_OF_DAY, 12);
-            cal.set(Calendar.MINUTE, 0);
-            cal.set(Calendar.SECOND, 0);
-            cal.set(Calendar.MILLISECOND, 0);
-            cal.add(Calendar.DAY_OF_MONTH, days);
-            return formatDateKey(cal);
-        } catch (Exception ignored) {
-            return dateKey;
-        }
-    }
-
-    /**
-     * Converts a nightKey ("YYYY-MM-DD") + bedtime ("HH:MM") into local epoch milliseconds.
-     * Bedtimes before noon belong to nightKey + 1 day.
-     */
-    public static long bedtimeToTimestampMs(String nightKey, String bedtimeHHMM) {
-        if (nightKey == null || bedtimeHHMM == null) return -1L;
-        try {
-            String[] dParts = nightKey.split("-");
-            String[] tParts = bedtimeHHMM.trim().split(":");
-            if (dParts.length != 3 || tParts.length != 2) return -1L;
-            int hour = Integer.parseInt(tParts[0]);
-            int minute = Integer.parseInt(tParts[1]);
-            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return -1L;
-
-            Calendar cal = Calendar.getInstance();
-            cal.set(Calendar.YEAR, Integer.parseInt(dParts[0]));
-            cal.set(Calendar.MONTH, Integer.parseInt(dParts[1]) - 1);
-            cal.set(Calendar.DAY_OF_MONTH, Integer.parseInt(dParts[2]));
-            if (hour < 12) {
-                cal.add(Calendar.DAY_OF_MONTH, 1);
-            }
-            cal.set(Calendar.HOUR_OF_DAY, hour);
-            cal.set(Calendar.MINUTE, minute);
-            cal.set(Calendar.SECOND, 0);
-            cal.set(Calendar.MILLISECOND, 0);
-            return cal.getTimeInMillis();
-        } catch (Exception ignored) {
-            return -1L;
-        }
+    boolean isWithinSleepGuardWindow(ReminderTimes times) {
+        return isSleepGuardEnabled()
+            && times.withinWindow(getSleepGuardStartHour(), getSleepGuardStartMinute(),
+                getSleepGuardEndHour(), getSleepGuardEndMinute())
+            && !isMorningWakeLogged(times.night().plusDays(1).toString());
     }
 }

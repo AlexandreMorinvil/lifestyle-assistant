@@ -6,12 +6,14 @@ on:
   pull_request:
     paths:
       - 'mobile/**'
+      - 'tests/fixtures/reminders/**'
       - 'public/**'
       - '.github/workflows/android.yml'
   push:
     branches: [main]
     paths:
       - 'mobile/**'
+      - 'tests/fixtures/reminders/**'
       - 'public/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
@@ -30,7 +32,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
@@ -45,14 +47,14 @@ jobs:
         working-directory: mobile
         run: npm ci
 
-      # Copies public/ into the Android project and generates the git-ignored plugin folders.
+      # Copies public/ into the Android project and updates the generated plugin configuration.
       - name: Sync the web client into the Android project
         working-directory: mobile
         run: npx cap sync android
 
-      - name: Build the debug APK and run the unit tests
+      - name: Build the debug APK, lint and run the unit tests
         working-directory: mobile/android
-        run: ./gradlew assembleDebug testDebugUnitTest --no-daemon
+        run: ./gradlew assembleDebug testDebugUnitTest lintDebug --no-daemon
 
       - name: Upload the debug APK
         uses: actions/upload-artifact@v4

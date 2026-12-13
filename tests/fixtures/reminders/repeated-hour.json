@@ -1,0 +1,23 @@
+{
+  "zone": "America/New_York",
+  "entries": {
+    "2026-10-31": {
+      "bedtime": "01:10"
+    }
+  },
+  "event": {
+    "nightKey": "2026-10-31",
+    "start": "2026-11-01T01:15:00-05:00",
+    "end": "2026-11-01T01:17:00-05:00",
+    "unlocked": true,
+    "deviceLabel": "Tablet"
+  },
+  "expected": {
+    "decision": "LOG_INTERRUPTION",
+    "fields": {
+      "disrupted": true,
+      "disruptedMin": 2,
+      "sleepNote": "Tablet unlocked for 2 min during the night (01:15–01:17)"
+    }
+  }
+}

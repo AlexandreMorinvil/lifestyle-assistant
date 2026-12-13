@@ -461,12 +461,6 @@ export function applySleepGuardEvent(entries, event) {
       });
 
     const existingMorning = entries[morningKey] || {};
-    const prevDisruptedMin = Number.isFinite(Number(existingMorning.disruptedMin))
-      ? Number(existingMorning.disruptedMin)
-      : 0;
-    const prevNote = typeof existingMorning.sleepNote === 'string' ? existingMorning.sleepNote.trim() : '';
-    const nextNote = prevNote ? `${prevNote} · ${note}` : note;
-
     return {
       kind: 'interruption',
       targetKey: morningKey,
@@ -475,9 +469,7 @@ export function applySleepGuardEvent(entries, event) {
       updatedEntries: {
         [morningKey]: {
           ...existingMorning,
-          disrupted: true,
-          disruptedMin: prevDisruptedMin + durationMin,
-          sleepNote: nextNote,
+          ...interruptionFields(existingMorning, durationMin, note),
         },
       },
       summary: unlocked
@@ -487,4 +479,19 @@ export function applySleepGuardEvent(entries, event) {
   }
 
   return null;
+}
+
+/**
+ * @param {Entry | undefined} existingMorning
+ * @param {number} durationMin
+ * @param {string} note
+ */
+export function interruptionFields(existingMorning = {}, durationMin, note) {
+  const prevDisruptedMin = Number.isFinite(Number(existingMorning.disruptedMin))
+    ? Number(existingMorning.disruptedMin)
+    : 0;
+  const prevNote = typeof existingMorning.sleepNote === 'string' ? existingMorning.sleepNote.trim() : '';
+  const nextNote = prevNote ? `${prevNote} · ${note}` : note;
+
+  return { disrupted: true, disruptedMin: prevDisruptedMin + durationMin, sleepNote: nextNote };
 }

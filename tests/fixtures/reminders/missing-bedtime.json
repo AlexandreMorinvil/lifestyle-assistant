@@ -1,0 +1,15 @@
+{
+  "zone": "UTC",
+  "entries": {},
+  "event": {
+    "nightKey": "2026-12-09",
+    "start": "2026-12-10T01:00:00Z",
+    "end": "2026-12-10T01:05:00Z",
+    "unlocked": true,
+    "deviceLabel": "Tablet"
+  },
+  "expected": {
+    "decision": "IGNORE",
+    "fields": {}
+  }
+}

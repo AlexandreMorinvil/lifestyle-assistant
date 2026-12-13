@@ -32,6 +32,7 @@ public class SleepGuardActivity extends AppCompatActivity {
     private TextView subtitleView;
     private TextView triggerBadgeView;
 
+    @SuppressWarnings("deprecation") // API 26 needs FLAG_SHOW_WHEN_LOCKED until setShowWhenLocked in 27.
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -39,7 +40,6 @@ public class SleepGuardActivity extends AppCompatActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true);
         } else {
-            //noinspection deprecation
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
         }
 

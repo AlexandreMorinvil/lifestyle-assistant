@@ -59,17 +59,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
 
       # The server has no runtime dependencies, so this guards against one being added with a known flaw.
       # Development tools are kept current by Dependabot instead.
       - name: Audit the server's runtime dependencies
         run: npm audit --omit=dev --audit-level=high
 
-      # Allowed to fail until the Capacitor upgrade (plan decision D10, step 09): the Capacitor 7 CLI pulls in a
-      # version of tar with a high-severity advisory. It only affects the build tools, not the app.
       - name: Audit the Android app's dependencies
-        continue-on-error: true
         working-directory: mobile
         run: npm audit --audit-level=high
 
