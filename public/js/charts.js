@@ -258,7 +258,8 @@ export function timeChart(
  * @param {string[]} options.keys
  * @param {Record<string, number | null>} options.values
  * @param {(key: string) => void} [options.onClick]
- * @param {(v: number, key: string) => string} [options.label] Tooltip HTML of a cell with a value.
+ * @param {(v: number, key: string) => import('./core/dom.js').Markup} [options.label] Tooltip of a cell with a value
+ *   (for now, a string is trusted HTML).
  * @param {(v: number | null) => string} [options.classFor] CSS class of a cell.
  * @param {boolean} [options.fit] Size the cells to fill the container.
  * @param {string | null} [options.selectedKey]
