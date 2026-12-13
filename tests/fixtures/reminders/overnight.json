@@ -1,0 +1,23 @@
+{
+  "zone": "Asia/Taipei",
+  "now": "2026-12-10T00:10:00+08:00",
+  "prefs": {},
+  "objectives": {},
+  "logged": [],
+  "expected": {
+    "night": "2026-12-09",
+    "inside": true,
+    "clocks": {
+      "windDown": "21:30",
+      "bedtimeAlert": "22:55",
+      "sleepGuardStart": "23:00",
+      "sleepGuardEnd": "04:30"
+    },
+    "next": {
+      "windDown": "2026-12-10T21:30:00+08:00",
+      "bedtimeAlert": "2026-12-10T22:55:00+08:00",
+      "sleepGuardStart": "2026-12-10T23:00:00+08:00",
+      "sleepGuardEnd": "2026-12-10T04:30:00+08:00"
+    }
+  }
+}

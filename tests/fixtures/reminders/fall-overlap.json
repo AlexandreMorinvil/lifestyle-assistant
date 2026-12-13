@@ -1,0 +1,26 @@
+{
+  "zone": "America/New_York",
+  "now": "2026-11-01T00:05:00-04:00",
+  "prefs": {
+    "sleepGuardEndMode": "custom",
+    "sleepGuardEndCustomTime": "01:30"
+  },
+  "objectives": {},
+  "logged": [],
+  "expected": {
+    "night": "2026-10-31",
+    "inside": true,
+    "clocks": {
+      "windDown": "21:30",
+      "bedtimeAlert": "22:55",
+      "sleepGuardStart": "23:00",
+      "sleepGuardEnd": "01:30"
+    },
+    "next": {
+      "windDown": "2026-11-01T21:30:00-05:00",
+      "bedtimeAlert": "2026-11-01T22:55:00-05:00",
+      "sleepGuardStart": "2026-11-01T23:00:00-05:00",
+      "sleepGuardEnd": "2026-11-01T01:30:00-04:00"
+    }
+  }
+}

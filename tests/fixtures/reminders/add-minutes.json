@@ -1,0 +1,27 @@
+{
+  "zone": "UTC",
+  "entries": {
+    "2026-12-09": {
+      "bedtime": "23:00"
+    },
+    "2026-12-10": {
+      "disruptedMin": 7,
+      "sleepNote": " Noise "
+    }
+  },
+  "event": {
+    "nightKey": "2026-12-09",
+    "start": "2026-12-10T01:20:00Z",
+    "end": "2026-12-10T01:23:30Z",
+    "unlocked": true,
+    "deviceLabel": "Tablet"
+  },
+  "expected": {
+    "decision": "LOG_INTERRUPTION",
+    "fields": {
+      "disrupted": true,
+      "disruptedMin": 11,
+      "sleepNote": "Noise · Tablet unlocked for 4 min during the night (01:20–01:23)"
+    }
+  }
+}

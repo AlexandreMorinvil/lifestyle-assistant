@@ -15,6 +15,8 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace "com.lifestyleassistant.app"
     compileSdk rootProject.ext.compileSdkVersion
+    lint { baseline = file("lint-baseline.xml") }
+    sourceSets { test.resources.srcDir '../../../tests/fixtures' }
     defaultConfig {
         applicationId "com.lifestyleassistant.app"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -61,6 +63,7 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    testImplementation 'org.json:json:20250517'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
@@ -76,4 +79,8 @@ try {
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-Xlint:unchecked', '-Xlint:deprecation']
 }

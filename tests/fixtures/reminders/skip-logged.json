@@ -1,0 +1,31 @@
+{
+  "zone": "UTC",
+  "now": "2026-12-09T22:00:00Z",
+  "prefs": {
+    "sleepGuardEndMode": "goalWake",
+    "sleepGuardEndLeadMin": 90
+  },
+  "objectives": {
+    "bedtime": {
+      "ideal": "00:30",
+      "goal": "00:20"
+    }
+  },
+  "logged": ["2026-12-09", "2026-12-10"],
+  "expected": {
+    "night": "2026-12-09",
+    "inside": false,
+    "clocks": {
+      "windDown": "23:30",
+      "bedtimeAlert": "00:15",
+      "sleepGuardStart": "00:20",
+      "sleepGuardEnd": "05:30"
+    },
+    "next": {
+      "windDown": "2026-12-11T23:30:00Z",
+      "bedtimeAlert": "2026-12-12T00:15:00Z",
+      "sleepGuardStart": "2026-12-10T00:20:00Z",
+      "sleepGuardEnd": "2026-12-10T05:30:00Z"
+    }
+  }
+}
