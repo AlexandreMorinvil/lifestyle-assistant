@@ -4,7 +4,8 @@
 #   ssh user@host 'bash -s -- <full commit sha>' < scripts/deploy-remote.sh
 #
 # 1. backs up the database (with the backup script of the version being replaced, when it has one),
-# 2. checks out exactly <sha>, detached, so the server runs the commit CI tested,
+# 2. checks out exactly <sha>, detached, so the server runs the commit CI tested (line-ending-only differences in
+#    tracked files are discarded; any other local change stops the deploy),
 # 3. restarts the service and waits up to 30 seconds for /api/v1/health to report the new version.
 # Any failure exits non-zero, which fails the workflow. Lines starting with "deploy-result:" feed the job summary.
 #
@@ -47,8 +48,21 @@ main() {
     echo "No database backup: the version being replaced has no scripts/backup-db.mjs."
   fi
 
-  # 2. Check out the tested commit.
-  git checkout --quiet --detach "$sha"
+  # 2. Check out the tested commit. Tracked files are never edited on the server, so a difference there is either
+  # a line-ending artifact (a file committed with CRLF that .gitattributes stores as LF, which git then always sees
+  # as modified) or a real edit. The first is discarded; the second stops the deploy rather than being lost.
+  local changed
+  changed="$(git diff --name-only HEAD)"
+  if [[ -n "$changed" ]]; then
+    if [[ -n "$(git diff --ignore-cr-at-eol HEAD)" ]]; then
+      echo "The server's checkout has local changes to tracked files. Not overwriting them:" >&2
+      git diff --stat HEAD >&2
+      echo "Keep them elsewhere or discard them ('git checkout -- .' in ${app_dir}), then deploy again." >&2
+      return 1
+    fi
+    echo "Discarding line-ending-only differences in: ${changed//$'\n'/, }"
+  fi
+  git checkout --quiet --force --detach "$sha"
   local version
   version="$(node -p "require('./package.json').version")"
 

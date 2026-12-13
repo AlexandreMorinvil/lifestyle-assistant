@@ -216,7 +216,7 @@ This repository includes [`.github/workflows/deploy.yml`](../.github/workflows/d
 2. Connects a temporary Tailscale node (`tag:ci`) to your tailnet.
 3. Uses **Tailscale SSH** (no SSH keys to manage) to run [`scripts/deploy-remote.sh`](../scripts/deploy-remote.sh) on the VM, which:
    * backs up the database to `data/backups/pre-deploy-<date>-<commit>.db` (the newest 10 are kept),
-   * checks out **exactly the tested commit** (`git checkout --detach <sha>`, so the VM's checkout is always on a detached HEAD),
+   * checks out **exactly the tested commit** (`git checkout --detach <sha>`, so the VM's checkout is always on a detached HEAD). A tracked file that differs only in line endings is reset; any other local change to a tracked file stops the deploy before the checkout,
    * restarts `lifestyle-assistant` and waits up to 30 seconds for `/api/v1/health` to report the new version. The job fails if it never does.
 4. Writes the deployed version, commit and backup file in the run's summary page.
 
