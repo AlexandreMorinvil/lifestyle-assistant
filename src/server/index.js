@@ -124,6 +124,10 @@ function logRequest(req, res, url, log) {
   });
 }
 
+/** Applied sync mutation ids are kept this long, so a retried mutation is still recognised (see pruneOldMutations). */
+export const MUTATION_RETENTION_DAYS = 30;
+const HOUSEKEEPING_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
 /**
  * Opens the database, runs the start-up migrations and creates the HTTP server, without listening yet.
  * @param {ConfigOverrides & { heartbeatMs?: number, logger?: Logger }} [overrides] `heartbeatMs`: SSE keep-alive
@@ -142,6 +146,23 @@ export function createApp(overrides = {}) {
     legacyDataFile: config.legacyDataFile,
     backupDir: config.backupDir,
   });
+  /** Prunes old mutation ids. Runs at startup and then once a day; a failure is logged and retried next time. */
+  function housekeeping() {
+    try {
+      const pruned = repo.pruneOldMutations(MUTATION_RETENTION_DAYS);
+      if (pruned > 0) {
+        log.info(`Pruned ${pruned} sync mutation id(s) older than ${MUTATION_RETENTION_DAYS} days`);
+        // Write the write-ahead log into the database file and empty it, so the deletions do not leave a large -wal file.
+        if (config.dbFile !== ':memory:') db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      }
+    } catch (err) {
+      log.error('Housekeeping failed', { err });
+    }
+  }
+  housekeeping();
+  const housekeepingTimer = setInterval(housekeeping, HOUSEKEEPING_INTERVAL_MS);
+  housekeepingTimer.unref?.();
+
   const events = createEventHub({ heartbeatMs: overrides.heartbeatMs });
   const handleApi = createApiRouter(routes, createHandlerContext({ repo, events, config, log }));
 
@@ -184,9 +205,16 @@ export function createApp(overrides = {}) {
    * @returns {Promise<void>}
    */
   function close() {
+    clearInterval(housekeepingTimer);
     events.closeAll();
     return new Promise((resolve) => {
       server.close(() => {
+        try {
+          // Lets SQLite refresh its query planner statistics; cheap when nothing changed.
+          db.exec('PRAGMA optimize;');
+        } catch {
+          // Optional; never keep the database from closing
+        }
         try {
           db.close();
         } catch {
@@ -197,7 +225,7 @@ export function createApp(overrides = {}) {
     });
   }
 
-  return { server, db, repo, config, log, events, legacyDbMigration, migration, close };
+  return { server, db, repo, config, log, events, legacyDbMigration, migration, housekeeping, close };
 }
 
 export { isValidLegacyDoc };

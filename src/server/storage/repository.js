@@ -586,12 +586,15 @@ export function createRepository(db) {
   };
 
   /**
-   * Forgets applied mutation ids older than `maxAgeDays`.
+   * Forgets applied mutation ids older than `maxAgeDays`. A client retries a mutation until the server acknowledges
+   * it, which takes seconds to days, so ids older than that are no longer needed to recognise a retry.
    * @param {number} [maxAgeDays]
+   * @param {Date} [now]
+   * @returns {number} How many ids were removed.
    */
-  function pruneOldMutations(maxAgeDays = 30) {
-    const cutoff = new Date(Date.now() - maxAgeDays * 86400_000).toISOString();
-    stmts.pruneMutations.run(cutoff);
+  function pruneOldMutations(maxAgeDays = 30, now = new Date()) {
+    const cutoff = new Date(now.getTime() - maxAgeDays * 86400_000).toISOString();
+    return Number(stmts.pruneMutations.run(cutoff).changes);
   }
 
   return {
