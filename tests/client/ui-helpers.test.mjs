@@ -2,8 +2,12 @@
 // load in Node.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { segmentedControl } from '../../public/js/ui/forms.js';
+import * as forms from '../../public/js/ui/forms.js';
 import { pastDayBarHtml, periodNavHtml } from '../../public/js/ui/period-nav.js';
+
+// The helpers return SafeHtml (html``); the tests compare its markup.
+const segmentedControl = (/** @type {Parameters<typeof forms.segmentedControl>[0]} */ o) =>
+  String(forms.segmentedControl(o));
 
 const RANGES = /** @type {const} */ ([
   ['7', '7 days'],
