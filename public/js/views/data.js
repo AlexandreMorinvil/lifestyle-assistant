@@ -4,7 +4,7 @@ import * as Act from '../../shared/activity.js';
 import * as S from '../../shared/stats.js';
 import { activityLoggedKeys, entries, loggedKeys, refreshStateFromStore, store } from '../core/data.js';
 import { shortDate, todayKey } from '../core/dates.js';
-import { esc, main } from '../core/dom.js';
+import { html, main, setHtml } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { ico } from '../ui/icons.js';
 import { backendStatusBadge } from '../ui/status-badges.js';
@@ -24,7 +24,9 @@ export function renderData() {
   const syncInfo = store.getStatus();
   const lastSyncLabel = syncInfo.lastSyncedAt ? new Date(syncInfo.lastSyncedAt).toLocaleString() : 'Never';
   const badge = backendStatusBadge(syncInfo);
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   <div class="page-head"><h1>${ico('database')} Your data</h1></div>
 
   <section class="grid cards2">
@@ -45,15 +47,16 @@ export function renderData() {
     <div>
       <div class="data-sync-title">
         <strong>${ico('server')} Backend connection</strong>
-        <span class="rem-badge ${badge.cls}">${esc(badge.label)}</span>
+        <span class="rem-badge ${badge.cls}">${badge.label}</span>
       </div>
-      <p class="muted small">Rev ${syncInfo.lastSyncedRev} · Pending: ${syncInfo.pendingCount} · Last synced: ${esc(lastSyncLabel)}</p>
+      <p class="muted small">Rev ${syncInfo.lastSyncedRev} · Pending: ${syncInfo.pendingCount} · Last synced: ${lastSyncLabel}</p>
     </div>
     <div class="row">
       <button type="button" class="btn" id="data-sync-now">Sync now</button>
       <a class="btn primary" href="#/settings/backend">${ico('settings')} Backend settings</a>
     </div>
-  </section>`;
+  </section>`,
+  );
 
   /** @type {HTMLElement} */ (document.getElementById('data-sync-now')).onclick = async () => {
     await syncNowWithToast();
