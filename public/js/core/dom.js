@@ -10,7 +10,7 @@ const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'
  */
 
 /** @param {unknown} s */
-export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 
 /**
  * A piece of HTML that is safe to put in the page. Only html`` (which escapes every value it is given) and raw()
