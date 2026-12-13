@@ -53,7 +53,9 @@ gamification) are **not implemented** at the moment. Their former design is docu
 
 - **Server** (`src/server/`): plain `node:http`, no npm dependencies. Each entry field and settings property carries
   its own timestamp, so concurrent edits from two devices merge per field instead of overwriting whole days. A global
-  revision counter lets clients pull only what changed since their last sync.
+  revision counter lets clients pull only what changed since their last sync. The API is a route table
+  (`routes.js`) of small handlers (`handlers/`); the database schema is a list of numbered migrations applied at
+  startup (`storage/schema.js`).
 - **Shared domain logic** (`public/shared/`): scoring, statistics, insights, reminders, activity calculations and
   date-key validation are pure ES modules with no DOM access. The browser and the server both import them, and the unit tests run them under
   `node --test`.
@@ -217,8 +219,8 @@ in the installed Chrome with `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.
 
 | Folder | What it tests | Runner |
 | --- | --- | --- |
-| `tests/unit/` | Pure logic: scoring and statistics, insights, assisted fill, reminders, activity, dates, charts, demo data. Also the client's module structure (no import cycles, layered imports) and its HTML rules (markup only through `html` and `setHtml()`) | `node:test` |
-| `tests/integration/` | Server, SQLite and HTTP: storage and migrations, sync, auth, SSE, imports, security headers, CORS, static files, body limits, backups | `node:test` |
+| `tests/unit/` | Pure logic: scoring and statistics, insights, assisted fill, reminders, activity, dates, charts, demo data. Also the client's module structure (no import cycles, layered imports) and its HTML rules (markup only through `html` and `setHtml()`). The server logger, and that `docs/openapi.yaml`, the README settings table and `.env.example` match the code | `node:test` |
+| `tests/integration/` | Server, SQLite and HTTP: storage, schema and legacy migrations, routing (404, 405), housekeeping, request logging, sync, auth, SSE, imports, security headers, CORS, static files, body limits, backups | `node:test` |
 | `tests/client/` | The browser-side store (`public/js/db.js`, `sync.js`) against a real server, with IndexedDB from fake-indexeddb; the page title of every route; day headings, the `html` template and the shared HTML helpers of `public/js/ui/` | `node:test` |
 | `tests/e2e/` | The app in Chromium: every route, logging, guided fill, offline sync, two devices, export/import, theme, steps, sidebar, collapsible cards, bedtime stamp, Sleep statistics and expanded charts, past days, history search, objectives, Move overview, steps dialog, calendar and trends, goals, home, profile, settings and backend connection, CSV export, names and notes containing markup | Playwright |
 | `tools/tests/` | The spreadsheet importer, with synthetic workbooks | `unittest` |
@@ -242,7 +244,9 @@ browser tests, which do not measure coverage. The Android Java code has no autom
 
 ```text
 server.js              Server entry point
-src/server/            HTTP server, API router, sync, SSE hub, SQLite storage and migrations
+src/server/            HTTP server, route table and router, config, logger, sync, SSE hub
+  handlers/            One module per API area: health, sync, events, entries, settings, export/import
+  storage/             SQLite: schema migrations, repository, backups, migrations from the Habit Tracker era
 public/                Web client (served as is, also packaged into the Android app)
   css/                 Stylesheets: base (tokens, layout), components (ui/ widgets), pages (views/), sleep, move
   js/                  app.js (startup), IndexedDB store, sync engine, API client, charts, Android bridges
@@ -271,6 +275,20 @@ docs/                  Deployment guide, OpenAPI spec and roadmap (index: docs/R
 - Commit messages are short imperative sentences, for example "Add …" or "Fix …".
 - Never commit `data/`, `.env*` files, keystores or real data exports.
 - Record user-visible changes under *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
+
+### Changing the server
+
+- **A new API endpoint**: write the handler in `src/server/handlers/` (it receives `{ req, res, url, params, body,
+  ctx }` and returns the JSON body, or throws `HttpError`), add one line to `src/server/routes.js`, and document it in
+  `docs/openapi.yaml` with its handler's name as `operationId`. `tests/unit/openapi-parity.test.mjs` fails until the
+  route table and the spec agree, including the status codes each route can return.
+- **A database schema change**: append a migration with the next version number to `migrations` in
+  `src/server/storage/schema.js`, and test it on a database that has data. Never edit, reorder or remove a released
+  migration: databases that already ran it will not run it again. Each migration runs in a transaction at startup,
+  after the server backs up the database; an older build then refuses to open the migrated database, so mention the
+  change in the CHANGELOG.
+- **A new setting**: read it in `createConfig()` (the only code that reads `process.env`), check it in
+  `validateConfig()`, and add it to the configuration table above and to `.env.example`. A test checks all three.
 
 ### Windows helper scripts
 
