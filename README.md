@@ -61,6 +61,10 @@ gamification) are **not implemented** at the moment. Their former design is docu
   only point down the layers: `js/app.js` and `js/startup/` (startup) → `js/core/router.js` → pages (`js/views/`,
   `js/categories/`) → `js/ui/` (widgets) → `js/core/` (state, data, dates) → `shared/`. A test checks this and that
   there are no import cycles.
+- **HTML escapes by construction**: pages build markup with the `` html`…` `` tagged template of
+  `public/js/core/dom.js`, which escapes every value it is given unless it is itself `html` output (or `raw()` markup,
+  used only for the icons). `setHtml()` is the one place that writes `innerHTML`, and accepts nothing else, so
+  typed text cannot become markup by accident. A test parses the client to keep it that way.
 - **Android** (`mobile/`): Capacitor wraps `public/` as is. A custom Java plugin schedules exact alarms, shows
   full-screen bedtime alerts and runs the optional sleep-guard foreground service.
 
@@ -208,10 +212,10 @@ in the installed Chrome with `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.
 
 | Folder | What it tests | Runner |
 | --- | --- | --- |
-| `tests/unit/` | Pure logic: scoring and statistics, insights, assisted fill, reminders, activity, dates, charts, demo data. Also the client's module structure (no import cycles, layered imports) | `node:test` |
+| `tests/unit/` | Pure logic: scoring and statistics, insights, assisted fill, reminders, activity, dates, charts, demo data. Also the client's module structure (no import cycles, layered imports) and its HTML rules (markup only through `html` and `setHtml()`) | `node:test` |
 | `tests/integration/` | Server, SQLite and HTTP: storage and migrations, sync, auth, SSE, imports, security headers, CORS, static files, body limits, backups | `node:test` |
-| `tests/client/` | The browser-side store (`public/js/db.js`, `sync.js`) against a real server, with IndexedDB from fake-indexeddb; the page title of every route; day headings and the shared HTML helpers of `public/js/ui/` | `node:test` |
-| `tests/e2e/` | The app in Chromium: every route, logging, guided fill, offline sync, two devices, export/import, theme, steps, sidebar, collapsible cards, bedtime stamp, Sleep statistics and expanded charts, past days, history search, objectives, Move overview, steps dialog, calendar and trends, goals, home, profile, settings and backend connection, CSV export | Playwright |
+| `tests/client/` | The browser-side store (`public/js/db.js`, `sync.js`) against a real server, with IndexedDB from fake-indexeddb; the page title of every route; day headings, the `html` template and the shared HTML helpers of `public/js/ui/` | `node:test` |
+| `tests/e2e/` | The app in Chromium: every route, logging, guided fill, offline sync, two devices, export/import, theme, steps, sidebar, collapsible cards, bedtime stamp, Sleep statistics and expanded charts, past days, history search, objectives, Move overview, steps dialog, calendar and trends, goals, home, profile, settings and backend connection, CSV export, names and notes containing markup | Playwright |
 | `tools/tests/` | The spreadsheet importer, with synthetic workbooks | `unittest` |
 
 Shared helpers live in `tests/helpers/` (`startTestServer()` starts the app on a random port with its own temporary
