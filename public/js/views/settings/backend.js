@@ -5,6 +5,7 @@ import { refreshStateFromStore, store } from '../../core/data.js';
 import { esc, main } from '../../core/dom.js';
 import { ico } from '../../ui/icons.js';
 import { backendStatusBadge } from '../../ui/status-badges.js';
+import { syncNowWithToast } from '../../ui/sync-status.js';
 import { toast } from '../../ui/toast.js';
 
 export function renderBackendSettings() {
@@ -87,9 +88,7 @@ export function renderBackendSettings() {
     }
   };
   /** @type {HTMLElement} */ (document.getElementById('conn-sync')).onclick = async () => {
-    const ok = await store.syncNow();
-    refreshStateFromStore();
-    toast(ok ? 'Synced!' : store.getStatus().lastError || 'Offline — will sync when connected', ok ? 'ok' : 'warn');
+    await syncNowWithToast();
     renderBackendSettings();
   };
 }
