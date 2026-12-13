@@ -225,6 +225,12 @@
   outline: none;
   border-color: rgba(255, 255, 255, 0.6);
 }
+/* previous / this / next buttons (ui/period-nav.js) */
+.act-week-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 /* buttons */
 .btn {
   display: inline-flex;
@@ -275,20 +281,7 @@
   pointer-events: none;
   opacity: 0.4;
 }
-/* numbers / rings */
-.big-number {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 2.1rem;
-  font-weight: 800;
-  margin: 14px 0 4px;
-}
-.big-number .ico {
-  width: 0.82em;
-  height: 0.82em;
-  opacity: 0.8;
-}
+/* rings */
 .ring-bg {
   stroke: var(--border);
 }

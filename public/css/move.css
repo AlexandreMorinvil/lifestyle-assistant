@@ -168,11 +168,6 @@
   fill: rgba(255, 255, 255, 0.82);
 }
 /* Mon–Sun Week Card */
-.act-week-nav {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .act-pace-box {
   display: flex;
   flex-direction: column;
