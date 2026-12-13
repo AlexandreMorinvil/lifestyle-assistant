@@ -6,7 +6,7 @@ import * as S from '../../../shared/stats.js';
 import { hideTooltip, ring, showTooltip } from '../../charts.js';
 import { dashboardHash, entries, isLogged, saveEntries } from '../../core/data.js';
 import { clockTime, dayHeading, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
-import { esc, main } from '../../core/dom.js';
+import { html, joinHtml, main, setHtml } from '../../core/dom.js';
 import { isCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
@@ -81,14 +81,14 @@ export function renderDashboard(dateKey) {
     : viewDate === yesterday
       ? 'Yesterday at a glance'
       : `${shortDate(viewDate)} at a glance`;
-  const glanceHeaderLink = `<a href="#/log/${viewDate}" class="small glance-link">${hasGlanceData ? 'Edit log →' : isPastDay ? 'Log day →' : 'Log today →'}</a>`;
+  const glanceHeaderLink = html`<a href="#/log/${viewDate}" class="small glance-link">${hasGlanceData ? 'Edit log →' : isPastDay ? 'Log day →' : 'Log today →'}</a>`;
   const weekCardTitle = isPastDay ? `Week of ${shortDate(weekStartKey)}` : 'This week';
   const hmEndDate = viewDate >= S.addDays(today, -364) ? today : viewDate;
   const hmTitle =
     hmEndDate === today ? 'Sleep score – last 12 months' : `Sleep score – 12 months to ${shortDate(hmEndDate)}`;
 
   const heroHtml = isPastDay
-    ? `<section class="hero hero-past">
+    ? html`<section class="hero hero-past">
       <div class="hero-main">
         ${pastDayBarHtml({
           viewDate,
@@ -98,35 +98,35 @@ export function renderDashboard(dateKey) {
           pickerId: 'dash-date-pick',
           pickerLabel: 'Choose dashboard date',
         })}
-        <h1>${esc(pastHeading)}</h1>
+        <h1>${pastHeading}</h1>
         <p class="muted">${longDate(viewDate)}</p>
         <p class="motivation">${pastMessage}</p>
         <div class="hero-actions">
           <a class="btn primary big" href="#/assist/${viewDate}">${ico('sparkles')} Assisted fill</a>
-          <a class="btn hero-ghost big" href="#/log/${viewDate}">${hasDayData ? `${ico('edit')} Edit this day` : `${ico('plus')} Full form`}</a>
+          <a class="btn hero-ghost big" href="#/log/${viewDate}">${hasDayData ? html`${ico('edit')} Edit this day` : html`${ico('plus')} Full form`}</a>
           <a class="btn hero-ghost big" href="#/dashboard">${ico('arrowLeft')} Back to today</a>
         </div>
       </div>
     </section>`
-    : `<section class="hero hero-sleep${quickAction ? ' hero-split' : ''}">
+    : html`<section class="hero hero-sleep${quickAction ? ' hero-split' : ''}">
       <div class="hero-main">
-        <h1>${esc(greet)}</h1>
+        <h1>${greet}</h1>
         <p class="muted">${longDate(today)}</p>
         <p class="motivation">${I.motivationMessage(ctx)}</p>
         <div class="hero-actions">
           <a class="btn primary big" href="#/assist">${ico('sparkles')} Assisted fill</a>
-          <a class="btn hero-ghost big" href="#/log/${today}">${isLogged(today) ? `${ico('edit')} Edit today` : `${ico('plus')} Full form`}</a>
+          <a class="btn hero-ghost big" href="#/log/${today}">${isLogged(today) ? html`${ico('edit')} Edit today` : html`${ico('plus')} Full form`}</a>
         </div>
       </div>
       ${
         quickAction
-          ? `
+          ? html`
       <div class="hero-quick">
         <button type="button" id="quick-stamp" class="quick-stamp quick-stamp-${quickAction.mode}">
           <span class="quick-stamp-ico">${ico(quickIcon)}</span>
           <span class="quick-stamp-text">
-            <strong>${esc(quickAction.label)}</strong>
-            <small>${esc(quickAction.sub)}</small>
+            <strong>${quickAction.label}</strong>
+            <small>${quickAction.sub}</small>
           </span>
         </button>
       </div>`
@@ -134,50 +134,54 @@ export function renderDashboard(dateKey) {
       }
     </section>`;
 
-  const metricsSummary =
-    [
-      dayScoreVal != null ? `Score <b>${dayScoreVal}</b>` : null,
-      usualSleep != null ? `Sleep <b>${S.formatHours(usualSleep)}</b>` : null,
-      debt != null ? `Debt <b>${debt < 0 ? S.formatHours(debt) : '0h'}</b>` : null,
-      usualWake != null ? `Wake <b>${S.formatMinutes(usualWake)}</b>` : null,
-    ]
-      .filter(Boolean)
-      .join(' · ') || 'No recent data';
+  const metricParts = [
+    dayScoreVal != null ? html`Score <b>${dayScoreVal}</b>` : null,
+    usualSleep != null ? html`Sleep <b>${S.formatHours(usualSleep)}</b>` : null,
+    debt != null ? html`Debt <b>${debt < 0 ? S.formatHours(debt) : '0h'}</b>` : null,
+    usualWake != null ? html`Wake <b>${S.formatMinutes(usualWake)}</b>` : null,
+  ].filter(Boolean);
+  const metricsSummary = metricParts.length ? joinHtml(metricParts, ' · ') : 'No recent data';
   const glanceMetrics = glanceKey ? S.dayMetrics(e, glanceKey) : null;
-  const glanceSummary = glanceKey
+  const glanceParts = glanceKey
     ? [
-        glanceMetrics?.sleepHours != null ? `<b>${S.formatHours(glanceMetrics.sleepHours)}</b>` : null,
+        glanceMetrics?.sleepHours != null ? html`<b>${S.formatHours(glanceMetrics.sleepHours)}</b>` : null,
         glanceMetrics?.bedtime != null ? `Bed ${S.formatBedtime(glanceMetrics.bedtime)}` : null,
         glanceMetrics?.wake != null ? `Wake ${S.formatMinutes(glanceMetrics.wake)}` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ') || 'Partial log'
-    : 'Not logged yet';
-  const weekLoggedPill = `<span class="pill week-logged${weekKeys.length && week.logged >= weekKeys.length ? ' is-complete' : ''}">${ico('edit')} ${week.logged}/${weekKeys.length} ${weekKeys.length === 1 ? 'day' : 'days'} logged${weekKeys.length && week.logged >= weekKeys.length ? ` ${ico('check')}` : ''}</span>`;
-  const weekSummary = `${week.logged}/${weekKeys.length} ${weekKeys.length === 1 ? 'day' : 'days'} logged${week.score != null ? ` · avg <b>${Math.round(week.score)}</b>` : ''}`;
-  const hmSummary = recent14.score != null ? `14-day avg <b>${Math.round(recent14.score)}</b>` : 'Last 12 months';
-  const streaksSummary = `Sleep goal: <b>${ctx.streaks.sleep.current}</b> ${ctx.streaks.sleep.current === 1 ? 'night' : 'nights'} · best ${ctx.streaks.sleep.best}`;
-  const insightsSummary = [
-    focus ? `Focus: ${esc(focus.label)}` : null,
-    ins.length ? `${ins.length} ${ins.length === 1 ? 'insight' : 'insights'}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+      ].filter(Boolean)
+    : [];
+  const glanceSummary = !glanceKey
+    ? 'Not logged yet'
+    : glanceParts.length
+      ? joinHtml(glanceParts, ' · ')
+      : 'Partial log';
+  const weekLoggedPill = html`<span class="pill week-logged${weekKeys.length && week.logged >= weekKeys.length ? ' is-complete' : ''}">${ico('edit')} ${week.logged}/${weekKeys.length} ${weekKeys.length === 1 ? 'day' : 'days'} logged${weekKeys.length && week.logged >= weekKeys.length ? html` ${ico('check')}` : ''}</span>`;
+  const weekSummary = html`${week.logged}/${weekKeys.length} ${weekKeys.length === 1 ? 'day' : 'days'} logged${week.score != null ? html` · avg <b>${Math.round(week.score)}</b>` : ''}`;
+  const hmSummary = recent14.score != null ? html`14-day avg <b>${Math.round(recent14.score)}</b>` : 'Last 12 months';
+  const streaksSummary = html`Sleep goal: <b>${ctx.streaks.sleep.current}</b> ${ctx.streaks.sleep.current === 1 ? 'night' : 'nights'} · best ${ctx.streaks.sleep.best}`;
+  const insightsSummary = joinHtml(
+    [
+      focus ? `Focus: ${focus.label}` : null,
+      ins.length ? `${ins.length} ${ins.length === 1 ? 'insight' : 'insights'}` : null,
+    ].filter(Boolean),
+    ' · ',
+  );
 
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   ${connectionBannerHtml()}
   ${heroHtml}
 
   ${collapsibleCard({
     id: 'sleep.dash.metrics',
     cardClass: 'kpi-group-card',
-    titleHtml: `${ico('dashboard')} Key metrics`,
+    titleHtml: html`${ico('dashboard')} Key metrics`,
     label: 'Key metrics',
     summaryHtml: metricsSummary,
-    bodyHtml: `
+    bodyHtml: html`
       <div class="grid cards4 kpi-subgrid">
         <div class="kpi-tile">
-          <h4>${esc(scoreCardTitle)}</h4>
+          <h4>${scoreCardTitle}</h4>
           ${ring((dayScoreVal ?? 0) / 100, { label: dayScoreVal ?? '—', sub: dayScoreVal == null ? 'not logged' : '/ 100', color: scoreColor(dayScoreVal) })}
         </div>
         <div class="kpi-tile">
@@ -203,18 +207,18 @@ export function renderDashboard(dateKey) {
       id: 'sleep.dash.glance',
       tag: 'div',
       cardClass: 'glance-card',
-      titleHtml: `${ico('eye')} ${esc(glanceTitle)}`,
+      titleHtml: html`${ico('eye')} ${glanceTitle}`,
       label: glanceTitle,
       summaryHtml: glanceSummary,
       headExtraHtml: glanceHeaderLink,
       bodyHtml: glanceKey
         ? glance(glanceKey, e)
-        : `<div class="glance-empty">
+        : html`<div class="glance-empty">
             <span class="glance-empty-ico">${ico('moon')}</span>
             <p class="glance-empty-title">No sleep data logged for ${isPastDay ? (viewDate === yesterday ? 'yesterday' : shortDate(viewDate)) : 'today'} yet</p>
             <p class="muted small">${
               isPastDay
-                ? `Log that night’s sleep to see its breakdown.${ctx.lastLogged ? ` Latest logged day before this: <a href="${dashboardHash(ctx.lastLogged)}">${shortDate(ctx.lastLogged)}</a>.` : ''}`
+                ? html`Log that night’s sleep to see its breakdown.${ctx.lastLogged ? html` Latest logged day before this: <a href="${dashboardHash(ctx.lastLogged)}">${shortDate(ctx.lastLogged)}</a>.` : ''}`
                 : 'Record last night’s bedtime and this morning’s wake-up to see today’s breakdown.'
             }</p>
             <div class="glance-empty-actions">
@@ -227,7 +231,7 @@ export function renderDashboard(dateKey) {
       id: 'sleep.dash.week',
       tag: 'div',
       cardClass: 'week-card',
-      titleHtml: `${ico('target')} ${esc(weekCardTitle)}`,
+      titleHtml: html`${ico('target')} ${weekCardTitle}`,
       label: weekCardTitle,
       summaryHtml: weekSummary,
       headExtraHtml: weekLoggedPill,
@@ -237,16 +241,16 @@ export function renderDashboard(dateKey) {
 
   ${collapsibleCard({
     id: 'sleep.dash.heatmap',
-    titleHtml: `${ico('calendar')} ${esc(hmTitle)}`,
+    titleHtml: html`${ico('calendar')} ${hmTitle}`,
     label: hmTitle,
     summaryHtml: hmSummary,
     headExtraHtml: SLEEP_HEATMAP_LEGEND,
-    bodyHtml: '<div id="hm" class="scroll-x"></div>',
+    bodyHtml: html`<div id="hm" class="scroll-x"></div>`,
   })}
 
   ${collapsibleCard({
     id: 'sleep.dash.streaks',
-    titleHtml: `${ico('flame')} Streaks`,
+    titleHtml: html`${ico('flame')} Streaks`,
     label: 'Streaks',
     summaryHtml: streaksSummary,
     bodyHtml: streakList(ctx),
@@ -254,13 +258,14 @@ export function renderDashboard(dateKey) {
 
   ${collapsibleCard({
     id: 'sleep.dash.insights',
-    titleHtml: `${ico('bulb')} Insights`,
+    titleHtml: html`${ico('bulb')} Insights`,
     label: 'Insights',
     summaryHtml: insightsSummary,
     bodyHtml: `
-      ${focus ? `<div class="focus"><b>Focus of the week: ${esc(focus.label)}</b> <span class="muted">(avg ${focus.score}/100)</span><p>${esc(focus.tip)}</p></div>` : ''}
-      ${ins.length ? `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>` : !focus ? '<p class="muted">Keep logging for a couple of weeks to unlock personalised insights.</p>' : ''}`,
-  })}`;
+      ${focus ? html`<div class="focus"><b>Focus of the week: ${focus.label}</b> <span class="muted">(avg ${focus.score}/100)</span><p>${focus.tip}</p></div>` : ''}
+      ${ins.length ? html`<ul class="insights">${ins.map((i) => html`<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${i.text}</li>`)}</ul>` : !focus ? html`<p class="muted">Keep logging for a couple of weeks to unlock personalised insights.</p>` : ''}`,
+  })}`,
+  );
 
   wireDayPicker('dash-date-pick', dashboardHash);
 
@@ -290,8 +295,8 @@ export function renderDashboard(dateKey) {
         const outMin = S.toMinutes(updatedEntry.outOfBed);
         if (wakeMin != null && outMin != null) {
           const diff = outMin - wakeMin;
-          if (diff === 0) detailHtml = `${ico('clock')} Right out of bed`;
-          else if (diff > 0 && diff < 360) detailHtml = `${ico('clock')} ${diff} min after wake-up`;
+          if (diff === 0) detailHtml = html`${ico('clock')} Right out of bed`;
+          else if (diff > 0 && diff < 360) detailHtml = html`${ico('clock')} ${diff} min after wake-up`;
         }
       } else if (liveAction.mode === 'sleep') {
         detailHtml = bedtimeConfirmDetail(delayMin, extra);
@@ -426,11 +431,9 @@ function streakList(ctx) {
     [ico('edit'), 'Logging', st.logging],
   ];
   const max = Math.max(7, ...rows.map((r) => r[2]?.best || 0));
-  return `<div class="streaks">${rows
-    .map(
-      ([i, l, s]) => `<div class="streak-row"><span>${i} ${esc(l)}</span>
-    <span class="streak-val">${s.current ? `${ico('flame')} <b>${s.current}</b>` : '<span class="muted">0</span>'} <span class="muted small">best ${s.best}</span></span>
+  return html`<div class="streaks">${rows.map(
+    ([i, l, s]) => html`<div class="streak-row"><span>${i} ${l}</span>
+    <span class="streak-val">${s.current ? html`${ico('flame')} <b>${s.current}</b>` : html`<span class="muted">0</span>`} <span class="muted small">best ${s.best}</span></span>
     ${progressBar(s.current / max, s.current && s.current >= s.best ? STATUS_COLOR.ideal : 'var(--accent)')}</div>`,
-    )
-    .join('')}</div>`;
+  )}</div>`;
 }
