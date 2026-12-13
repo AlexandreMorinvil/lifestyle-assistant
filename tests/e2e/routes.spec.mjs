@@ -1,6 +1,7 @@
 import { test, expect, openRoute } from './fixtures.mjs';
 
-// Every page of the app (the 16 routes checked by hand during the audit).
+// Every page of the app: the 16 routes checked by hand during the audit, plus Sleep reminders and the old
+// #/goals address of the objectives.
 const ROUTES = [
   'home',
   'dashboard',
@@ -10,6 +11,8 @@ const ROUTES = [
   'history',
   'settings/sleep',
   'settings/sleep/objectives',
+  'settings/sleep/reminders',
+  'goals',
   'move/overview',
   'move/trends',
   'settings/move',

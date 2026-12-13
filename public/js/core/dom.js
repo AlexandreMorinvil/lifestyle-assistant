@@ -4,6 +4,11 @@
 /** @type {Record<string, string>} */
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
+/**
+ * An element whose `data-*` attributes are set by the page's own HTML, so the code reads them as strings.
+ * @typedef {HTMLElement & { dataset: Record<string, string> }} DataElement
+ */
+
 /** @param {unknown} s */
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 

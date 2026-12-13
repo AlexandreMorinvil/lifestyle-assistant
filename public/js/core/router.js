@@ -7,6 +7,12 @@ import { closeSidebar, updateSidebarActive } from '../ui/sidebar.js';
 import { closeStampModal, closeStampConfirm } from '../ui/stamp-modal.js';
 import { closeChartModal } from '../ui/modal.js';
 import { applyCategoryTheme } from '../ui/theme.js';
+import { renderAssist } from '../categories/sleep/assist.js';
+import { renderDashboard } from '../categories/sleep/dashboard.js';
+import { renderHistory } from '../categories/sleep/history.js';
+import { renderLog } from '../categories/sleep/log.js';
+import { renderGoals } from '../categories/sleep/objectives.js';
+import { renderStats } from '../categories/sleep/stats.js';
 
 const CATEGORY_NAV_TABS = {
   sleep: [
@@ -39,10 +45,17 @@ function syncCategoryNav(category, activeView) {
 
 /**
  * Page renderers by the first hash segment (`#/dashboard` → `dashboard`), each called as `render(arg, sub)`.
- * Filled by registerRoutes() at startup.
+ * Pages that are still in app.js are added by registerRoutes() at startup.
  * @type {Record<string, (arg?: string, sub?: string) => unknown>}
  */
-export const ROUTES = {};
+export const ROUTES = {
+  dashboard: renderDashboard,
+  log: renderLog,
+  assist: renderAssist,
+  stats: renderStats,
+  history: renderHistory,
+  goals: renderGoals,
+};
 
 /** @param {Record<string, (arg?: string, sub?: string) => unknown>} routes */
 export function registerRoutes(routes) {
