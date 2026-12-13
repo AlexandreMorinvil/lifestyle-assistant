@@ -1,0 +1,162 @@
+// The Move pages: the overview's week and day navigation, the steps dialog, the calendar and trends, the goals form,
+// and the Move parts of the home page. Logging today's steps is in app.spec.mjs and the expanded chart dialog in
+// sleep-pages.spec.mjs.
+import { test, expect, openRoute, TODAY, YESTERDAY } from './fixtures.mjs';
+
+// TODAY (2026-06-30) is a Tuesday, so this week starts on Monday 29 June.
+
+test('the overview moves between weeks and opens a past day', async ({ page }) => {
+  await openRoute(page, 'move/overview');
+  const week = page.locator('[data-collapsible="move.overview.week"]');
+  await expect(week.locator('h3')).toContainText('This week');
+  await expect(page.locator('#act-week-next')).toBeDisabled();
+  await expect(page.locator('#act-week-now')).toHaveCount(0);
+
+  await page.locator('#act-week-prev').click();
+  await expect(week.locator('h3')).toContainText('Week of Mon, Jun 22');
+  await expect(page.locator('#act-week-next')).toBeEnabled();
+  await page.locator('#act-week-now').click();
+  await expect(week.locator('h3')).toContainText('This week');
+
+  await page.locator('#act-week-prev').click();
+  await page.locator('[data-view-day="2026-06-24"]').click();
+  await expect(page).toHaveURL(/#\/move\/overview\/2026-06-24$/);
+  await expect(page).toHaveTitle('Wed, Jun 24 · Move · Lifestyle Assistant');
+  await expect(page.locator('main h1')).toHaveText('Wed, Jun 24');
+  await expect(page.locator('.hero-past-badge')).toBeVisible();
+  await expect(page.locator('[data-view-day="2026-06-24"]')).toHaveClass(/is-selected/);
+
+  await page.locator('#act-date-pick').fill('2026-06-20');
+  await expect(page).toHaveURL(/#\/move\/overview\/2026-06-20$/);
+  await expect(week.locator('h3')).toContainText('Week of Mon, Jun 15');
+
+  await page.locator('.act-hero-actions a[href="#/move/overview"]').click();
+  await expect(page.locator('.hero-past-badge')).toHaveCount(0);
+  await expect(page.locator('main h1')).toHaveText('Good evening, Alex');
+});
+
+test('the steps dialog adds, sets and clears steps, and moves between days', async ({ page, server }) => {
+  await openRoute(page, 'move/overview');
+  await page.locator('#act-today-ring').click();
+  const dialog = page.locator('#stamp-modal');
+  await expect(dialog.locator('h2')).toHaveText('Log steps for Today');
+  await expect(page.locator('#steps-modal-next')).toBeDisabled();
+
+  await dialog.locator('[data-add="500"]').click();
+  await dialog.locator('[data-add="1000"]').click();
+  await expect(page.locator('#steps-quick-input')).toHaveValue('1500');
+  await expect(page.locator('#steps-modal-preview')).toContainText('21% of 7,000 goal');
+
+  await page.locator('#steps-modal-prev').click();
+  await expect(dialog.locator('h2')).toHaveText('Steps for Yesterday');
+  await page.locator('#steps-modal-next').click();
+  await expect(dialog.locator('h2')).toHaveText('Log steps for Today');
+
+  await dialog.locator('[data-set="5000"]').click();
+  await expect(page.locator('#toasts')).toContainText('Saved 5,000 steps');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.act-hero-count')).toHaveText('5,000');
+  await expect.poll(() => server.entry(TODAY)).toEqual({ steps: 5000 });
+
+  await page.locator('#act-today-btn').click();
+  await expect(dialog.locator('h2')).toHaveText('Steps for Today');
+  await page.locator('#steps-modal-clear').click();
+  await expect(page.locator('#toasts')).toContainText('Cleared steps for Today');
+  await expect(page.locator('.act-hero-count')).toHaveText('—');
+  await expect.poll(async () => (await server.entry(TODAY))?.steps ?? null).toBeNull();
+});
+
+test('#/move/log/<date> opens the steps dialog for that day, and Close leaves it unchanged', async ({ page }) => {
+  await openRoute(page, `move/log/${YESTERDAY}`);
+  const dialog = page.locator('#stamp-modal');
+  await expect(dialog.locator('h2')).toHaveText('Steps for Yesterday');
+  await expect(page.locator('main h1')).toHaveText('Yesterday');
+  const before = await page.locator('#steps-quick-input').inputValue();
+  await page.locator('#steps-modal-cancel').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.act-hero-count')).toHaveText(Number(before).toLocaleString('en-US'));
+});
+
+test('the calendar moves between months and opens a day on the overview', async ({ page }) => {
+  await openRoute(page, 'move/trends');
+  const cal = page.locator('[data-collapsible="move.trends.calendar"]');
+  await expect(cal.locator('h3')).toContainText('June 2026');
+  await expect(page.locator('#act-cal-next')).toBeDisabled();
+  await expect(cal.locator('.act-cal-cell.is-today')).toHaveAttribute('data-cal-day', TODAY);
+
+  await page.locator('#act-cal-prev').click();
+  await expect(cal.locator('h3')).toContainText('May 2026');
+  await expect(cal.locator('[data-cal-day="2026-05-01"]')).toBeVisible();
+  await page.locator('#act-cal-today').click();
+  await expect(cal.locator('h3')).toContainText('June 2026');
+
+  await cal.locator('[data-cal-day="2026-06-15"]').click();
+  await expect(page).toHaveURL(/#\/move\/overview\/2026-06-15$/);
+  await expect(page.locator('main h1')).toHaveText('Mon, Jun 15');
+});
+
+test('trends change range and the best day record opens that day', async ({ page }) => {
+  await openRoute(page, 'move/trends');
+  const ranges = page.locator('main .page-head .ranges');
+  await expect(ranges.locator('button.active')).toHaveText('12 weeks');
+  await expect(page.locator('#c-act-weekly svg').first()).toBeVisible();
+  await expect(page.locator('#c-act-daily svg').first()).toBeVisible();
+
+  await ranges.locator('button[data-r="1w"]').click();
+  await expect(ranges.locator('button.active')).toHaveText('1 week');
+  await expect(page.locator('main')).toContainText('Mon, Jun 29 → Tue, Jun 30');
+  const records = page.locator('[data-collapsible="move.trends.records"]');
+  await expect(records).toContainText('1 week');
+
+  await ranges.locator('button[data-r="all"]').click();
+  await expect(records).toContainText('All-time steps');
+  const best = records.locator('a.act-record-row').first();
+  const href = await best.getAttribute('href');
+  expect(href).toMatch(/^#\/move\/overview\/\d{4}-\d{2}-\d{2}$/);
+  await best.click();
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
+});
+
+test('Move goals saves to the server, and resets to the defaults', async ({ page, server }) => {
+  const objectives = async () =>
+    (await (await fetch(`${server.baseURL}/api/v1/settings`)).json()).settings.objectives?.steps ?? null;
+  await openRoute(page, 'settings/move');
+  const form = page.locator('form#act-goals');
+
+  // The switch's input is visually hidden: click its label, as a person would.
+  await page.locator('label.rem-toggle', { has: page.locator('#act-show-dist') }).click();
+  await expect(page.locator('#act-show-dist')).not.toBeChecked();
+  await expect(page.locator('#act-dist-options')).toHaveAttribute('hidden');
+  await form.locator('[name="dailyGoal"]').fill('8000');
+  await page.locator('#act-sync-7x').click();
+  await expect(page.locator('#act-weekly-steps')).toHaveValue('56000');
+  await form.locator('label.seg-opt', { hasText: /^4$/ }).click();
+  await expect(form.locator('[name="activeDaysPerWeek"][value="4"]')).toBeChecked();
+  await form.locator('button[type=submit]').click();
+  await expect(page.locator('#toasts')).toContainText('Move goals saved');
+  await expect
+    .poll(objectives)
+    .toMatchObject({ goal: 8000, weeklySteps: 56000, activeDaysPerWeek: 4, showDistance: false });
+  await expect(page.locator('#act-dist-options')).toHaveAttribute('hidden');
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#reset').click();
+  await expect(page.locator('#toasts')).toContainText('Move goals reset');
+  await expect(form.locator('[name="dailyGoal"]')).toHaveValue('7000');
+  await expect(page.locator('#act-dist-options')).not.toHaveAttribute('hidden');
+  // A reset removes the stored Move goals, so the defaults apply again.
+  await expect.poll(objectives).toBeNull();
+});
+
+test('the home page shows Move today and this week, and its heatmap opens a day', async ({ page }) => {
+  await openRoute(page, 'home');
+  const card = page.locator('.cat-card[data-category="activity"]');
+  await expect(card).toContainText('Today');
+  await expect(card).toContainText('/ 49k');
+
+  await page.locator('[data-home-view="summary"]').click();
+  const cell = page.locator('#home-summary-activity rect[data-day="2026-06-15"]');
+  await expect(cell).toHaveClass(/act-hm-/);
+  await cell.click();
+  await expect(page).toHaveURL(/#\/move\/overview\/2026-06-15$/);
+});
