@@ -5,31 +5,37 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './src/server/index.js';
 import { createConfig, validateConfig } from './src/server/config.js';
+import { createLogger } from './src/server/log.js';
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // Validate before opening the database, so a misconfiguration fails loudly and touches nothing.
-  const { errors, warnings } = validateConfig(createConfig());
-  for (const w of warnings) console.warn(`Warning: ${w}`);
+  const startConfig = createConfig();
+  const { errors, warnings } = validateConfig(startConfig);
+  // An invalid LOG_LEVEL or LOG_FORMAT is one of the errors, so report them with the defaults.
+  const log = errors.length
+    ? createLogger()
+    : createLogger({ level: startConfig.logLevel, format: startConfig.logFormat });
+  for (const w of warnings) log.warn(w);
   if (errors.length) {
-    for (const e of errors) console.error(`Configuration error: ${e}`);
+    for (const e of errors) log.error(`Configuration error: ${e}`);
     process.exit(1);
   }
 
-  const { server, config, legacyDbMigration, migration, close } = createApp();
+  const { server, config, legacyDbMigration, migration, close } = createApp({ logger: log });
 
   server.listen(config.port, config.host, () => {
-    console.log(
+    log.info(
       `Lifestyle Assistant v${config.appVersion} running at http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`,
     );
-    console.log(`SQLite database: ${config.dbFile}`);
-    console.log(`API Bearer auth: ${config.apiToken ? 'enabled' : 'disabled (set API_TOKEN to enable)'}`);
+    log.info(`SQLite database: ${config.dbFile}`);
+    log.info(`API Bearer auth: ${config.apiToken ? 'enabled' : 'disabled (set API_TOKEN to enable)'}`);
     if (legacyDbMigration?.migrated) {
-      console.log(
+      log.info(
         `Migrated ${legacyDbMigration.importedEntries} entries and ${legacyDbMigration.importedSettings} settings section(s) from legacy habits.db (${legacyDbMigration.mode})`,
       );
     }
     if (migration.migrated) {
-      console.log(
+      log.info(
         `Migrated ${migration.importedEntries} entries from legacy data.json (backup saved in ${config.backupDir})`,
       );
     }

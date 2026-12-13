@@ -10,9 +10,11 @@ import { createEventHub } from './events.js';
 import { applyCorsHeaders, sendJson, sendText } from './middleware.js';
 import { HttpError } from './errors.js';
 import { createApiRouter, isValidLegacyDoc } from './router.js';
+import { createLogger } from './log.js';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
 /** @import { ConfigOverrides } from './config.js' */
+/** @import { Logger } from './log.js' */
 
 /** @type {Record<string, string>} */
 const MIME = {
@@ -90,10 +92,11 @@ function serveStatic(req, res, url, publicDir) {
  * Expected failures keep their status and message; anything else is logged and masked as a generic 500.
  * @param {ServerResponse} res
  * @param {unknown} err
+ * @param {Logger} log
  */
-function sendApiError(res, err) {
+function sendApiError(res, err, log) {
   const expected = err instanceof HttpError;
-  if (!expected) console.error(err);
+  if (!expected) log.error('Unexpected error while handling an API request', { err });
   if (res.headersSent) {
     res.destroy();
     return;
@@ -103,11 +106,29 @@ function sendApiError(res, err) {
 }
 
 /**
+ * Logs one `debug` line when the response is finished: method, path (without the query), status and duration.
+ * Never the body or the headers.
+ * @param {IncomingMessage} req
+ * @param {ServerResponse} res
+ * @param {URL} url
+ * @param {Logger} log
+ */
+function logRequest(req, res, url, log) {
+  const start = process.hrtime.bigint();
+  res.once('close', () => {
+    const durationMs = Number((process.hrtime.bigint() - start) / 1000n) / 1000;
+    log.debug('API request', { method: req.method, path: url.pathname, status: res.statusCode, durationMs });
+  });
+}
+
+/**
  * Opens the database, runs the start-up migrations and creates the HTTP server, without listening yet.
- * @param {ConfigOverrides & { heartbeatMs?: number }} [overrides] `heartbeatMs`: SSE keep-alive interval.
+ * @param {ConfigOverrides & { heartbeatMs?: number, logger?: Logger }} [overrides] `heartbeatMs`: SSE keep-alive
+ *   interval. `logger`: replaces the logger built from `logLevel` and `logFormat`.
  */
 export function createApp(overrides = {}) {
   const config = createConfig(overrides);
+  const log = overrides.logger ?? createLogger({ level: config.logLevel, format: config.logFormat });
   const db = openDatabase(config.dbFile);
   const repo = createRepository(db);
   const legacyDbMigration = migrateFromLegacyDbIfNeeded(repo, {
@@ -119,7 +140,7 @@ export function createApp(overrides = {}) {
     backupDir: config.backupDir,
   });
   const events = createEventHub({ heartbeatMs: overrides.heartbeatMs });
-  const handleApi = createApiRouter({ repo, events, config });
+  const handleApi = createApiRouter({ repo, events, config, log });
 
   const server = http.createServer(async (req, res) => {
     applyCorsHeaders(req, res, config);
@@ -133,10 +154,11 @@ export function createApp(overrides = {}) {
     }
 
     if (url.pathname.startsWith('/api/')) {
+      if (log.isEnabled('debug')) logRequest(req, res, url, log);
       try {
         await handleApi(req, res, url);
       } catch (err) {
-        sendApiError(res, err);
+        sendApiError(res, err, log);
       }
       return;
     }
@@ -172,7 +194,7 @@ export function createApp(overrides = {}) {
     });
   }
 
-  return { server, db, repo, config, events, legacyDbMigration, migration, close };
+  return { server, db, repo, config, log, events, legacyDbMigration, migration, close };
 }
 
 export { isValidLegacyDoc };

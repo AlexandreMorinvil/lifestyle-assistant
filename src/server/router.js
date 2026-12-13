@@ -10,6 +10,7 @@ import { readJsonBody, sendJson, verifyBearerToken } from './middleware.js';
 /** @import { Config } from './config.js' */
 /** @import { EventHub } from './events.js' */
 /** @import { Repository } from './storage/repository.js' */
+/** @import { Logger } from './log.js' */
 
 /** @type {Set<string | undefined>} */
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH']);
@@ -49,10 +50,10 @@ function isJsonRequest(req) {
 /**
  * Builds the handler for every `/api/` request. It throws HttpError for expected failures; the caller turns
  * errors into responses.
- * @param {{ repo: Repository, events: EventHub, config: Config }} deps
+ * @param {{ repo: Repository, events: EventHub, config: Config, log: Logger }} deps
  * @returns {(req: IncomingMessage, res: ServerResponse, url: URL) => Promise<void>}
  */
-export function createApiRouter({ repo, events, config }) {
+export function createApiRouter({ repo, events, config, log }) {
   /**
    * Runs after a committed write: takes the daily backup and notifies connected clients.
    * @param {number} rev
@@ -108,7 +109,7 @@ export function createApiRouter({ repo, events, config }) {
     // --- Atomic Multi-Device Sync ---
     if (pathname === '/api/v1/sync' && method === 'POST') {
       const body = await readJsonBody(req, config.maxBodyBytes);
-      const result = processSync(repo, body);
+      const result = processSync(repo, body, { log });
       if (result.anyChange) {
         afterWrite(result.serverRev, req);
       }
@@ -216,7 +217,7 @@ export function createApiRouter({ repo, events, config }) {
         try {
           backup = backupBeforeReplace(repo, { backupDir: config.backupDir });
         } catch (err) {
-          console.error('Pre-import backup failed:', err);
+          log.error('Pre-import backup failed', { err });
           throw new HttpError(500, 'Could not back up the current data, so the import was cancelled');
         }
       }

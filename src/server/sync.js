@@ -2,18 +2,21 @@
 import { isValidDateKey } from '../../public/shared/dates.js';
 import { ValidationError } from './errors.js';
 import { toEntryDto, toSettingsDto } from './dto.js';
+import { createLogger } from './log.js';
 
 /** @import { Repository } from './storage/repository.js' */
 /** @import { SyncResponse } from '../../public/shared/types.js' */
+/** @import { Logger } from './log.js' */
 
 /**
  * Atomically applies a batch of client outbox mutations (idempotently via mutation.id)
  * and returns all entry & settings changes strictly newer than `lastSyncedRev`.
  * @param {Repository} repo
  * @param {Record<string, any>} [payload] Parsed request body (see SyncRequest); validated here.
+ * @param {{ log?: Logger }} [options] `log` receives unexpected mutation errors.
  * @returns {SyncResponse & { anyChange: boolean }} `anyChange` tells whether any mutation changed data.
  */
-export function processSync(repo, payload = {}) {
+export function processSync(repo, payload = {}, { log = createLogger() } = {}) {
   const clientId =
     typeof payload.clientId === 'string' && payload.clientId.trim()
       ? payload.clientId.trim().slice(0, 128)
@@ -67,7 +70,7 @@ export function processSync(repo, payload = {}) {
         if (err instanceof ValidationError) {
           rejectedMutations.push({ id: m.id, error: err.message });
         } else {
-          console.error(`Sync mutation ${m.id} failed:`, err);
+          log.error('Sync mutation failed', { mutationId: m.id, err });
           rejectedMutations.push({ id: m.id, error: 'Internal server error' });
         }
       }
