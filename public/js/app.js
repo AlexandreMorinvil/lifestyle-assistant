@@ -2,7 +2,7 @@
 // Startup: opens the local store, wires the live updates, the theme, the sidebar and the Android app, then routes.
 import { load, refreshStateFromStore, store } from './core/data.js';
 import { isValidDateKey } from './core/dates.js';
-import { bindView, esc, main } from './core/dom.js';
+import { bindView, html, main, setHtml } from './core/dom.js';
 import { loadPrefs } from './core/prefs.js';
 import { READ_ONLY_VIEWS, ROUTES, currentRoute, route, setupResizeRerender } from './core/router.js';
 import { state } from './core/state.js';
@@ -84,5 +84,8 @@ load()
     checkPendingNativeAction();
   })
   .catch((err) => {
-    main.innerHTML = `<div class="card"><h2>${ico('alert')} Could not initialize local store</h2><p>${esc(err.message)}</p></div>`;
+    setHtml(
+      main,
+      html`<div class="card"><h2>${ico('alert')} Could not initialize local store</h2><p>${err.message}</p></div>`,
+    );
   });
