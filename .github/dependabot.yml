@@ -19,7 +19,7 @@ updates:
       capacitor:
         update-types: [minor, patch]
     ignore:
-      # Capacitor majors are upgraded by hand, one at a time, in plan step 09 (decision D10).
+      # Upgrade Capacitor majors together with the Android toolchain using the migration guide.
       - dependency-name: '@capacitor/*'
         update-types: [version-update:semver-major]
 
