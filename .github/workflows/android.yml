@@ -6,12 +6,14 @@ on:
   pull_request:
     paths:
       - 'mobile/**'
+      - 'tests/fixtures/reminders/**'
       - 'public/**'
       - '.github/workflows/android.yml'
   push:
     branches: [main]
     paths:
       - 'mobile/**'
+      - 'tests/fixtures/reminders/**'
       - 'public/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
@@ -50,9 +52,9 @@ jobs:
         working-directory: mobile
         run: npx cap sync android
 
-      - name: Build the debug APK and run the unit tests
+      - name: Build the debug APK, lint and run the unit tests
         working-directory: mobile/android
-        run: ./gradlew assembleDebug testDebugUnitTest --no-daemon
+        run: ./gradlew assembleDebug testDebugUnitTest lintDebug --no-daemon
 
       - name: Upload the debug APK
         uses: actions/upload-artifact@v4
