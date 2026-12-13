@@ -5,7 +5,7 @@ import * as I from '../../../shared/insights.js';
 import * as S from '../../../shared/stats.js';
 import { hideTooltip, ring, showTooltip } from '../../charts.js';
 import { dashboardHash, entries, isLogged, saveEntries } from '../../core/data.js';
-import { clockTime, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
+import { clockTime, dayHeading, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
 import { esc, main } from '../../core/dom.js';
 import { isCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
@@ -68,12 +68,7 @@ export function renderDashboard(dateKey) {
   const yesterday = S.addDays(today, -1);
   const prevDay = S.addDays(viewDate, -1);
   const nextDay = S.addDays(viewDate, 1);
-  const pastHeading =
-    viewDate === yesterday
-      ? 'Yesterday'
-      : viewDate === S.addDays(today, -2)
-        ? 'Day before yesterday'
-        : shortDate(viewDate);
+  const pastHeading = dayHeading(viewDate, today);
   const pastMessage = hasDayData
     ? 'You are viewing a previously logged day — statistics below are calculated as of this date. You can still edit or use assisted fill to update it.'
     : 'You are viewing a past day (not logged yet) — statistics below are calculated as of this date. You can still edit or use assisted fill to fill it in.';

@@ -5,7 +5,7 @@ import * as I from '../../../shared/insights.js';
 import * as S from '../../../shared/stats.js';
 import { ring } from '../../charts.js';
 import { activityOverviewHash, entries } from '../../core/data.js';
-import { isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
+import { dayHeading, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
 import { esc, main } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
@@ -51,15 +51,9 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   const name = state.settings.profile.name;
   const hour = new Date().getHours();
   const greet = I.greeting(hour, name);
-  const yesterday = S.addDays(today, -1);
   const prevDay = S.addDays(viewDate, -1);
   const nextDay = S.addDays(viewDate, 1);
-  const pastHeading =
-    viewDate === yesterday
-      ? 'Yesterday'
-      : viewDate === S.addDays(today, -2)
-        ? 'Day before yesterday'
-        : shortDate(viewDate);
+  const pastHeading = dayHeading(viewDate, today);
   const pastMessage =
     daySteps != null
       ? 'You are viewing a previously logged day — you can still update its steps or navigate to another date.'

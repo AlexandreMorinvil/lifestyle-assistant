@@ -2,7 +2,7 @@
 // The Sleep daily log form (#/log/<date>).
 import * as S from '../../../shared/stats.js';
 import { dashboardHash, entries, isLogged, saveEntries } from '../../core/data.js';
-import { isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
+import { dayHeading, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
 import { esc, main } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { radio } from '../../ui/forms.js';
@@ -20,19 +20,12 @@ export function renderLog(key) {
   const v = (k) => esc(e[k] ?? '');
   const today = todayKey();
   const isToday = key === today;
-  const dayHeading = isToday
-    ? 'Today'
-    : key === S.addDays(today, -1)
-      ? 'Yesterday'
-      : key === S.addDays(today, -2)
-        ? 'Day before yesterday'
-        : shortDate(key);
   const logged = S.hasNightLog(entries(), key) || isLogged(key);
 
   main.innerHTML = `
   <div class="log-head">
     <a class="btn" href="#/log/${prev}" title="Previous day">←</a>
-    <div class="log-title"><h1>${dayHeading}</h1><input type="date" id="pick" value="${key}" max="${today}"></div>
+    <div class="log-title"><h1>${dayHeading(key, today)}</h1><input type="date" id="pick" value="${key}" max="${today}"></div>
     <a class="btn ${key >= today ? 'disabled' : ''}" href="#/log/${next}" title="Next day">→</a>
   </div>
   <p class="muted center">${longDate(key)} ${logged ? '· <span class="saved-tag">saved</span>' : '· not logged yet'} · <a href="#/assist/${key}" class="assist-inline-link">${ico('sparkles')} Assisted fill</a> · <a href="${dashboardHash(key)}" class="assist-inline-link">View on dashboard</a></p>
