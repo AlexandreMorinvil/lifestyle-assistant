@@ -41,13 +41,6 @@
   background: var(--bg);
   box-shadow: none;
 }
-.streak-summary {
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
-}
-.streak-summary[hidden] {
-  display: none;
-}
 .hero.hero-split {
   display: flex;
   align-items: stretch;
@@ -157,22 +150,6 @@
     0 14px 32px rgba(5, 150, 105, 0.52),
     inset 0 1px 0 rgba(255, 255, 255, 0.44);
 }
-/* activity quick steps mode */
-.quick-stamp-activity {
-  background:
-    radial-gradient(circle at 84% 18%, rgba(254, 202, 202, 0.38) 0%, rgba(254, 202, 202, 0) 48%),
-    radial-gradient(circle at 16% 86%, rgba(248, 113, 113, 0.3) 0%, rgba(248, 113, 113, 0) 52%),
-    linear-gradient(135deg, #88131d 0%, #b31d2b 56%, #d42d3d 100%);
-  border-color: rgba(254, 202, 202, 0.4);
-  box-shadow:
-    0 10px 26px rgba(136, 19, 29, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.32);
-}
-.quick-stamp-activity:hover {
-  box-shadow:
-    0 14px 32px rgba(136, 19, 29, 0.54),
-    inset 0 1px 0 rgba(255, 255, 255, 0.42);
-}
 /* starry night mode */
 .quick-stamp-sleep {
   background:
@@ -238,53 +215,10 @@
   font-weight: 500;
   margin: 0.6em 0 1em;
 }
-/* status chips */
-.chips {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 8px;
-}
-.chip {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto;
-  column-gap: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border-left: 4px solid var(--border);
-  background: var(--accent-soft);
-}
-.chip-icon {
-  grid-row: span 2;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.15rem;
-  color: var(--accent);
-  align-self: center;
-}
-.chip-main {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-}
-.chip-main b {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.chip-label {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-.chip-status {
-  font-size: 0.75rem;
-  font-weight: 600;
-}
+/* status colours */
 .st-perfect {
   border-left-color: var(--perfect);
 }
-.st-perfect .chip-status,
 .tile.st-perfect small,
 .t-perfect {
   color: var(--perfect);
@@ -292,7 +226,6 @@
 .st-ideal {
   border-left-color: var(--ideal);
 }
-.st-ideal .chip-status,
 .tile.st-ideal small,
 .t-ideal {
   color: var(--ideal);
@@ -300,7 +233,6 @@
 .st-goal {
   border-left-color: var(--goal);
 }
-.st-goal .chip-status,
 .tile.st-goal small,
 .t-goal {
   color: var(--goal);
@@ -308,7 +240,6 @@
 .st-warning {
   border-left-color: var(--warning);
 }
-.st-warning .chip-status,
 .tile.st-warning small,
 .t-warning {
   color: var(--warning);
@@ -316,16 +247,12 @@
 .st-critical {
   border-left-color: var(--critical);
 }
-.st-critical .chip-status,
 .tile.st-critical small,
 .t-critical {
   color: var(--critical);
 }
 .t-severe {
   color: var(--severe);
-}
-.st-none .chip-status {
-  color: var(--muted);
 }
 .glance-extra {
   display: flex;
@@ -795,9 +722,6 @@
   grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
   gap: 16px;
   margin: 16px 0;
-}
-.log-grid-single {
-  grid-template-columns: 1fr;
 }
 fieldset.card.log-tonight {
   background: color-mix(in srgb, var(--muted) 10%, var(--bg));

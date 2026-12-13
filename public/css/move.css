@@ -1,18 +1,5 @@
 /* Move category (public/js/categories/move). */
 
-.activity-goal-bar {
-  margin-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.activity-goal-bar-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  font-variant-numeric: tabular-nums;
-}
 .steps-modal-group {
   margin-top: 14px;
   display: flex;
@@ -181,23 +168,6 @@
   fill: rgba(255, 255, 255, 0.82);
 }
 /* Mon–Sun Week Card */
-.act-week-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-.act-week-title {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-}
-.act-week-title h3 {
-  margin: 0;
-}
 .act-week-nav {
   display: inline-flex;
   align-items: center;
@@ -555,18 +525,6 @@ a.act-record-row:hover {
   font-size: 0.98rem;
 }
 /* Monthly Calendar */
-.act-cal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-.act-cal-head h3 {
-  margin: 0;
-  font-size: 1.15rem;
-}
 .act-cal-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
