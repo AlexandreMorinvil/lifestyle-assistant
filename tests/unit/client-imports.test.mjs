@@ -1,5 +1,6 @@
 // Structure rules for the web client's ES modules (Plan step 07): no import cycles, imports that only point down the
-// layers (app.js → core/router → views and categories → ui → core → shared), relative paths only (Capacitor serves
+// layers (app.js → core/router → views and categories → ui → core → shared; only a page group's routes.js, such as
+// views/settings/routes.js, imports the pages next to it), relative paths only (Capacitor serves
 // public/ as files), and a `// @ts-check` header on every module of the new folders.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -101,7 +102,12 @@ function layerViolation(file, dep) {
     return 'ui/ widgets do not import pages or the router';
   }
   if (isUnder(file, 'js/views') && isUnder(dep, 'js/views')) {
-    return 'views do not import other views: move the shared code into ui/ or core/';
+    // A page group's routes.js (views/settings/routes.js) picks one of the pages next to it.
+    const folder = path.posix.dirname(file);
+    const isGroupRouter = folder !== 'js/views' && path.posix.basename(file) === 'routes.js';
+    if (!isGroupRouter || path.posix.dirname(dep) !== folder) {
+      return 'views do not import other views: move the shared code into ui/ or core/';
+    }
   }
   if (isUnder(file, 'js/categories')) {
     const category = file.split('/')[2];

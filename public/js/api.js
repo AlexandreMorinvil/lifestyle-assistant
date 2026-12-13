@@ -52,6 +52,7 @@ export async function apiRequest(path, { method = 'GET', body, config = null, si
   return data;
 }
 
+/** @param {{ serverUrl?: string, apiToken?: string } | null} [overrideConfig] Settings to test instead of the saved ones. */
 export function checkHealth(overrideConfig = null) {
   return apiRequest('/api/v1/health', { config: overrideConfig });
 }
