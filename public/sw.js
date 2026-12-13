@@ -1,7 +1,7 @@
 // Offline app-shell Service Worker for PWA use (API requests always bypass cache).
 // Written by `npm run sync-version`: the app version plus a hash of the SHELL_ASSETS files. Never edit it by hand;
 // after changing or adding a client file, list it below and run the script (tests/unit/sw-assets.test.mjs checks).
-const CACHE_NAME = 'lifestyle-assistant-shell-v2.1.0-e906b6e1';
+const CACHE_NAME = 'lifestyle-assistant-shell-v2.1.0-60981429';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -37,6 +37,8 @@ const SHELL_ASSETS = [
   './js/ui/forms.js',
   './js/ui/android-permissions.js',
   './js/ui/status-badges.js',
+  './js/categories/registry.js',
+  './js/categories/sleep/index.js',
   './js/categories/sleep/metrics.js',
   './js/categories/sleep/heatmap.js',
   './js/categories/sleep/glance.js',
@@ -50,13 +52,13 @@ const SHELL_ASSETS = [
   './js/categories/sleep/objectives.js',
   './js/categories/sleep/settings.js',
   './js/categories/sleep/reminders-settings.js',
+  './js/categories/move/index.js',
   './js/categories/move/metrics.js',
   './js/categories/move/heatmap.js',
   './js/categories/move/steps-modal.js',
   './js/categories/move/overview.js',
   './js/categories/move/trends.js',
   './js/categories/move/goals.js',
-  './js/categories/move/routes.js',
   './js/views/home.js',
   './js/views/profile.js',
   './js/views/data.js',
@@ -72,6 +74,7 @@ const SHELL_ASSETS = [
   './js/sync.js',
   './js/reminders.js',
   './js/permissions.js',
+  './shared/categories.js',
   './shared/dates.js',
   './shared/stats.js',
   './shared/activity.js',

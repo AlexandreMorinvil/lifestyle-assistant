@@ -1,6 +1,6 @@
 // @ts-check
 import { isValidDateKey } from '../../../public/shared/dates.js';
-import { SLEEP_FIELDS } from '../../../public/shared/stats.js';
+import { categoryManagedFields } from '../../../public/shared/categories.js';
 import { ValidationError } from '../errors.js';
 
 /** @import { DatabaseSync } from 'node:sqlite' */
@@ -21,7 +21,7 @@ import { ValidationError } from '../errors.js';
 
 /** @typedef {ReturnType<typeof createRepository>} Repository */
 
-const ALL_MANAGED_SLEEP_FIELDS = [...SLEEP_FIELDS, 'napHours', 'screenInBedPending'];
+const FORBIDDEN_FIELD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**
  * Any parseable date string as a canonical ISO 8601 UTC timestamp; `fallback` (now) otherwise.
@@ -348,16 +348,53 @@ export function createRepository(db) {
   }
 
   /**
-   * Clears managed sleep fields for a date while preserving archived non-sleep fields.
-   * Marks the row soft-deleted if no fields remain.
+   * Clears the given entry fields for a date while preserving all other fields. Marks the row soft-deleted if no
+   * fields remain.
+   * @param {string} dateKey
+   * @param {readonly string[]} fields
+   * @param {unknown} [clientUpdatedAt]
+   * @param {WriteOptions} [options]
+   * @returns {{ changed: boolean, entry: StoredEntry | null }}
+   */
+  function deleteEntryFields(dateKey, fields, clientUpdatedAt, { force = false, rev = null } = {}) {
+    if (!Array.isArray(fields) || fields.length === 0) {
+      throw new ValidationError('Fields to delete must be a non-empty list');
+    }
+    /** @type {Record<string, null>} */
+    const clearPatch = {};
+    for (const f of fields) {
+      if (typeof f !== 'string' || !f.trim() || FORBIDDEN_FIELD_KEYS.has(f)) {
+        throw new ValidationError(`Invalid field name: ${f}`);
+      }
+      clearPatch[f] = null;
+    }
+    return patchEntryFields(dateKey, clearPatch, clientUpdatedAt, { force, rev });
+  }
+
+  /**
+   * Clears all managed fields (active and legacy) of one category for a date while preserving other categories and
+   * archived fields. Marks the row soft-deleted if no fields remain.
+   * @param {string} dateKey
+   * @param {string} [categoryId]
+   * @param {unknown} [clientUpdatedAt]
+   * @param {WriteOptions} [options]
+   * @returns {{ changed: boolean, entry: StoredEntry | null }}
+   */
+  function deleteEntryCategory(dateKey, categoryId = 'sleep', clientUpdatedAt, { force = false, rev = null } = {}) {
+    const fields = categoryManagedFields(categoryId);
+    if (!fields) throw new ValidationError(`Unknown category: ${categoryId}`);
+    return deleteEntryFields(dateKey, fields, clientUpdatedAt, { force, rev });
+  }
+
+  /**
+   * Backwards-compatible alias for `deleteEntryCategory(dateKey, 'sleep', …)`.
    * @param {string} dateKey
    * @param {unknown} [clientUpdatedAt]
    * @param {WriteOptions} [options]
    * @returns {{ changed: boolean, entry: StoredEntry | null }}
    */
-  function deleteEntrySleepFields(dateKey, clientUpdatedAt, { force = false, rev = null } = {}) {
-    const clearPatch = Object.fromEntries(ALL_MANAGED_SLEEP_FIELDS.map((f) => [f, null]));
-    return patchEntryFields(dateKey, clearPatch, clientUpdatedAt, { force, rev });
+  function deleteEntrySleepFields(dateKey, clientUpdatedAt, options = {}) {
+    return deleteEntryCategory(dateKey, 'sleep', clientUpdatedAt, options);
   }
 
   /**
@@ -609,6 +646,8 @@ export function createRepository(db) {
     getFullSettingsObject,
     getFullDocument,
     patchEntryFields,
+    deleteEntryFields,
+    deleteEntryCategory,
     deleteEntrySleepFields,
     patchSettings,
     importDocument,

@@ -65,15 +65,32 @@ export function patchEntry({ req, params, body, ctx }) {
 }
 
 /**
- * `DELETE /api/v1/entries/:dateKey`. Clears only the **sleep** fields of the day; other fields (steps, archived
- * fields) stay, and the entry is marked deleted only when nothing is left. Step 10 of the improvement plan makes
- * this per category.
+ * `DELETE /api/v1/entries/:dateKey`. Clears one category's fields (`?category=<id>`) or specific fields
+ * (`?fields=a,b`). Calling without either parameter clears `sleep` fields (deprecated, kept for backwards
+ * compatibility). Other fields stay, and the entry is marked deleted only when nothing is left.
  * @param {HandlerArgs} args
  */
 export function deleteEntry({ req, url, params, ctx }) {
   const dateKey = dateKeyParam(params);
   const clientUpdatedAt = url.searchParams.get('clientUpdatedAt') || undefined;
-  const result = ctx.repo.deleteEntrySleepFields(dateKey, clientUpdatedAt);
+  const hasCategory = url.searchParams.has('category');
+  const hasFields = url.searchParams.has('fields');
+  if (hasCategory && hasFields) {
+    throw new ValidationError('Specify either category or fields, not both');
+  }
+  let result;
+  if (hasFields) {
+    const raw = url.searchParams.get('fields') ?? '';
+    const fields = raw
+      .split(',')
+      .map((f) => f.trim())
+      .filter(Boolean);
+    if (!fields.length) throw new ValidationError('Invalid fields parameter');
+    result = ctx.repo.deleteEntryFields(dateKey, fields, clientUpdatedAt);
+  } else {
+    const category = hasCategory ? (url.searchParams.get('category') ?? '') : 'sleep';
+    result = ctx.repo.deleteEntryCategory(dateKey, category, clientUpdatedAt);
+  }
   if (result.changed && result.entry) ctx.afterWrite(result.entry.rev, req);
   return {
     ok: true,

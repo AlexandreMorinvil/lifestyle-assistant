@@ -215,12 +215,26 @@ paths:
           $ref: '#/components/responses/InternalError'
     delete:
       operationId: deleteEntry
-      summary: Clear the sleep fields of one day
+      summary: Clear one category's fields or specific fields of one day
       description: >
-        Clears only the **sleep** fields (bedtime, wake, naps, screen time, notes…). Other fields, such as `steps`
-        and fields archived from older versions, are kept. The entry is marked deleted (`deletedAt`) only when no
-        field is left.
+        Clears all managed fields of a category (`category=sleep`, `category=move`, …) or a comma-separated list of
+        specific fields (`fields=a,b`). Other fields and archived fields from older versions are kept. The entry is
+        marked deleted (`deletedAt`) only when no field is left.
+
+
+        **Deprecated:** omitting both `category` and `fields` clears the `sleep` category for backwards
+        compatibility. Pass `category=sleep` explicitly instead.
       parameters:
+        - name: category
+          in: query
+          description: Category id whose fields to clear (for example `sleep` or `move`). Mutually exclusive with `fields`.
+          schema:
+            type: string
+        - name: fields
+          in: query
+          description: Comma-separated entry field names to clear. Mutually exclusive with `category`.
+          schema:
+            type: string
         - name: clientUpdatedAt
           in: query
           description: When the deletion was made on the client; now when missing.
@@ -591,10 +605,19 @@ components:
           enum: [entry.patch, entry.delete, settings.patch]
         dateKey:
           $ref: '#/components/schemas/DateKey'
+        category:
+          type: string
+          description: >
+            For `entry.delete`, the category id whose fields to clear (for example `sleep` or `move`). Omitting both
+            `category` and `fields` clears `sleep` (deprecated).
         fields:
-          type: object
-          additionalProperties: true
-          description: For `entry.patch`, the entry fields to set; `null` clears a field.
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: array
+              items:
+                type: string
+          description: For `entry.patch`, a map of entry fields to set (`null` clears a field). For `entry.delete`, an optional list of field names to clear.
         sections:
           type: object
           additionalProperties: true

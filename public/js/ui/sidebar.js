@@ -1,8 +1,53 @@
 // @ts-check
-// The navigation sidebar: open and close, the active link, and the touch swipe that drags it in and out.
+// The navigation sidebar: category links, open and close, the active link, and the touch swipe that drags it in and out.
+import { html, setHtml } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { hasScrolledHorizontalAncestor } from './gestures.js';
+import { ico } from './icons.js';
 import { syncModalScrollLock } from './modal.js';
+
+/**
+ * @typedef {object} SidebarCategoryItem
+ * @property {string} id
+ * @property {string} name
+ * @property {string} description
+ * @property {string} icon
+ * @property {string} href
+ * @property {string} [accent]
+ */
+
+/**
+ * Builds the Categories section of the sidebar from the active category registry.
+ * @param {readonly SidebarCategoryItem[]} categoryItems
+ */
+export function renderSidebarCategories(categoryItems) {
+  const container = document.getElementById('sidebar-categories');
+  if (!container) return;
+  setHtml(
+    container,
+    html`
+      <div class="sidebar-section-label">Categories</div>
+      <a href="#/home" class="sidebar-item" data-sidebar-route="home">
+        <span class="sidebar-item-ico">${ico('grid')}</span>
+        <span class="sidebar-item-text"><strong>Home</strong><small>All categories</small></span>
+      </a>
+      ${categoryItems.map(
+        (c) => html`
+          <a
+            href="${c.href}"
+            class="sidebar-item"
+            data-sidebar-route="${c.id}"
+            data-sidebar-cat="${c.id}"
+            style="${c.accent ? `--cat-accent: ${c.accent}` : ''}"
+          >
+            <span class="sidebar-item-ico">${ico(c.icon)}</span>
+            <span class="sidebar-item-text"><strong>${c.name}</strong><small>${c.description}</small></span>
+          </a>
+        `,
+      )}
+    `,
+  );
+}
 
 function getSidebarEls() {
   return {
@@ -48,20 +93,8 @@ export function closeSidebar() {
   setSidebarOpen(false);
 }
 
-/** @param {string} view The route's view name, such as `dashboard`. */
-export function updateSidebarActive(view) {
-  const activeKey =
-    view === 'home'
-      ? 'home'
-      : view === 'move' || view === 'activity'
-        ? 'move'
-        : view === 'profile'
-          ? 'profile'
-          : view === 'data'
-            ? 'data'
-            : view === 'settings'
-              ? 'settings'
-              : 'sleep';
+/** @param {string} activeKey The sidebar item's route key (`home`, `profile`, `data`, `settings`, or a category id). */
+export function updateSidebarActive(activeKey) {
   /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#app-sidebar [data-sidebar-route]')).forEach(
     (a) => {
       a.classList.toggle('active', a.dataset.sidebarRoute === activeKey);
@@ -69,9 +102,12 @@ export function updateSidebarActive(view) {
   );
 }
 
-export function setupSidebar() {
+/** @param {readonly SidebarCategoryItem[]} [categoryItems] */
+export function setupSidebar(categoryItems = []) {
   const { sidebar, backdrop, trigger } = getSidebarEls();
   if (!sidebar || !backdrop) return;
+
+  renderSidebarCategories(categoryItems);
 
   trigger?.addEventListener('click', () => setSidebarOpen(!state.sidebarOpen));
   document.getElementById('sidebar-close')?.addEventListener('click', closeSidebar);

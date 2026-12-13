@@ -111,10 +111,23 @@ function layerViolation(file, dep) {
     }
   }
   if (isUnder(file, 'js/categories')) {
+    if (file === 'js/categories/registry.js') {
+      if (!/^js\/categories\/[^/]+\/index\.js$/.test(dep)) {
+        return 'categories/registry.js imports only each category’s index.js';
+      }
+      return null;
+    }
     const category = file.split('/')[2];
     if (isUnder(dep, 'js/views') || (isUnder(dep, 'js/categories') && dep.split('/')[2] !== category)) {
       return 'a category imports only its own folder, ui/ and core/';
     }
+  }
+  if (
+    (file === 'js/app.js' || file === 'js/core/router.js' || isUnder(file, 'js/views')) &&
+    isUnder(dep, 'js/categories') &&
+    dep !== 'js/categories/registry.js'
+  ) {
+    return 'app, router and views reach categories only through categories/registry.js';
   }
   return null;
 }

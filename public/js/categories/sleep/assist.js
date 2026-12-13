@@ -1,5 +1,5 @@
 // @ts-check
-// The guided ("assisted") fill (#/assist): one question at a time, then a review and save.
+// The guided ("assisted") fill (#/sleep/assist): one question at a time, then a review and save.
 import * as A from '../../../shared/assisted.js';
 import * as S from '../../../shared/stats.js';
 import { dashboardHash, entries, saveEntries } from '../../core/data.js';
@@ -108,7 +108,7 @@ export function renderAssist(targetKey) {
           <span class="small muted">Also incomplete:</span>
           ${incompleteRecent.map((d) => {
             const lbl = d.key === S.addDays(today, -1) ? 'Yesterday' : shortDate(d.key);
-            return html`<a class="pill assist-recent-pill" href="#/assist/${d.key}">${lbl}</a>`;
+            return html`<a class="pill assist-recent-pill" href="#/sleep/assist/${d.key}">${lbl}</a>`;
           })}
         </div>`
       : '';
@@ -302,7 +302,7 @@ export function renderAssist(targetKey) {
         <div class="assist-top">
           <a class="btn btn-sm" href="${dashboardHash(effectiveKey)}">← ${isPastTarget ? shortDate(effectiveKey) : 'Dashboard'}</a>
           <span class="pill">${ico('sparkles')} ${badgeText}</span>
-          <a class="btn btn-sm" href="#/log/${effectiveKey}">Full form</a>
+          <a class="btn btn-sm" href="#/sleep/log/${effectiveKey}">Full form</a>
         </div>
         ${recentStrip}
         <div class="card assist-card">

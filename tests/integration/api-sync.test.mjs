@@ -279,3 +279,154 @@ test('Impossible calendar dates are rejected by the REST and sync endpoints', as
     await srv.cleanup();
   }
 });
+
+test('DELETE /api/v1/entries/:dateKey and entry.delete support category, fields, and backwards-compatible sleep default', async () => {
+  const srv = await startTestServer();
+  try {
+    await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-10`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fields: { wake: '07:00', bedtime: '23:00', sleepNote: 'good', steps: 8500, archivedTag: 'keep' },
+        clientUpdatedAt: '2026-12-10T08:00:00.000Z',
+      }),
+    });
+
+    // Clear move category only via REST query parameter.
+    const delMove = await fetch(
+      `${srv.baseUrl}/api/v1/entries/2026-12-10?category=move&clientUpdatedAt=2026-12-10T09:00:00.000Z`,
+      { method: 'DELETE' },
+    );
+    assert.equal(delMove.status, 200);
+    const delMoveBody = await delMove.json();
+    assert.equal(delMoveBody.changed, true);
+    assert.deepEqual(delMoveBody.entry.data, {
+      wake: '07:00',
+      bedtime: '23:00',
+      sleepNote: 'good',
+      archivedTag: 'keep',
+    });
+
+    // Clear specific fields via ?fields=a,b.
+    const delFields = await fetch(
+      `${srv.baseUrl}/api/v1/entries/2026-12-10?fields=sleepNote,archivedTag&clientUpdatedAt=2026-12-10T09:30:00.000Z`,
+      { method: 'DELETE' },
+    );
+    assert.equal(delFields.status, 200);
+    const delFieldsBody = await delFields.json();
+    assert.deepEqual(delFieldsBody.entry.data, { wake: '07:00', bedtime: '23:00' });
+
+    // Restore steps so we can verify legacy DELETE (no params) clears sleep only.
+    await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-10`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { steps: 6200 }, clientUpdatedAt: '2026-12-10T10:00:00.000Z' }),
+    });
+    const delLegacy = await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-10?clientUpdatedAt=2026-12-10T11:00:00.000Z`, {
+      method: 'DELETE',
+    });
+    assert.equal(delLegacy.status, 200);
+    const delLegacyBody = await delLegacy.json();
+    assert.deepEqual(delLegacyBody.entry.data, { steps: 6200 });
+
+    // Validation errors on REST DELETE.
+    assert.equal(
+      (await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-10?category=unknown`, { method: 'DELETE' })).status,
+      400,
+    );
+    assert.equal((await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-10?fields=`, { method: 'DELETE' })).status, 400);
+    assert.equal(
+      (await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-10?category=sleep&fields=wake`, { method: 'DELETE' })).status,
+      400,
+    );
+
+    // Sync mutations: category-aware entry.delete, fields-based entry.delete, legacy sleep default, and validation.
+    await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-11`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fields: { wake: '06:45', steps: 7100, customNote: 'hi' },
+        clientUpdatedAt: '2026-12-11T08:00:00.000Z',
+      }),
+    });
+    const syncRes = await (
+      await fetch(`${srv.baseUrl}/api/v1/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: 'c1',
+          lastSyncedRev: 0,
+          mutations: [
+            {
+              id: 'del-move',
+              type: 'entry.delete',
+              dateKey: '2026-12-11',
+              category: 'move',
+              clientUpdatedAt: '2026-12-11T09:00:00.000Z',
+            },
+            {
+              id: 'del-custom',
+              type: 'entry.delete',
+              dateKey: '2026-12-11',
+              fields: ['customNote'],
+              clientUpdatedAt: '2026-12-11T09:05:00.000Z',
+            },
+            {
+              id: 'del-bad-cat',
+              type: 'entry.delete',
+              dateKey: '2026-12-11',
+              category: 'nonexistent',
+              clientUpdatedAt: '2026-12-11T09:10:00.000Z',
+            },
+            {
+              id: 'del-both',
+              type: 'entry.delete',
+              dateKey: '2026-12-11',
+              category: 'sleep',
+              fields: ['wake'],
+              clientUpdatedAt: '2026-12-11T09:15:00.000Z',
+            },
+            {
+              id: 'del-bad-type',
+              type: 'entry.delete',
+              dateKey: '2026-12-11',
+              category: 123,
+              clientUpdatedAt: '2026-12-11T09:20:00.000Z',
+            },
+          ],
+        }),
+      })
+    ).json();
+    assert.deepEqual(syncRes.appliedMutationIds, ['del-move', 'del-custom']);
+    assert.deepEqual(
+      syncRes.rejectedMutations.map((r) => r.id),
+      ['del-bad-cat', 'del-both', 'del-bad-type'],
+    );
+    const entry11 = await (await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-11`)).json();
+    assert.deepEqual(entry11.data, { wake: '06:45' });
+
+    // Legacy entry.delete (no category) clears sleep and tombstones the now-empty entry.
+    const legacySync = await (
+      await fetch(`${srv.baseUrl}/api/v1/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: 'c1',
+          lastSyncedRev: syncRes.serverRev,
+          mutations: [
+            {
+              id: 'del-legacy-sleep',
+              type: 'entry.delete',
+              dateKey: '2026-12-11',
+              clientUpdatedAt: '2026-12-11T10:00:00.000Z',
+            },
+          ],
+        }),
+      })
+    ).json();
+    assert.deepEqual(legacySync.appliedMutationIds, ['del-legacy-sleep']);
+    assert.equal((await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-11`)).status, 404);
+  } finally {
+    await srv.cleanup();
+  }
+});
