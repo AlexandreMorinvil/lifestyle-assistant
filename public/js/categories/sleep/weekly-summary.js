@@ -6,6 +6,7 @@ import { shortDate } from '../../core/dates.js';
 import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
 import { METRICS, scoreColor } from './metrics.js';
+import { html } from '../../core/dom.js';
 
 /** @typedef {import('../../ui/modal.js').ExpandableChart} ExpandableChart */
 /** @typedef {import('../../../shared/stats.js').PeriodSummary & { week: string }} WeekSummary */
@@ -41,7 +42,7 @@ export function weeklyChart(metricId, { allWeeks, tierRefs, tierColor, onMetricS
   const meta = WEEKLY_SUMMARY_METRICS.find((m) => m.id === metricId) || WEEKLY_SUMMARY_METRICS[0];
   const id = meta.id;
   const base = {
-    title: `${ico('calendar')} Weekly summary · ${meta.label}`,
+    title: html`${ico('calendar')} Weekly summary · ${meta.label}`,
     label: `Weekly ${meta.label}`,
     kind: /** @type {'time'} */ ('time'),
     metrics: WEEKLY_SUMMARY_METRICS,
@@ -245,20 +246,18 @@ export function weeklyChart(metricId, { allWeeks, tierRefs, tierColor, onMetricS
  */
 export function weeklyTable(allWeeks) {
   const weeks = allWeeks.filter((w) => w.logged).reverse();
-  if (!weeks.length) return '<p class="muted">No logged weeks in this period.</p>';
+  if (!weeks.length) return html`<p class="muted">No logged weeks in this period.</p>`;
   const o = state.settings.objectives;
   const cell = (metric, v) => {
     const st = S.tierStatus(v, S.tiers(o, metric));
-    return `<td class="${st ? `t-${st}` : ''}">${v == null ? '—' : METRICS[metric].fmt(v)}</td>`;
+    return html`<td class="${st ? `t-${st}` : ''}">${v == null ? '—' : METRICS[metric].fmt(v)}</td>`;
   };
-  return `<table class="table"><thead><tr><th>Week of</th><th>Logged</th><th>Score</th><th>Sleep</th><th>Bedtime</th><th>Wake</th><th>Out of bed</th><th>Screen nights</th><th>Disrupted</th></tr></thead><tbody>
-  ${weeks
-    .map(
-      (w) => `<tr><td>${shortDate(w.week)}</td><td>${w.logged}/${w.days}</td>
+  return html`<table class="table"><thead><tr><th>Week of</th><th>Logged</th><th>Score</th><th>Sleep</th><th>Bedtime</th><th>Wake</th><th>Out of bed</th><th>Screen nights</th><th>Disrupted</th></tr></thead><tbody>
+  ${weeks.map(
+    (w) => html`<tr><td>${shortDate(w.week)}</td><td>${w.logged}/${w.days}</td>
     <td><b style="color:${scoreColor(w.score)}">${w.score == null ? '—' : Math.round(w.score)}</b></td>
     ${cell('sleepHours', w.sleepHours)}${cell('bedtime', w.bedtime)}${cell('wake', w.wake)}${cell('outOfBed', w.outOfBed)}
     <td>${w.screenNights}</td><td>${w.disruptedNights}</td></tr>`,
-    )
-    .join('')}
+  )}
   </tbody></table>`;
 }
