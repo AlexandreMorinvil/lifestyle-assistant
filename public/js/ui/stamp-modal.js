@@ -86,6 +86,30 @@ export function closeStampModal({ cancelled = true } = {}) {
  */
 
 /**
+ * The fields a screen-in-bed answer saves with the bedtime, or null when the question was skipped.
+ * @param {Pick<SleepScreenAnswer, 'screenInBedMin' | 'screenInBedPending'>} answer
+ * @returns {{ screenInBedMin: number } | { screenInBedPending: true } | null}
+ */
+export function sleepScreenFields({ screenInBedMin, screenInBedPending }) {
+  return screenInBedMin != null ? { screenInBedMin } : screenInBedPending ? { screenInBedPending: true } : null;
+}
+
+/**
+ * The detail line of a bedtime confirmation, such as "In 10 min · Screen: 30 min".
+ * @param {number} delayMin Minutes between the stamp and the logged bedtime.
+ * @param {Record<string, any> | null} fields The fields saved with the bedtime (see `sleepScreenFields`).
+ * @returns {string} HTML.
+ */
+export function bedtimeConfirmDetail(delayMin, fields) {
+  const parts = [];
+  if (delayMin > 0) parts.push(`${ico('clock')} In ${delayMin} min`);
+  if (fields?.screenInBedMin === 0) parts.push(`${ico('noScreen')} No screen in bed`);
+  else if (fields?.screenInBedMin > 0) parts.push(`${ico('screen')} Screen: ${fields?.screenInBedMin} min`);
+  else if (fields?.screenInBedPending) parts.push(`${ico('screen')} Screen time: ask tomorrow`);
+  return parts.join(' · ');
+}
+
+/**
  * Asks, after a bedtime stamp, whether a screen was used in bed (and optionally first how long until sleep).
  * @param {object} options
  * @param {string} options.time The stamp time (HH:MM).

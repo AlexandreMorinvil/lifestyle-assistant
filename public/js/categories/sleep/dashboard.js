@@ -12,7 +12,13 @@ import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
 import { progressBar } from '../../ui/progress.js';
-import { closeStampModal, openSleepScreenModal, showStampConfirm } from '../../ui/stamp-modal.js';
+import {
+  bedtimeConfirmDetail,
+  closeStampModal,
+  openSleepScreenModal,
+  showStampConfirm,
+  sleepScreenFields,
+} from '../../ui/stamp-modal.js';
 import { connectionBannerHtml } from '../../ui/sync-status.js';
 import { toast } from '../../ui/toast.js';
 import { glance } from './glance.js';
@@ -298,13 +304,7 @@ export function renderDashboard(dateKey) {
           else if (diff > 0 && diff < 360) detailHtml = `${ico('clock')} ${diff} min after wake-up`;
         }
       } else if (liveAction.mode === 'sleep') {
-        const parts = [];
-        if (delayMin > 0) parts.push(`${ico('clock')} In ${delayMin} min`);
-        if (extra?.screenInBedMin === 0) parts.push(`${ico('noScreen')} No screen in bed`);
-        else if (extra?.screenInBedMin > 0)
-          parts.push(`${ico('screen')} Screen: ${/** @type {Record<string, any>} */ (extra).screenInBedMin} min`);
-        else if (extra?.screenInBedPending) parts.push(`${ico('screen')} Screen time: ask tomorrow`);
-        detailHtml = parts.join(' · ');
+        detailHtml = bedtimeConfirmDetail(delayMin, extra);
       }
       showStampConfirm({ mode: liveAction.mode, time: liveAction.time, detailHtml });
     };
@@ -315,11 +315,9 @@ export function renderDashboard(dateKey) {
       openSleepScreenModal({
         time: clickTime,
         startWithDefer,
-        onComplete: async ({ time: chosenTime, delayMin, screenInBedMin, screenInBedPending }) => {
-          const liveAction = { ...quickAction, time: chosenTime };
-          const extra =
-            screenInBedMin != null ? { screenInBedMin } : screenInBedPending ? { screenInBedPending: true } : null;
-          await commitQuickStamp(liveAction, extra, { delayMin });
+        onComplete: async (answer) => {
+          const liveAction = { ...quickAction, time: answer.time };
+          await commitQuickStamp(liveAction, sleepScreenFields(answer), { delayMin: answer.delayMin });
           return true;
         },
         onCancel: () => {
