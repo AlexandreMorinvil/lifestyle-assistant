@@ -4,7 +4,7 @@ import * as S from '../../../shared/stats.js';
 import { heatmap, movingAverage, timeChart } from '../../charts.js';
 import { dashboardHash, entries, isLogged, loggedKeys } from '../../core/data.js';
 import { shortDate, todayKey } from '../../core/dates.js';
-import { esc, main, setHtml } from '../../core/dom.js';
+import { html, joinHtml, main, setHtml } from '../../core/dom.js';
 import { isCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, collapsibleCardInnerHtml, wireCollapsibles } from '../../ui/cards.js';
@@ -64,7 +64,7 @@ export function renderStats() {
   const tile = (metric, value, extra = '') => {
     const def = METRICS[metric];
     const st = S.tierStatus(value, S.tiers(o, metric));
-    return `<div class="tile ${st ? `st-${st}` : 'st-none'}" title="${esc(objectiveText(metric))}"><span>${def.icon} ${def.label}</span><b>${value == null ? '—' : def.fmt(value)}</b><small>${st ? STATUS_TEXT[st] : 'no data'}${extra}</small></div>`;
+    return html`<div class="tile ${st ? `st-${st}` : 'st-none'}" title="${objectiveText(metric)}"><span>${def.icon} ${def.label}</span><b>${value == null ? '—' : def.fmt(value)}</b><small>${st ? STATUS_TEXT[st] : 'no data'}${extra}</small></div>`;
   };
 
   const tierRefs = (metric, fmt) => {
@@ -82,7 +82,7 @@ export function renderStats() {
 
   const charts = {
     score: {
-      title: `${ico('star')} Daily sleep score`,
+      title: html`${ico('star')} Daily sleep score`,
       label: 'Daily sleep score',
       kind: 'time',
       legend: [
@@ -108,7 +108,7 @@ export function renderStats() {
         }),
     },
     sleep: {
-      title: `${ico('bed')} Sleep duration <small class="muted">(night starting that day)</small>`,
+      title: html`${ico('bed')} Sleep duration <small class="muted">(night starting that day)</small>`,
       label: 'Sleep duration',
       kind: 'time',
       legend: [
@@ -135,7 +135,7 @@ export function renderStats() {
         }),
     },
     debt: {
-      title: `${ico('battery')} Sleep debt`,
+      title: html`${ico('battery')} Sleep debt`,
       label: 'Sleep debt',
       kind: 'time',
       legend: [{ name: 'Sleep debt', color: 'var(--critical)', line: true }],
@@ -156,7 +156,7 @@ export function renderStats() {
         }),
     },
     bed: {
-      title: `${ico('moon')} Bedtime`,
+      title: html`${ico('moon')} Bedtime`,
       label: 'Bedtime',
       kind: 'time',
       legend: [
@@ -183,7 +183,7 @@ export function renderStats() {
         }),
     },
     wake: {
-      title: `${ico('sunrise')} Wake-up &amp; out of bed`,
+      title: html`${ico('sunrise')} Wake-up &amp; out of bed`,
       label: 'Wake-up & out of bed',
       kind: 'time',
       legend: [
@@ -209,7 +209,7 @@ export function renderStats() {
         }),
     },
     screen: {
-      title: `${ico('noScreen')} Screen in bed (min)`,
+      title: html`${ico('noScreen')} Screen in bed (min)`,
       label: 'Screen in bed',
       kind: 'time',
       legend: [{ name: 'Screen in bed', color: 'var(--warning)' }],
@@ -231,17 +231,16 @@ export function renderStats() {
         }),
     },
     hm: {
-      title: `${ico('calendar')} Calendar`,
+      title: html`${ico('calendar')} Calendar`,
       label: 'Calendar',
       kind: 'heatmap',
-      legendHtml:
-        '<span class="legend"><i class="hm-0"></i>&lt;25 <i class="hm-1"></i>25+ <i class="hm-2"></i>50+ <i class="hm-3"></i>70+ <i class="hm-4"></i>85+ <i class="hm-5"></i>100</span>',
+      legendHtml: html`<span class="legend"><i class="hm-0"></i>&lt;25 <i class="hm-1"></i>25+ <i class="hm-2"></i>50+ <i class="hm-3"></i>70+ <i class="hm-4"></i>85+ <i class="hm-5"></i>100</span>`,
       render: (el, _height, { expanded = false } = {}) =>
         heatmap(el, {
           keys,
           fit: expanded,
           values: Object.fromEntries(keys.map((k, i) => [k, isLogged(k) ? (scores[i] ?? -1) : null])),
-          label: (v) => (v === -1 ? 'Logged (no score)' : `Score: <b>${v}</b>`),
+          label: (v) => (v === -1 ? 'Logged (no score)' : html`Score: <b>${v}</b>`),
           onClick: (k) => {
             closeChartModal();
             location.hash = dashboardHash(k);
@@ -268,22 +267,20 @@ export function renderStats() {
 
   const lastDebt = debtSeries.filter((d) => d.hours != null).at(-1)?.debt ?? null;
   const loggedWeeksCount = allWeeks.filter((w) => w.logged).length;
-  const statsSummaryLine =
-    [
-      sum.score != null ? `Score <b>${Math.round(sum.score)}</b>` : null,
-      sum.sleepHours != null ? `Sleep <b>${S.formatHours(sum.sleepHours)}</b>` : null,
-      sum.wake != null ? `Wake <b>${S.formatMinutes(sum.wake)}</b>` : null,
-    ]
-      .filter(Boolean)
-      .join(' · ') || 'No data';
+  const statsSummaryParts = [
+    sum.score != null ? html`Score <b>${Math.round(sum.score)}</b>` : null,
+    sum.sleepHours != null ? html`Sleep <b>${S.formatHours(sum.sleepHours)}</b>` : null,
+    sum.wake != null ? html`Wake <b>${S.formatMinutes(sum.wake)}</b>` : null,
+  ].filter(Boolean);
+  const statsSummaryLine = statsSummaryParts.length ? joinHtml(statsSummaryParts, ' · ') : 'No data';
 
   const chartSummaries = {
-    score: sum.score != null ? `avg <b>${Math.round(sum.score)}</b> / 100` : 'No data',
-    sleep: sum.sleepHours != null ? `avg <b>${S.formatHours(sum.sleepHours)}</b>` : 'No data',
-    debt: lastDebt != null ? `current <b>${lastDebt < 0 ? S.formatHours(lastDebt) : '0h'}</b>` : 'No data',
-    bed: sum.bedtime != null ? `avg <b>${S.formatBedtime(sum.bedtime)}</b>` : 'No data',
-    wake: sum.wake != null ? `avg <b>${S.formatMinutes(sum.wake)}</b>` : 'No data',
-    screen: `${sum.screenNights} ${sum.screenNights === 1 ? 'night' : 'nights'}${sum.screenInBed != null ? ` · avg <b>${Math.round(sum.screenInBed)} min</b>` : ''}`,
+    score: sum.score != null ? html`avg <b>${Math.round(sum.score)}</b> / 100` : 'No data',
+    sleep: sum.sleepHours != null ? html`avg <b>${S.formatHours(sum.sleepHours)}</b>` : 'No data',
+    debt: lastDebt != null ? html`current <b>${lastDebt < 0 ? S.formatHours(lastDebt) : '0h'}</b>` : 'No data',
+    bed: sum.bedtime != null ? html`avg <b>${S.formatBedtime(sum.bedtime)}</b>` : 'No data',
+    wake: sum.wake != null ? html`avg <b>${S.formatMinutes(sum.wake)}</b>` : 'No data',
+    screen: html`${sum.screenNights} ${sum.screenNights === 1 ? 'night' : 'nights'}${sum.screenInBed != null ? html` · avg <b>${Math.round(sum.screenInBed)} min</b>` : ''}`,
     hm: `${sum.logged}/${sum.days} days logged`,
   };
 
@@ -295,11 +292,13 @@ export function renderStats() {
       label: charts[id].label,
       summaryHtml: chartSummaries[id] || '',
       headClass: 'chart-card-head',
-      headExtraHtml: `<button type="button" class="btn btn-sm chart-expand-btn" data-expand="${id}" title="Expand graph to fill page" aria-label="Expand ${esc(charts[id].label)}">${ico('maximize')} <span>Expand</span></button>`,
-      bodyHtml: `<div id="c-${id}"${bodyClass ? ` class="${bodyClass}"` : ''}></div>`,
+      headExtraHtml: html`<button type="button" class="btn btn-sm chart-expand-btn" data-expand="${id}" title="Expand graph to fill page" aria-label="Expand ${charts[id].label}">${ico('maximize')} <span>Expand</span></button>`,
+      bodyHtml: html`<div id="c-${id}"${bodyClass ? html` class="${bodyClass}"` : ''}></div>`,
     });
 
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   <div class="page-head"><h1>${ico('chart')} Statistics</h1>
     ${segmentedControl({ options: RANGES, active: state.statsRange })}</div>
   <p class="muted">${shortDate(keys[0])} → ${shortDate(/** @type {string} */ (keys.at(-1)))} · ${sum.logged} of ${sum.days} days logged (${Math.round((sum.logged / sum.days) * 100)}%)</p>
@@ -307,10 +306,10 @@ export function renderStats() {
   ${collapsibleCard({
     id: 'sleep.stats.summary',
     cardClass: 'stats-summary-card',
-    titleHtml: `${ico('dashboard')} Period summary`,
+    titleHtml: html`${ico('dashboard')} Period summary`,
     label: 'Period summary',
     summaryHtml: statsSummaryLine,
-    bodyHtml: `
+    bodyHtml: html`
       <div class="tiles stats-summary-tiles">
         <div class="tile"><span>${ico('star')} Avg sleep score</span><b style="color:${scoreColor(sum.score)}">${sum.score == null ? '—' : Math.round(sum.score)}</b><small>out of 100</small></div>
         ${tile('sleepHours', sum.sleepHours, ' · avg/night')}
@@ -332,7 +331,8 @@ export function renderStats() {
   ${chartCard('screen')}
 
   <section class="card collapsible-card" id="weekly-summary-card" data-collapsible="sleep.stats.weekly" data-collapsible-label="Weekly summary"></section>
-  ${chartCard('hm', { bodyClass: 'scroll-x' })}`;
+  ${chartCard('hm', { bodyClass: 'scroll-x' })}`,
+  );
 
   main.querySelectorAll('.ranges button[data-r]').forEach(
     (/** @type {DataElement} */ b) =>
@@ -364,11 +364,11 @@ export function renderStats() {
       card,
       collapsibleCardInnerHtml({
         id: 'sleep.stats.weekly',
-        titleHtml: `${ico('calendar')} Weekly summary`,
+        titleHtml: html`${ico('calendar')} Weekly summary`,
         label: 'Weekly summary',
         summaryHtml: `${loggedWeeksCount} ${loggedWeeksCount === 1 ? 'week' : 'weeks'} logged`,
         headClass: 'chart-card-head weekly-card-head',
-        headExtraHtml: `
+        headExtraHtml: html`
         <div class="weekly-card-controls">
           ${segmentedControl({
             options: [
@@ -380,17 +380,17 @@ export function renderStats() {
             className: 'weekly-mode-toggle',
             tabsLabel: 'Weekly summary view',
           })}
-          ${isGraph ? `<button type="button" class="btn btn-sm chart-expand-btn" data-expand="weekly" title="Expand graph to fill page" aria-label="Expand ${esc(charts.weekly.label)}">${ico('maximize')} <span>Expand</span></button>` : ''}
+          ${isGraph ? html`<button type="button" class="btn btn-sm chart-expand-btn" data-expand="weekly" title="Expand graph to fill page" aria-label="Expand ${charts.weekly.label}">${ico('maximize')} <span>Expand</span></button>` : ''}
         </div>`,
         bodyHtml: isGraph
-          ? `${segmentedControl({
+          ? html`${segmentedControl({
               options: WEEKLY_SUMMARY_METRICS.map((m) => [m.id, m.label]),
               active: state.weeklySummaryMetric,
               dataAttr: 'weekly-metric',
               className: 'weekly-metric-pills',
               tabsLabel: 'Weekly metric',
             })}<div id="c-weekly"></div>`
-          : `<div class="scroll-x">${weeklyTable(allWeeks)}</div>`,
+          : html`<div class="scroll-x">${weeklyTable(allWeeks)}</div>`,
       }),
     );
 
