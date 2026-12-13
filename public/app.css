@@ -1318,9 +1318,6 @@ main {
   flex-direction: column;
   gap: 8px;
 }
-.steps-add-grid {
-  grid-template-columns: repeat(4, 1fr);
-}
 
 /* Activity v2: Overview, Week Strip, Monthly Calendar & Goals */
 .act-hero {
@@ -2046,9 +2043,6 @@ a.act-record-row:hover {
   margin-bottom: 12px;
 }
 .act-days-picker {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
   margin-top: 4px;
 }
 .act-days-picker .seg-opt span {
@@ -4834,9 +4828,6 @@ fieldset.card.log-tonight input {
     font-size: 1.2rem;
   }
   .stamp-duration-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .steps-add-grid {
     grid-template-columns: repeat(2, 1fr);
   }
   .act-hero {

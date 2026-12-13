@@ -76,7 +76,7 @@ export function openStepsModal({ key, onSaved }) {
         <div id="steps-modal-preview" class="steps-modal-preview"></div>
         <div class="steps-modal-group">
           <span class="small muted">Quick add</span>
-          <div class="stamp-duration-grid steps-add-grid">
+          <div class="stamp-duration-grid">
             ${[500, 1000, 2500, 5000].map((d) => html`<button type="button" class="stamp-dur-btn" data-add="${d}">+${d.toLocaleString()}</button>`)}
           </div>
         </div>
