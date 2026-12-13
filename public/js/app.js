@@ -37,7 +37,6 @@ import { toast } from './ui/toast.js';
 import { renderActivityGoals } from './categories/move/goals.js';
 import { ACTIVITY_HEATMAP_LEGEND, renderActivityHeatmap } from './categories/move/heatmap.js';
 import { renderActivityOverview } from './categories/move/overview.js';
-import { renderActivity } from './categories/move/routes.js';
 import { renderDashboard } from './categories/sleep/dashboard.js';
 import { SLEEP_HEATMAP_LEGEND, renderSleepHeatmap } from './categories/sleep/heatmap.js';
 import { scoreTrendTitle } from './categories/sleep/metrics.js';
@@ -717,8 +716,6 @@ loadPrefs();
 
 registerRoutes({
   home: renderHome,
-  move: renderActivity,
-  activity: renderActivity,
   profile: renderProfile,
   data: renderData,
   settings: renderSettings,
