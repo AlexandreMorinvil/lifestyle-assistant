@@ -3,13 +3,14 @@
 import * as Act from '../../../shared/activity.js';
 import * as S from '../../../shared/stats.js';
 import { MOVE_CATEGORY } from '../../../shared/categories.js';
-import { entries } from '../../core/data.js';
+import { entries, onMoveLiveUpdate } from '../../core/data.js';
 import { isValidDateKey, todayKey } from '../../core/dates.js';
 import { html } from '../../core/dom.js';
 import { state } from '../../core/state.js';
-import { renderActivityGoals } from './goals.js';
+import { renderActivityGoals, renderMoveCountingSection } from './goals.js';
 import { ACTIVITY_HEATMAP_LEGEND, renderActivityHeatmap } from './heatmap.js';
-import { renderActivityOverview } from './overview.js';
+import { patchActivityOverviewLive, renderActivityOverview } from './overview.js';
+import { computeMoveHomeStatus, onPedometerStateChange } from './pedometer-state.js';
 import { renderActivityTrends } from './trends.js';
 
 /** @type {import('../../../shared/types.js').CategoryDefinition} */
@@ -57,6 +58,7 @@ const move = {
       pageTitle: 'Move',
       readOnly: true,
       canRerenderOnRemoteChange: () => !state.activeStampModal,
+      rerenderOnRemoteChange: (arg) => renderActivityOverview(isValidDateKey(arg) ? arg : null, { preserveWeek: true }),
       render: (arg) => {
         const key = isValidDateKey(arg) && arg <= todayKey() ? arg : todayKey();
         renderActivityOverview(key, { openEditorFor: key });
@@ -64,19 +66,20 @@ const move = {
     },
   ],
   settings: {
-    navLabel: 'Goals',
-    navIcon: 'target',
-    hubTitle: 'Move goals',
-    hubDescription: 'Daily & peak step goals, weekly volume and active-days rhythm, and distance estimates.',
+    navLabel: 'Settings',
+    navIcon: 'settings',
+    hubTitle: 'Move settings',
+    hubDescription: 'Daily & weekly step goals, distance estimates, and automatic phone step counting.',
     hubBadge: () => {
       const actObj = Act.activityObjectives(state.settings);
       return html`<span class="rem-badge rem-badge-muted">${Act.formatCompactSteps(actObj.dailyGoal)}/day · ${Act.formatCompactSteps(actObj.weeklySteps)}/wk</span>`;
     },
-    title: 'Goals · Move',
+    title: 'Move settings',
     readOnly: false,
     render: () => renderActivityGoals(),
   },
   homeCard: {
+    status: () => computeMoveHomeStatus(),
     metrics: () => {
       const today = todayKey();
       const obj = Act.activityObjectives(state.settings);
@@ -114,6 +117,47 @@ const move = {
     },
   },
   hasData: (entry) => Act.hasActivityData(entry),
+  onStartup: ({ getRoute, refreshHome }) => {
+    onMoveLiveUpdate((event) => {
+      if (!state.doc) return;
+      const cur = getRoute();
+      if (
+        cur.kind === 'category' &&
+        cur.category.id === 'move' &&
+        (cur.route.path === 'overview' || cur.route.path === 'log')
+      ) {
+        if ((event.conflictsChanged || event.sourceChanged) && !state.activeStampModal) {
+          const y = window.scrollY;
+          renderActivityOverview(isValidDateKey(cur.arg) ? cur.arg : null, { preserveWeek: true });
+          window.scrollTo(0, y);
+        } else {
+          patchActivityOverviewLive();
+        }
+      } else if (cur.kind === 'app' && cur.view === 'home' && !state.activeStampModal) {
+        refreshHome();
+      } else if (cur.kind === 'category-settings' && cur.category.id === 'move') {
+        renderMoveCountingSection();
+      }
+    });
+
+    onPedometerStateChange(() => {
+      if (!state.doc || state.activeStampModal) return;
+      const cur = getRoute();
+      if (cur.kind === 'app' && cur.view === 'home') {
+        refreshHome();
+      } else if (
+        cur.kind === 'category' &&
+        cur.category.id === 'move' &&
+        (cur.route.path === 'overview' || cur.route.path === 'log')
+      ) {
+        const y = window.scrollY;
+        renderActivityOverview(isValidDateKey(cur.arg) ? cur.arg : null, { preserveWeek: true });
+        window.scrollTo(0, y);
+      } else if (cur.kind === 'category-settings' && cur.category.id === 'move') {
+        renderMoveCountingSection();
+      }
+    });
+  },
   legacyAliases: {
     activity: 'move',
     'move/stats': 'move/trends',

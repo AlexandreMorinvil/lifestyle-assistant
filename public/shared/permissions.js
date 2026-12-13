@@ -12,6 +12,7 @@
  * @property {string} action Native action that requests or opens the setting.
  * @property {string} actionLabelWhenDenied
  * @property {string | null} actionLabelWhenGranted `null` hides the button once granted.
+ * @property {boolean} [optional] When true, missing this permission does not inflate required missing-count badges.
  */
 
 /**
@@ -23,13 +24,23 @@
  * @property {string} description
  * @property {string} settingsHref
  * @property {string} settingsLabel
+ * @property {string} [activeKey] Optional status flag indicating whether this feature is enabled on this device.
+ *   When present and falsy, permissions in this group are excluded from missing-count warning badges.
  * @property {readonly PermissionDef[]} permissions
  */
 
 /**
  * A group checked against the live status, from `evaluatePermissionGroup()`.
- * @typedef {PermissionGroup & { items: (PermissionDef & { granted: boolean })[], grantedCount: number,
- *   missingCount: number, totalCount: number, allGranted: boolean }} EvaluatedPermissionGroup
+ * @typedef {PermissionGroup & {
+ *   active: boolean,
+ *   items: (PermissionDef & { granted: boolean, optional: boolean, required: boolean })[],
+ *   grantedCount: number,
+ *   missingCount: number,
+ *   requiredTotalCount: number,
+ *   requiredGrantedCount: number,
+ *   totalCount: number,
+ *   allGranted: boolean,
+ * }} EvaluatedPermissionGroup
  */
 
 /** @typedef {Record<string, unknown>} NativePermissionStatus Status flags reported by the Android plugin. */
@@ -83,6 +94,48 @@ export const ANDROID_PERMISSION_GROUPS = Object.freeze([
       }),
     ]),
   }),
+  Object.freeze({
+    id: 'move',
+    title: 'Move',
+    icon: 'activity',
+    description:
+      'Used only if you enable automatic daily step counting on this phone. No location permission is requested.',
+    settingsHref: '#/settings/move',
+    settingsLabel: 'Move settings',
+    activeKey: 'moveCountingEnabled',
+    permissions: Object.freeze([
+      Object.freeze({
+        id: 'activityRecognition',
+        label: 'Physical activity',
+        description: 'Counts daily steps using your phone’s built-in step sensor without location access.',
+        statusKey: 'activityRecognitionGranted',
+        action: 'activityRecognition',
+        actionLabelWhenDenied: 'Allow',
+        actionLabelWhenGranted: null,
+      }),
+      Object.freeze({
+        id: 'notifications',
+        label: 'Notifications',
+        description: 'Optional — shows the ongoing step counter notification with quick Pause/Resume controls.',
+        statusKey: 'notificationsGranted',
+        action: 'notifications',
+        actionLabelWhenDenied: 'Allow',
+        actionLabelWhenGranted: null,
+        optional: true,
+      }),
+      Object.freeze({
+        id: 'battery',
+        label: 'Unrestricted battery',
+        description:
+          'Optional — helps keep accelerometer step counting reliable when a hardware step counter is unavailable.',
+        statusKey: 'batteryOptimizationIgnored',
+        action: 'battery',
+        actionLabelWhenDenied: 'Enable',
+        actionLabelWhenGranted: 'Settings',
+        optional: true,
+      }),
+    ]),
+  }),
 ]);
 
 /**
@@ -104,34 +157,48 @@ export function getPermissionGroup(groupId, groups = ANDROID_PERMISSION_GROUPS) 
 
 /**
  * Evaluates a single feature permission group against a live native status object.
+ * Inactive groups (`activeKey` falsy) and optional permissions never inflate `missingCount`.
  * @param {PermissionGroup} group
  * @param {NativePermissionStatus | null} [status]
  * @returns {EvaluatedPermissionGroup}
  */
 export function evaluatePermissionGroup(group, status = {}) {
   const safeStatus = status && typeof status === 'object' ? status : {};
+  const active = group?.activeKey ? Boolean(safeStatus[group.activeKey]) : true;
   const perms = Array.isArray(group?.permissions) ? group.permissions : [];
-  const items = perms.map((perm) => ({
-    ...perm,
-    granted: Boolean(safeStatus[perm.statusKey]),
-  }));
+  const items = perms.map((perm) => {
+    const optional = Boolean(perm.optional);
+    return {
+      ...perm,
+      granted: Boolean(safeStatus[perm.statusKey]),
+      optional,
+      required: active && !optional,
+    };
+  });
   const grantedCount = items.filter((item) => item.granted).length;
   const totalCount = items.length;
-  const missingCount = totalCount - grantedCount;
+  const requiredItems = items.filter((item) => item.required);
+  const requiredTotalCount = requiredItems.length;
+  const requiredGrantedCount = requiredItems.filter((item) => item.granted).length;
+  const missingCount = requiredTotalCount - requiredGrantedCount;
 
   return {
     ...group,
+    active,
     items,
     grantedCount,
     missingCount,
+    requiredTotalCount,
+    requiredGrantedCount,
     totalCount,
-    allGranted: totalCount > 0 && missingCount === 0,
+    allGranted: requiredTotalCount > 0 ? missingCount === 0 : totalCount > 0 && !active ? true : missingCount === 0,
   };
 }
 
 /**
  * Evaluates all registered feature permission groups and computes deduplicated
- * overall counts across unique Android permissions.
+ * overall counts across unique required Android permissions (counting shared grants once,
+ * and excluding inactive feature groups and optional permissions from missing-count badges).
  * @param {NativePermissionStatus | null} [status]
  * @param {readonly PermissionGroup[]} [groups]
  * @returns {{ groups: EvaluatedPermissionGroup[], uniqueIds: string[], grantedCount: number, missingCount: number,
@@ -140,21 +207,22 @@ export function evaluatePermissionGroup(group, status = {}) {
 export function summarizeAndroidPermissions(status = {}, groups = ANDROID_PERMISSION_GROUPS) {
   const evaluatedGroups = listPermissionGroups(groups).map((g) => evaluatePermissionGroup(g, status));
   /** @type {Map<string, boolean>} */
-  const uniqueStatusById = new Map();
+  const uniqueRequiredById = new Map();
 
   for (const group of evaluatedGroups) {
     for (const item of group.items) {
-      if (!uniqueStatusById.has(item.id)) {
-        uniqueStatusById.set(item.id, item.granted);
+      if (!item.required) continue;
+      if (!uniqueRequiredById.has(item.id)) {
+        uniqueRequiredById.set(item.id, item.granted);
       } else if (item.granted) {
-        uniqueStatusById.set(item.id, true);
+        uniqueRequiredById.set(item.id, true);
       }
     }
   }
 
-  const uniqueIds = [...uniqueStatusById.keys()];
+  const uniqueIds = [...uniqueRequiredById.keys()];
   const totalCount = uniqueIds.length;
-  const grantedCount = [...uniqueStatusById.values()].filter(Boolean).length;
+  const grantedCount = [...uniqueRequiredById.values()].filter(Boolean).length;
   const missingCount = totalCount - grantedCount;
 
   return {

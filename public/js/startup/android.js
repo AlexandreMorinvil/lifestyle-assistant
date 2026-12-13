@@ -1,9 +1,19 @@
 // @ts-check
-// Android app integration: resume, back button, and sleep logged from a notification or by the overnight sleep guard.
+// Android app integration: resume, back button, Sleep Guard/reminders, and Pedometer snapshot handoff & mirroring.
 import * as A from '../../shared/assisted.js';
 import * as R from '../../shared/reminders.js';
 import * as Reminders from '../reminders.js';
-import { entries, refreshStateFromStore, saveEntries, store, syncAndroidRemindersSoon } from '../core/data.js';
+import * as Pedometer from '../pedometer-bridge.js';
+import {
+  entries,
+  moveDay,
+  moveSource,
+  onMoveLiveUpdate,
+  refreshStateFromStore,
+  saveEntries,
+  store,
+  syncAndroidRemindersSoon,
+} from '../core/data.js';
 import { clockTime } from '../core/dates.js';
 import { currentRoute, rerenderIfReadOnly } from '../core/router.js';
 import { closeTopOverlay } from '../ui/overlays.js';
@@ -20,6 +30,12 @@ import { renderDashboard } from '../categories/sleep/dashboard.js';
 import { renderAndroidRemindersCard } from '../categories/sleep/reminders-settings.js';
 import { renderSleepSettingsHub } from '../categories/sleep/settings.js';
 import { renderAndroidPermissionsContent } from '../views/settings/permissions.js';
+import {
+  applyNativeTrackingStatus,
+  localInstallationId,
+  refreshPedometerState,
+  syncStrideToNative,
+} from '../categories/move/pedometer-state.js';
 
 function handleNativeSleepAction(action) {
   if (action !== 'log_sleep') return;
@@ -56,6 +72,15 @@ function handleNativeSleepAction(action) {
   });
 }
 
+function handleNativePedometerAction(action) {
+  if (action === 'open_move_overview') {
+    const cur = currentRoute();
+    if (cur.category?.id !== 'move' || cur.route?.path !== 'overview' || cur.arg) {
+      location.hash = '#/move/overview';
+    }
+  }
+}
+
 let draining = false;
 
 async function drainPendingSleepGuardEvents() {
@@ -85,20 +110,102 @@ async function drainPendingSleepGuardEvents() {
   }
 }
 
+let drainingPedometer = false;
+let drainPedometerAgain = false;
+
+export async function drainPendingPedometerSnapshots() {
+  if (!Pedometer.isPedometerSupported()) return;
+  if (drainingPedometer) {
+    drainPedometerAgain = true;
+    return;
+  }
+  drainingPedometer = true;
+  try {
+    do {
+      drainPedometerAgain = false;
+      await Pedometer.handoffPendingSnapshots(store);
+    } while (drainPedometerAgain);
+  } catch {
+    // Unacknowledged snapshots remain safely in native SQLite and replay idempotently on next resume.
+  } finally {
+    drainingPedometer = false;
+  }
+}
+
 export async function checkPendingNativeAction() {
   await drainPendingSleepGuardEvents();
-  const action = await Reminders.consumePendingSleepAction();
-  if (action) handleNativeSleepAction(action);
+  await drainPendingPedometerSnapshots();
+  const sleepAction = await Reminders.consumePendingSleepAction();
+  if (sleepAction) handleNativeSleepAction(sleepAction);
+  const pedAction = await Pedometer.consumePendingAction();
+  if (pedAction) handleNativePedometerAction(pedAction);
+}
+
+let pedometerWired = false;
+
+function setupPedometerLifecycle() {
+  if (pedometerWired || !Pedometer.isPedometerSupported()) return;
+  pedometerWired = true;
+
+  refreshPedometerState().catch(() => {});
+  syncStrideToNative().catch(() => {});
+
+  Pedometer.onStepSnapshot((snapshot) => {
+    if (snapshot?.measuredSteps != null) {
+      applyNativeTrackingStatus({
+        todayDateKey: snapshot.dateKey,
+        todayMeasuredSteps: snapshot.measuredSteps,
+        lastSnapshotAt: snapshot.clientUpdatedAt || new Date().toISOString(),
+      });
+    }
+    drainPendingPedometerSnapshots();
+  });
+
+  Pedometer.onTrackingStateChange((status) => {
+    applyNativeTrackingStatus(status);
+  });
+
+  Pedometer.onPedometerAction((action) => {
+    Pedometer.consumePendingAction().catch(() => {});
+    handleNativePedometerAction(action);
+  });
+
+  // Mirror remote day clears and remote counting-phone transfers back to native Android storage/service.
+  onMoveLiveUpdate((event) => {
+    if (event.reason !== 'remote') return;
+    for (const dateKey of event.changedDates || []) {
+      const day = moveDay(dateKey);
+      if (day?.clearedAt) {
+        Pedometer.mirrorDayClear({ dateKey, generation: day.generation }).catch(() => {});
+      }
+    }
+    if (event.sourceChanged) {
+      const source = moveSource();
+      const mine = localInstallationId();
+      const isActivePhone = Boolean(source?.installationId && mine && source.installationId === mine);
+      Pedometer.mirrorEpochTransfer({
+        countingEpoch: source?.countingEpoch || 0,
+        activeInstallationId: source?.installationId || null,
+        isActivePhone,
+      })
+        .then(() => refreshPedometerState())
+        .catch(() => {});
+    }
+  });
 }
 
 // Capacitor native Android integration (safe no-op in regular browsers)
 export function setupCapacitorLifecycle() {
+  setupPedometerLifecycle();
+
   const capApp = /** @type {any} */ (window).Capacitor?.Plugins?.App;
   if (!capApp) return;
   capApp.addListener('appStateChange', ({ isActive }) => {
     if (isActive) {
       store.syncNow();
       syncAndroidRemindersSoon();
+      refreshPedometerState().catch(() => {});
+      syncStrideToNative().catch(() => {});
       checkPendingNativeAction();
       const cur = currentRoute();
       if (cur.view === 'settings' && cur.arg === 'sleep' && cur.sub === 'reminders') {

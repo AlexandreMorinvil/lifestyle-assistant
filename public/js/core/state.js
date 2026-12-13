@@ -8,8 +8,8 @@
 /** @typedef {import('../../shared/types.js').MoveSourceState} MoveSourceState */
 
 /**
- * An open stamp or steps dialog: its element, and what to call if it is closed without an answer.
- * @typedef {{ el: HTMLElement, onCancel: (() => void) | null | undefined }} ActiveModal
+ * An open stamp or steps dialog: its element, what to call if cancelled, and optional unconditional cleanup.
+ * @typedef {{ el: HTMLElement, onCancel: (() => void) | null | undefined, onCleanup?: (() => void) | null }} ActiveModal
  */
 
 /**

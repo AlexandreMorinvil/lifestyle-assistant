@@ -292,9 +292,18 @@
  */
 
 /**
+ * Optional compact status line shown on a category's Home page card (e.g., Move's `Counting`, `Paused`,
+ * `Updated 10:42`, or `Waiting for phone`).
+ * @typedef {object} HomeCardStatus
+ * @property {string} text
+ * @property {'active' | 'paused' | 'muted'} [tone]
+ */
+
+/**
  * Home page presentation for a category: metrics card in Categories view plus an optional Summary-view card.
  * @typedef {object} CategoryHomeCard
  * @property {() => HomeCardMetric[]} metrics Returns the metrics for the category card.
+ * @property {() => HomeCardStatus | null} [status] Optional live/synced status line shown in the card header.
  * @property {{ subtitle: string, legendHtml?: unknown, render: (container: HTMLElement | null) => void }} [summary]
  *   Optional Summary-view card (for example a 12-month heatmap).
  */
@@ -328,6 +337,7 @@
  *   settings?: CategorySettings,
  *   homeCard: CategoryHomeCard,
  *   hasData: (entry: Entry | undefined) => boolean,
+ *   onStartup?: (ctx: { getRoute: () => any, refreshHome: () => void }) => void,
  *   csv?: CategoryCsvConfig,
  *   legacyAliases?: Record<string, string>,
  * }} CategoryDefinition

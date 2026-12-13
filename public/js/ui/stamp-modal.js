@@ -74,10 +74,11 @@ export function showStampConfirm({ mode, time, detailHtml = '', durationMs = 180
 /** @param {{ cancelled?: boolean }} [options] `cancelled` calls the dialog's onCancel. */
 export function closeStampModal({ cancelled = true } = {}) {
   if (!state.activeStampModal) return;
-  const { el, onCancel } = state.activeStampModal;
+  const { el, onCancel, onCleanup } = state.activeStampModal;
   state.activeStampModal = null;
   el.remove();
   syncModalScrollLock();
+  if (onCleanup) onCleanup();
   if (cancelled && onCancel) onCancel();
 }
 

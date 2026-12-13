@@ -12,6 +12,7 @@ import { setupSyncPill, updateSyncPill } from './ui/sync-status.js';
 import { setupThemeToggle } from './ui/theme.js';
 import { toast } from './ui/toast.js';
 import { categories, defaultCategoryHash } from './categories/registry.js';
+import { renderHome } from './views/home.js';
 import { renderSettingsHub } from './views/settings/hub.js';
 import { checkPendingNativeAction, setupCapacitorLifecycle } from './startup/android.js';
 
@@ -46,6 +47,16 @@ store.onRemoteChange(() => {
     toast('Updated from another device');
   }
 });
+
+const refreshHomeInPlace = () => {
+  const y = window.scrollY;
+  renderHome();
+  window.scrollTo(0, y);
+};
+
+for (const cat of categories) {
+  cat.onStartup?.({ getRoute: currentRoute, refreshHome: refreshHomeInPlace });
+}
 
 // Register PWA Service Worker when running in browser (skip inside Capacitor native WebView)
 function registerServiceWorker() {

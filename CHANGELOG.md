@@ -19,6 +19,11 @@ All notable changes to this project are listed here. The format follows
   settings hub and CSV export without category-specific branches. See `docs/adding-a-category.md`.
 - API: `DELETE /api/v1/entries/:dateKey` now accepts `?category=<id>` (for example `sleep` or `move`) or
   `?fields=a,b`, and the `entry.delete` sync mutation accepts optional `category` or `fields`.
+- Automatic daily step counting on Android (opt-in, zero location permissions): native hardware step counter with
+  accelerometer fallbacks (`com.lifestyleassistant.app.pedometer`), durable snapshot handoff, SQLite schema `v2`
+  (`move_days`, `move_sources`), daily `.db.gz` full SQLite backups, capability-gated `move.*` sync operations,
+  manual corrections that preserve future steps, tracked-day clear confirmations, recoverable conflict review,
+  phone counting transfer, Home card status, Move Settings, and Move permission grouping in Android Permissions.
 
 ### Changed
 
@@ -62,6 +67,8 @@ All notable changes to this project are listed here. The format follows
 
 - Move overview: a week a little behind pace (at least 60% of the steps expected so far) shows the amber "behind
   pace" pill and bar again. Every week 500 or more steps behind was shown in red.
+- Move quick entry (`#/move/log/:date`): closing the steps dialog no longer reopens it when a remote sync update
+  arrives.
 - Move goals: turning off "Show approximate walking distance" hides the unit and stride fields again.
 - Backend connection settings: no more "Updated from another device" message when the page is opened on a new
   device. That page shows none of the synced data.

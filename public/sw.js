@@ -1,7 +1,7 @@
 // Offline app-shell Service Worker for PWA use (API requests always bypass cache).
 // Written by `npm run sync-version`: the app version plus a hash of the SHELL_ASSETS files. Never edit it by hand;
 // after changing or adding a client file, list it below and run the script (tests/unit/sw-assets.test.mjs checks).
-const CACHE_NAME = 'lifestyle-assistant-shell-v2.1.0-c06e8ace';
+const CACHE_NAME = 'lifestyle-assistant-shell-v2.1.0-7aaa1feb';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -56,6 +56,8 @@ const SHELL_ASSETS = [
   './js/categories/move/metrics.js',
   './js/categories/move/heatmap.js',
   './js/categories/move/steps-modal.js',
+  './js/categories/move/setup-modal.js',
+  './js/categories/move/pedometer-state.js',
   './js/categories/move/overview.js',
   './js/categories/move/trends.js',
   './js/categories/move/goals.js',
