@@ -9,6 +9,10 @@ import android.view.View;
 import androidx.activity.EdgeToEdge;
 
 import com.getcapacitor.BridgeActivity;
+import com.lifestyleassistant.app.pedometer.PedometerAlarmScheduler;
+import com.lifestyleassistant.app.pedometer.PedometerPlugin;
+import com.lifestyleassistant.app.pedometer.PedometerPrefs;
+import com.lifestyleassistant.app.pedometer.StepTrackingService;
 
 import java.util.Collections;
 
@@ -16,9 +20,11 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SleepReminderPlugin.class);
+        registerPlugin(PedometerPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         SleepReminderScheduler.ensureNotificationChannels(this);
+        PedometerAlarmScheduler.ensureNotificationChannel(this);
         installLeftEdgeSwipeExclusion();
         captureIntentAction(getIntent(), false);
     }
@@ -56,16 +62,25 @@ public class MainActivity extends BridgeActivity {
     private void captureIntentAction(Intent intent, boolean notifyActivePlugin) {
         if (intent == null) return;
         String action = intent.getStringExtra(BedtimeAlertActivity.EXTRA_LA_ACTION);
-        if (action == null || action.isEmpty()) return;
+        if (action != null && !action.isEmpty()) {
+            // Clear extra so configuration changes / re-deliveries don't re-trigger it.
+            intent.removeExtra(BedtimeAlertActivity.EXTRA_LA_ACTION);
 
-        // Clear extra so configuration changes / re-deliveries don't re-trigger it.
-        intent.removeExtra(BedtimeAlertActivity.EXTRA_LA_ACTION);
+            SleepReminderStore store = new SleepReminderStore(this);
+            store.setPendingAction(action);
 
-        SleepReminderStore store = new SleepReminderStore(this);
-        store.setPendingAction(action);
+            if (notifyActivePlugin) {
+                SleepReminderPlugin.dispatchAction(action);
+            }
+        }
 
-        if (notifyActivePlugin) {
-            SleepReminderPlugin.dispatchAction(action);
+        String pedometerAction = intent.getStringExtra(StepTrackingService.EXTRA_PEDOMETER_ACTION);
+        if (pedometerAction != null && !pedometerAction.isEmpty()) {
+            intent.removeExtra(StepTrackingService.EXTRA_PEDOMETER_ACTION);
+            PedometerPrefs.getInstance(this).setPendingAction(pedometerAction);
+            if (notifyActivePlugin) {
+                PedometerPlugin.dispatchAction(pedometerAction);
+            }
         }
     }
 }

@@ -81,17 +81,20 @@ test('the settings hub links to every settings page with its status', async ({ p
   await expect(page.locator('main h1')).toHaveText('Android settings');
   const perms = page.locator('a.settings-card[href="#/settings/android/permissions"]');
   await expect(perms.locator('#android-perms-hub-badge')).toHaveText('Android app');
-  await expect(perms).toContainText('Currently used by: Sleep.');
+  await expect(perms).toContainText('Currently used by: Sleep, Move.');
 
   await perms.click();
   await expect(page).toHaveTitle('Permissions · Android settings · Lifestyle Assistant');
   await expect(page.locator('#android-perms-page-badge')).toHaveText('Android app only');
   await expect(page.locator('main')).toContainText('Android permissions are managed directly inside');
-  const group = page.locator('.perm-group-card');
-  await expect(group).toHaveCount(1);
-  await expect(group.locator('h3')).toHaveText('Sleep');
-  await expect(group.locator('.card-head-title .rem-badge')).toHaveText('4 permissions');
-  await expect(group.locator('a.btn')).toHaveAttribute('href', '#/settings/sleep/reminders');
+  const groups = page.locator('.perm-group-card');
+  await expect(groups).toHaveCount(2);
+  await expect(groups.nth(0).locator('h3')).toHaveText('Sleep');
+  await expect(groups.nth(0).locator('.card-head-title .rem-badge')).toHaveText('4 permissions');
+  await expect(groups.nth(0).locator('a.btn')).toHaveAttribute('href', '#/settings/sleep/reminders');
+  await expect(groups.nth(1).locator('h3')).toHaveText('Move');
+  await expect(groups.nth(1).locator('.card-head-title .rem-badge')).toHaveText('3 permissions');
+  await expect(groups.nth(1).locator('a.btn')).toHaveAttribute('href', '#/settings/move');
   await expect(page.locator('.perm-footnote')).toBeVisible();
 
   await page.locator('main a.btn[href="#/settings/android"]').click();

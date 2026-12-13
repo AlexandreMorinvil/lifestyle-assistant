@@ -23,8 +23,11 @@ directly.
 ### 1. Activity: steps and workouts
 
 > **Partly restored:** steps are tracked again in the **Move** category (`public/shared/activity.js`), with a
-> redesigned UI (weekly rhythm, daily and stretch goals, records, trends). Steps no longer count toward the sleep
-> score. Workouts (`sport`, `sportMin`) are still not implemented. The original design is kept below for reference.
+> redesigned UI (weekly rhythm, daily and stretch goals, records, trends) and opt-in automatic daily step counting on
+> Android (hardware step counter / accelerometer fallback, zero location permissions, manual corrections, offline
+> recovery, and phone transfer). Steps no longer count toward the sleep score. Future Move stages include day
+> timelines, named walks, and optional phone-only route recording; general workouts (`sport`, `sportMin`) are still not
+> implemented. The original design is kept below for reference.
 
 - **Fields:** `steps` (number), `sport` (free text, for example "Gym upper body"), `sportMin` (workout minutes).
 - **Objectives:** `steps: { ideal: 10000, goal: 7000, critical: 2000 }` (higher is better), `sportPerWeek: 3`.

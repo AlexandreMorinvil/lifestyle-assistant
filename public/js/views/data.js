@@ -34,7 +34,7 @@ export function renderData() {
   <section class="grid cards2">
     <div class="card">
       <h3>Export</h3>
-      <p class="muted">${keys.length} days logged${keys.length ? ` (${shortDate(keys[0])} → ${shortDate(/** @type {string} */ (keys.at(-1)))})` : ''}. Server data is stored in SQLite (<code>data/lifestyle.db</code>) with daily JSON backups in <code>data/backups/</code>, and cached locally on this device for offline use.</p>
+      <p class="muted">${keys.length} days logged${keys.length ? ` (${shortDate(keys[0])} → ${shortDate(/** @type {string} */ (keys.at(-1)))})` : ''}. Downloads daily entries and settings (JSON/CSV). Server data is stored in SQLite (<code>data/lifestyle.db</code>) with daily JSON and full SQLite snapshot backups in <code>data/backups/</code>.</p>
       <div class="row"><button class="btn primary" id="exp-json">${ico('download')} Download JSON backup</button><button class="btn" id="exp-csv">${ico('download')} Export CSV (Excel)</button></div>
     </div>
     <div class="card">
@@ -66,7 +66,21 @@ export function renderData() {
   };
 
   /** @type {HTMLElement} */ (document.getElementById('exp-json')).onclick = () =>
-    download(`lifestyle-backup-${todayKey()}.json`, JSON.stringify(state.doc, null, 2), 'application/json');
+    download(
+      `lifestyle-backup-${todayKey()}.json`,
+      JSON.stringify(
+        {
+          version: state.doc.version ?? 1,
+          rev: state.doc.rev ?? 0,
+          updatedAt: state.doc.updatedAt ?? new Date().toISOString(),
+          settings: state.doc.settings || {},
+          entries: state.doc.entries || {},
+        },
+        null,
+        2,
+      ),
+      'application/json',
+    );
   /** @type {HTMLElement} */ (document.getElementById('exp-csv')).onclick = () => {
     const q = (v) => (v == null ? '' : /[",\n;]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
     const header = [

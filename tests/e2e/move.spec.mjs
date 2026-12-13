@@ -171,15 +171,133 @@ test('Move goals saves to the server, and resets to the defaults', async ({ page
   await expect.poll(objectives).toBeNull();
 });
 
-test('the home page shows Move today and this week, and its heatmap opens a day', async ({ page }) => {
+test('the home page shows Move missing day, zero steps, active day, weekly progress, and heatmap', async ({
+  page,
+  server,
+}) => {
+  const monday = demo.entries[YESTERDAY].steps;
   await openRoute(page, 'home');
   const card = page.locator('.cat-card[data-category="move"]');
-  await expect(card).toContainText('Today');
-  await expect(card).toContainText('/ 49k');
+  const todayMetric = card.locator('.cat-metric', { hasText: 'Today' });
+  const weekMetric = card.locator('.cat-metric', { hasText: 'This week' });
+
+  // Missing day shows '—' while weekly progress still counts Monday's steps.
+  await expect(todayMetric.locator('b')).toHaveText('—');
+  await expect(weekMetric).toContainText('/ 49k');
+
+  // Logging explicit 0 steps distinguishes '0' from missing '—' on the Home card.
+  await openRoute(page, `move/log/${TODAY}`);
+  await page.locator('#steps-quick-input').fill('0');
+  await page.locator('#steps-quick-form button[type=submit]').click();
+  await expect(page.locator('#toasts')).toContainText('Saved 0 steps');
+  await expect.poll(() => server.entry(TODAY)).toEqual({ steps: 0 });
+
+  await page.goto('/#/home');
+  await expect(todayMetric.locator('b')).toHaveText('0');
+
+  // Logging an active day updates Today, weekly progress, and the Summary heatmap cell.
+  await page.goto(`/#/move/log/${TODAY}`);
+  await page.locator('#steps-quick-input').fill('9500');
+  await page.locator('#steps-quick-form button[type=submit]').click();
+  await expect(page.locator('#toasts')).toContainText('Saved 9,500 steps');
+  await expect.poll(() => server.entry(TODAY)).toEqual({ steps: 9500 });
+
+  await page.goto('/#/home');
+  await expect(todayMetric.locator('b')).toHaveText('9,500');
+  const expectedWeekK = `${((monday + 9500) / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  await expect(weekMetric).toContainText(`${expectedWeekK} / 49k`);
 
   await page.locator('[data-home-view="summary"]').click();
-  const cell = page.locator('#home-summary-move rect[data-day="2026-06-15"]');
-  await expect(cell).toHaveClass(/act-hm-/);
-  await cell.click();
+  const todayCell = page.locator(`#home-summary-move rect[data-day="${TODAY}"]`);
+  await expect(todayCell).toHaveClass(/act-hm-3/);
+  const pastCell = page.locator('#home-summary-move rect[data-day="2026-06-15"]');
+  await expect(pastCell).toHaveClass(/act-hm-/);
+  await pastCell.click();
   await expect(page).toHaveURL(/#\/move\/overview\/2026-06-15$/);
+});
+
+test('zero steps stays logged and distinct from clearing a day', async ({ page, server }) => {
+  await openRoute(page, 'move/overview');
+  await page.locator('#act-today-btn').click();
+  const dialog = page.locator('#stamp-modal');
+  await expect(dialog.locator('h2')).toHaveText('Log steps for Today');
+  await expect(page.locator('#steps-modal-clear')).toHaveCount(0);
+
+  await page.locator('#steps-quick-input').fill('0');
+  await page.locator('#steps-quick-form button[type=submit]').click();
+  await expect(page.locator('#toasts')).toContainText('Saved 0 steps');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.act-hero-count')).toHaveText('0');
+  await expect(page.locator('.act-hero-pills')).toContainText('Sedentary');
+  await expect.poll(() => server.entry(TODAY)).toEqual({ steps: 0 });
+
+  // Reopening a logged 0-step day shows "Steps for Today", input '0', and Clear day.
+  await page.locator('#act-today-btn').click();
+  await expect(dialog.locator('h2')).toHaveText('Steps for Today');
+  await expect(page.locator('#steps-quick-input')).toHaveValue('0');
+  await expect(page.locator('#steps-modal-clear')).toBeVisible();
+
+  await page.locator('#steps-modal-clear').click();
+  await expect(page.locator('#toasts')).toContainText('Cleared steps for Today');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.act-hero-count')).toHaveText('—');
+  await expect.poll(() => server.entry(TODAY)).toBeNull();
+
+  await page.locator('#act-today-btn').click();
+  await expect(dialog.locator('h2')).toHaveText('Log steps for Today');
+  await expect(page.locator('#steps-modal-clear')).toHaveCount(0);
+});
+
+test('clearing Move preserves Sleep fields and deleting Sleep preserves Move steps on shared dates', async ({
+  page,
+  server,
+}) => {
+  const beforeYesterday = await server.entry(YESTERDAY);
+  expect(beforeYesterday.steps).toBeGreaterThan(0);
+  expect(beforeYesterday.wake).toBeTruthy();
+
+  await openRoute(page, `move/log/${YESTERDAY}`);
+  await page.locator('#steps-modal-clear').click();
+  await expect(page.locator('#toasts')).toContainText('Cleared steps for Yesterday');
+  await expect.poll(async () => (await server.entry(YESTERDAY))?.steps ?? null).toBeNull();
+  const afterMoveClear = await server.entry(YESTERDAY);
+  expect(afterMoveClear.wake).toBe(beforeYesterday.wake);
+  expect(afterMoveClear.bedtime).toBe(beforeYesterday.bedtime);
+
+  // Deleting Sleep on a shared date preserves that date's Move steps.
+  const sharedDate = '2026-06-24';
+  const beforeShared = await server.entry(sharedDate);
+  expect(beforeShared.steps).toBeGreaterThan(0);
+  expect(beforeShared.wake).toBeTruthy();
+
+  await openRoute(page, `sleep/log/${sharedDate}`);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#del').click();
+  await expect(page.locator('#toasts')).toContainText('Day deleted');
+  await expect.poll(async () => (await server.entry(sharedDate))?.wake ?? null).toBeNull();
+  const afterSleepDelete = await server.entry(sharedDate);
+  expect(afterSleepDelete.steps).toBe(beforeShared.steps);
+});
+
+test.describe('offline', () => {
+  test.use({ allowedErrors: [/ERR_INTERNET_DISCONNECTED|Failed to load resource/] });
+
+  test('a manual Move edit made offline shows as pending and syncs on reconnect', async ({ page, context, server }) => {
+    await openRoute(page, 'move/overview');
+    await context.setOffline(true);
+    await expect(page.locator('#sync-pill .sync-label')).toHaveText('Offline');
+
+    await page.locator('#act-today-btn').click();
+    await page.locator('#steps-quick-input').fill('6500');
+    await page.locator('#steps-quick-form button[type=submit]').click();
+    await expect(page.locator('#toasts')).toContainText('Saved 6,500 steps');
+    await expect(page.locator('.act-hero-count')).toHaveText('6,500');
+    await expect(page.locator('#sync-pill .sync-label')).toHaveText('Offline (1)');
+    await expect(page.locator('#sync-pill')).toHaveClass(/sync-offline/);
+    expect(await server.entry(TODAY)).toBeNull();
+
+    await context.setOffline(false);
+    await expect(page.locator('#sync-pill .sync-label')).toHaveText('Synced');
+    await expect.poll(() => server.entry(TODAY)).toEqual({ steps: 6500 });
+  });
 });

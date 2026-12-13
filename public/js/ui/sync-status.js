@@ -17,11 +17,17 @@ export function updateSyncPill(info = store.getStatus()) {
     text = 'Syncing…';
     title = 'Synchronizing with server…';
   } else if (info.status === 'synced') {
-    cls = 'sync-ok';
-    text = info.pendingCount ? `Pending (${info.pendingCount})` : 'Synced';
-    title = info.lastSyncedAt
-      ? `Synced at ${new Date(info.lastSyncedAt).toLocaleTimeString()} (rev ${info.lastSyncedRev}) — click to sync`
-      : 'Synced — click to sync now';
+    cls = info.waitingForServerUpdate ? 'sync-warn' : 'sync-ok';
+    text = info.waitingForServerUpdate
+      ? 'Server update'
+      : info.pendingCount
+        ? `Pending (${info.pendingCount})`
+        : 'Synced';
+    title = info.waitingForServerUpdate
+      ? `Waiting for server update — ${info.deferredMoveCount} automatic Move update(s) are kept safely on this device`
+      : info.lastSyncedAt
+        ? `Synced at ${new Date(info.lastSyncedAt).toLocaleTimeString()} (rev ${info.lastSyncedRev}) — click to sync`
+        : 'Synced — click to sync now';
   } else if (info.status === 'offline') {
     cls = 'sync-offline';
     text = info.pendingCount ? `Offline (${info.pendingCount})` : 'Offline';
@@ -54,6 +60,9 @@ export function connectionBannerHtml() {
   }
   if (info.status === 'auth-required') {
     return html`<div class="card sync-banner sync-banner-warn"><div><strong>API token required</strong><p class="muted small">Your server requires a Bearer token to sync. Enter your token in <b>Settings → Backend connection</b>.</p></div><a class="btn primary" href="#/settings/backend">Enter token</a></div>`;
+  }
+  if (info.waitingForServerUpdate) {
+    return html`<div class="card sync-banner sync-banner-warn" data-testid="waiting-server-update-banner"><div><strong>Waiting for server update</strong><p class="muted small">Your automatic Move step updates are saved safely on this device and will upload once your server is updated. Sleep sync continues normally.</p></div></div>`;
   }
   return '';
 }

@@ -264,6 +264,7 @@ test('Writes create one daily backup per day and prune old ones to keepBackups',
       'data-2020-01-03.json',
       'data-2020-01-04.json',
       `data-${today}.json`,
+      `lifestyle-${today}.db.gz`,
       'pre-import-2020-01-01T00-00-00.000Z.json',
     ]);
     // Taken after the first write of the day only.

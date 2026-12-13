@@ -12,6 +12,9 @@ function androidPermissionGroupBadge(evaluatedGroup, interactive) {
     const label = evaluatedGroup.totalCount === 1 ? '1 permission' : `${evaluatedGroup.totalCount} permissions`;
     return html`<span class="rem-badge rem-badge-muted">${label}</span>`;
   }
+  if (!evaluatedGroup.active) {
+    return html`<span class="rem-badge rem-badge-muted">Off</span>`;
+  }
   if (evaluatedGroup.allGranted) {
     return html`<span class="rem-badge rem-badge-ok">${evaluatedGroup.grantedCount}/${evaluatedGroup.totalCount} allowed</span>`;
   }

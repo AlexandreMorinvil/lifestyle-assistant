@@ -1,0 +1,199 @@
+{
+  "name": "competing-manual-edit",
+  "description": "Two devices editing against the same editRev trigger a recoverable conflict, source-epoch mismatches require review, and downward adjustments clamp publicSteps at zero.",
+  "scenarios": [
+    {
+      "name": "same-edit-rev-conflict",
+      "dateKey": "2026-07-04",
+      "source": {
+        "installationId": "phone-a",
+        "countingEpoch": 1,
+        "deviceLabel": "Phone A"
+      },
+      "initialMoveDay": {
+        "dateKey": "2026-07-04",
+        "generation": 0,
+        "sourceEpoch": 1,
+        "lastSeq": 4,
+        "priorMeasured": 0,
+        "currentMeasured": 4000,
+        "adjustment": 0,
+        "hasExplicitValue": true,
+        "editRev": 0,
+        "clearedAt": null
+      },
+      "steps": [
+        {
+          "label": "Device A edits against editRev 0 and succeeds",
+          "op": {
+            "type": "move.correct",
+            "dateKey": "2026-07-04",
+            "desiredSteps": 4500,
+            "observedMeasured": 4000,
+            "sourceEpoch": 1,
+            "baseEditRev": 0,
+            "generation": 0,
+            "clientUpdatedAt": "2026-07-04T14:00:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 4000,
+            "adjustment": 500,
+            "editRev": 1,
+            "publicSteps": 4500
+          }
+        },
+        {
+          "label": "Device B edits against stale editRev 0 and gets recoverable conflict",
+          "op": {
+            "type": "move.correct",
+            "dateKey": "2026-07-04",
+            "desiredSteps": 3800,
+            "observedMeasured": 4000,
+            "sourceEpoch": 1,
+            "baseEditRev": 0,
+            "generation": 0,
+            "clientUpdatedAt": "2026-07-04T14:01:00.000Z"
+          },
+          "expected": {
+            "applied": false,
+            "conflict": true,
+            "reason": "edit_rev_conflict",
+            "measured": 4000,
+            "adjustment": 500,
+            "editRev": 1,
+            "publicSteps": 4500
+          }
+        },
+        {
+          "label": "Device B re-submits with current editRev 1 after user review",
+          "op": {
+            "type": "move.correct",
+            "dateKey": "2026-07-04",
+            "desiredSteps": 3800,
+            "observedMeasured": 4000,
+            "sourceEpoch": 1,
+            "baseEditRev": 1,
+            "generation": 0,
+            "clientUpdatedAt": "2026-07-04T14:05:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 4000,
+            "adjustment": -200,
+            "editRev": 2,
+            "publicSteps": 3800
+          }
+        }
+      ]
+    },
+    {
+      "name": "source-epoch-conflict",
+      "dateKey": "2026-07-04",
+      "source": {
+        "installationId": "phone-b",
+        "countingEpoch": 2,
+        "deviceLabel": "Phone B"
+      },
+      "initialMoveDay": {
+        "dateKey": "2026-07-04",
+        "generation": 0,
+        "sourceEpoch": 2,
+        "lastSeq": 1,
+        "priorMeasured": 3000,
+        "currentMeasured": 500,
+        "adjustment": 0,
+        "hasExplicitValue": true,
+        "editRev": 2,
+        "clearedAt": null
+      },
+      "steps": [
+        {
+          "label": "Manual edit citing stale sourceEpoch 1 returns recoverable conflict",
+          "op": {
+            "type": "move.correct",
+            "dateKey": "2026-07-04",
+            "desiredSteps": 3200,
+            "observedMeasured": 3000,
+            "sourceEpoch": 1,
+            "baseEditRev": 2,
+            "generation": 0,
+            "clientUpdatedAt": "2026-07-04T15:00:00.000Z"
+          },
+          "expected": {
+            "applied": false,
+            "conflict": true,
+            "reason": "source_epoch_conflict",
+            "measured": 3500,
+            "adjustment": 0,
+            "editRev": 2,
+            "publicSteps": 3500
+          }
+        }
+      ]
+    },
+    {
+      "name": "clamped-at-zero",
+      "dateKey": "2026-07-04",
+      "source": {
+        "installationId": "phone-a",
+        "countingEpoch": 1,
+        "deviceLabel": "Phone A"
+      },
+      "initialMoveDay": {
+        "dateKey": "2026-07-04",
+        "generation": 0,
+        "sourceEpoch": 1,
+        "lastSeq": 4,
+        "priorMeasured": 0,
+        "currentMeasured": 4000,
+        "adjustment": 0,
+        "hasExplicitValue": true,
+        "editRev": 0,
+        "clearedAt": null
+      },
+      "steps": [
+        {
+          "label": "Correcting down to 0 sets adjustment=-4000 and publicSteps=0",
+          "op": {
+            "type": "move.correct",
+            "dateKey": "2026-07-04",
+            "desiredSteps": 0,
+            "observedMeasured": 4000,
+            "sourceEpoch": 1,
+            "baseEditRev": 0,
+            "generation": 0,
+            "clientUpdatedAt": "2026-07-04T16:00:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 4000,
+            "adjustment": -4000,
+            "editRev": 1,
+            "hasExplicitValue": true,
+            "publicSteps": 0
+          }
+        },
+        {
+          "label": "Subsequent 150 measured steps add onto the corrected 0 total",
+          "op": {
+            "type": "move.snapshot",
+            "dateKey": "2026-07-04",
+            "generation": 0,
+            "sourceEpoch": 1,
+            "seq": 5,
+            "measuredSteps": 4150,
+            "clientUpdatedAt": "2026-07-04T16:15:00.000Z"
+          },
+          "expected": {
+            "applied": true,
+            "measured": 4150,
+            "adjustment": -4000,
+            "editRev": 1,
+            "publicSteps": 150
+          }
+        }
+      ]
+    }
+  ]
+}

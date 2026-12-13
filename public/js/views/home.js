@@ -22,6 +22,7 @@ const TREND_META = {
 function categoryCard(cat) {
   const href = defaultCategoryHash(cat);
   const bg = cat.theme.cardBg;
+  const status = cat.homeCard?.status?.() || null;
   const metrics = cat.homeCard?.metrics
     ? html`<div class="cat-metrics">${cat.homeCard.metrics().map((m) => {
         const trend = m.trend;
@@ -42,7 +43,10 @@ function categoryCard(cat) {
   >
     <div class="cat-head">
       <span class="cat-icon">${ico(cat.icon)}</span>
-      <h3>${cat.name}</h3>
+      <div class="cat-head-text">
+        <h3>${cat.name}</h3>
+        ${status ? html`<span class="cat-status cat-status-${status.tone || 'muted'}" data-cat-status="${cat.id}">${status.text}</span>` : ''}
+      </div>
     </div>
     ${metrics}
   </a>`;

@@ -7,6 +7,7 @@ on:
     paths:
       - 'mobile/**'
       - 'tests/fixtures/reminders/**'
+      - 'tests/fixtures/move/**'
       - 'public/**'
       - '.github/workflows/android.yml'
   push:
@@ -14,6 +15,7 @@ on:
     paths:
       - 'mobile/**'
       - 'tests/fixtures/reminders/**'
+      - 'tests/fixtures/move/**'
       - 'public/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:

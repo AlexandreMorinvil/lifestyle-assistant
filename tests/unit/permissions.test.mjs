@@ -176,3 +176,113 @@ test('AndroidPermissions client bridge synchronizes status and dispatches action
     else globalThis.window = prevWindow;
   }
 });
+
+test('move permission group is inactive when counting is off and excludes optional permissions from missing count', () => {
+  const move = P.getPermissionGroup('move');
+  assert.ok(move);
+  assert.equal(move.title, 'Move');
+  assert.equal(move.settingsHref, '#/settings/move');
+  assert.deepEqual(
+    move.permissions.map((p) => p.id),
+    ['activityRecognition', 'notifications', 'battery'],
+  );
+
+  // When Move counting is disabled, Move permissions do not inflate missing counts.
+  const inactiveSummary = P.summarizeAndroidPermissions({
+    notificationsGranted: true,
+    overlayGranted: true,
+    exactAlarmsGranted: true,
+    batteryOptimizationIgnored: true,
+    moveCountingEnabled: false,
+    activityRecognitionGranted: false,
+  });
+  assert.equal(inactiveSummary.totalCount, 4);
+  assert.equal(inactiveSummary.grantedCount, 4);
+  assert.equal(inactiveSummary.missingCount, 0);
+  assert.equal(inactiveSummary.allGranted, true);
+  assert.equal(inactiveSummary.groups.find((g) => g.id === 'move').active, false);
+
+  // When Move counting is enabled, activityRecognition is required while Move's notifications & battery stay optional.
+  const moveOnlyActive = P.evaluatePermissionGroup(move, {
+    moveCountingEnabled: true,
+    activityRecognitionGranted: true,
+    notificationsGranted: false,
+    batteryOptimizationIgnored: false,
+  });
+  assert.equal(moveOnlyActive.active, true);
+  assert.equal(moveOnlyActive.missingCount, 0);
+  assert.equal(moveOnlyActive.allGranted, true);
+
+  const activeMissingAr = P.summarizeAndroidPermissions({
+    notificationsGranted: true,
+    overlayGranted: true,
+    exactAlarmsGranted: true,
+    batteryOptimizationIgnored: true,
+    moveCountingEnabled: true,
+    activityRecognitionGranted: false,
+  });
+  assert.equal(activeMissingAr.totalCount, 5);
+  assert.equal(activeMissingAr.grantedCount, 4);
+  assert.equal(activeMissingAr.missingCount, 1);
+  assert.equal(activeMissingAr.allGranted, false);
+});
+
+test('AndroidPermissions merges SleepReminder and Pedometer status without clobbering shared grants', async () => {
+  const prevWindow = globalThis.window;
+  try {
+    const calls = [];
+    let arStatus = 'prompt';
+
+    globalThis.window = {
+      Capacitor: {
+        isNativePlatform: () => true,
+        Plugins: {
+          SleepReminder: {
+            getStatus: async () => ({
+              notificationsGranted: true,
+              overlayGranted: true,
+              exactAlarmsGranted: true,
+              batteryOptimizationIgnored: false,
+            }),
+            openBatterySettings: async () => {
+              calls.push('sleep.openBatterySettings');
+            },
+          },
+          Pedometer: {
+            getPermissionsStatus: async () => ({
+              activityRecognition: arStatus,
+              notifications: 'denied',
+              batteryOptimizationIgnored: true,
+            }),
+            getStatus: async () => ({
+              enabled: true,
+              running: true,
+              paused: false,
+            }),
+            requestActivityPermission: async () => {
+              calls.push('pedometer.requestActivityPermission');
+              arStatus = 'granted';
+              return { granted: true, status: 'granted' };
+            },
+            openAppSettings: async () => {
+              calls.push('pedometer.openAppSettings');
+            },
+          },
+        },
+      },
+    };
+
+    const merged = await AndroidPermissions.getAndroidPermissionsStatus();
+    assert.equal(merged.notificationsGranted, true);
+    assert.equal(merged.batteryOptimizationIgnored, true);
+    assert.equal(merged.moveCountingEnabled, true);
+    assert.equal(merged.activityRecognitionGranted, false);
+
+    const afterAr = await AndroidPermissions.triggerAndroidPermissionAction('activityRecognition');
+    assert.equal(afterAr.activityRecognitionGranted, true);
+    assert.deepEqual(calls, ['pedometer.requestActivityPermission']);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+});

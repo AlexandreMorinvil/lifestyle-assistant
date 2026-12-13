@@ -1,0 +1,109 @@
+{
+  "name": "phone-transfer",
+  "description": "Transferring active counting phone freezes old subtotal into priorMeasured, advances countingEpoch, rejects stale old-epoch snapshots, and accepts the new phone starting at 0.",
+  "dateKey": "2026-07-03",
+  "initialSource": {
+    "installationId": "phone-old",
+    "countingEpoch": 1,
+    "deviceLabel": "Old Phone"
+  },
+  "initialMoveDay": {
+    "dateKey": "2026-07-03",
+    "generation": 0,
+    "sourceEpoch": 1,
+    "lastSeq": 10,
+    "priorMeasured": 0,
+    "currentMeasured": 3500,
+    "adjustment": 500,
+    "hasExplicitValue": true,
+    "editRev": 1,
+    "clearedAt": null
+  },
+  "steps": [
+    {
+      "label": "Transfer active counting phone from epoch 1 to phone-new (epoch 2)",
+      "op": {
+        "type": "move.transfer",
+        "installationId": "phone-new",
+        "deviceLabel": "New Phone",
+        "expectedEpoch": 1,
+        "clientUpdatedAt": "2026-07-03T13:00:00.000Z"
+      },
+      "expectedSource": {
+        "installationId": "phone-new",
+        "countingEpoch": 2,
+        "deviceLabel": "New Phone"
+      },
+      "expected": {
+        "applied": true,
+        "sourceEpoch": 2,
+        "lastSeq": 0,
+        "priorMeasured": 3500,
+        "currentMeasured": 0,
+        "measured": 3500,
+        "adjustment": 500,
+        "editRev": 2,
+        "publicSteps": 4000
+      }
+    },
+    {
+      "label": "Late snapshot from old phone on epoch 1 is rejected",
+      "op": {
+        "type": "move.snapshot",
+        "dateKey": "2026-07-03",
+        "generation": 0,
+        "sourceEpoch": 1,
+        "seq": 11,
+        "measuredSteps": 3650,
+        "clientUpdatedAt": "2026-07-03T13:05:00.000Z"
+      },
+      "expected": {
+        "applied": false,
+        "reason": "stale_epoch",
+        "priorMeasured": 3500,
+        "currentMeasured": 0,
+        "measured": 3500,
+        "adjustment": 500,
+        "publicSteps": 4000
+      }
+    },
+    {
+      "label": "New phone emits seq 1 on epoch 2 starting from 0 additional steps",
+      "op": {
+        "type": "move.snapshot",
+        "dateKey": "2026-07-03",
+        "generation": 0,
+        "sourceEpoch": 2,
+        "seq": 1,
+        "measuredSteps": 420,
+        "clientUpdatedAt": "2026-07-03T13:20:00.000Z"
+      },
+      "expected": {
+        "applied": true,
+        "sourceEpoch": 2,
+        "lastSeq": 1,
+        "priorMeasured": 3500,
+        "currentMeasured": 420,
+        "measured": 3920,
+        "adjustment": 500,
+        "publicSteps": 4420
+      }
+    },
+    {
+      "label": "Competing transfer with stale expectedEpoch=1 returns conflict",
+      "op": {
+        "type": "move.transfer",
+        "installationId": "phone-third",
+        "deviceLabel": "Third Phone",
+        "expectedEpoch": 1,
+        "clientUpdatedAt": "2026-07-03T13:25:00.000Z"
+      },
+      "expected": {
+        "applied": false,
+        "conflict": true,
+        "reason": "epoch_mismatch",
+        "currentEpoch": 2
+      }
+    }
+  ]
+}

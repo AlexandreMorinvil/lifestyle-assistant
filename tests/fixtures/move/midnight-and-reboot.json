@@ -1,0 +1,147 @@
+{
+  "name": "midnight-and-reboot",
+  "description": "Local midnight split and hardware step counter reset/reboot re-baselining without losing the cumulative day subtotal.",
+  "zone": "UTC",
+  "source": {
+    "installationId": "phone-a",
+    "countingEpoch": 1,
+    "deviceLabel": "Phone A"
+  },
+  "hardwareSensorSequence": [
+    {
+      "timestamp": "2026-07-05T10:00:00.000Z",
+      "dateKey": "2026-07-05",
+      "rawCounter": 12000,
+      "rebooted": false,
+      "expectedDelta": 0,
+      "expectedDayMeasured": 0
+    },
+    {
+      "timestamp": "2026-07-05T14:30:00.000Z",
+      "dateKey": "2026-07-05",
+      "rawCounter": 12450,
+      "rebooted": false,
+      "expectedDelta": 450,
+      "expectedDayMeasured": 450
+    },
+    {
+      "timestamp": "2026-07-05T16:00:00.000Z",
+      "dateKey": "2026-07-05",
+      "rawCounter": 0,
+      "rebooted": true,
+      "expectedDelta": 0,
+      "expectedDayMeasured": 450
+    },
+    {
+      "timestamp": "2026-07-05T18:15:00.000Z",
+      "dateKey": "2026-07-05",
+      "rawCounter": 320,
+      "rebooted": false,
+      "expectedDelta": 320,
+      "expectedDayMeasured": 770
+    },
+    {
+      "timestamp": "2026-07-05T23:55:00.000Z",
+      "dateKey": "2026-07-05",
+      "rawCounter": 400,
+      "rebooted": false,
+      "expectedDelta": 80,
+      "expectedDayMeasured": 850
+    },
+    {
+      "timestamp": "2026-07-06T00:05:00.000Z",
+      "dateKey": "2026-07-06",
+      "rawCounter": 550,
+      "rebooted": false,
+      "expectedDelta": 150,
+      "expectedDayMeasured": 150
+    }
+  ],
+  "reducerSequence": [
+    {
+      "label": "Pre-reboot snapshot on 2026-07-05",
+      "op": {
+        "type": "move.snapshot",
+        "dateKey": "2026-07-05",
+        "generation": 0,
+        "sourceEpoch": 1,
+        "seq": 1,
+        "measuredSteps": 450,
+        "clientUpdatedAt": "2026-07-05T14:30:00.000Z"
+      },
+      "expected": {
+        "applied": true,
+        "measured": 450,
+        "publicSteps": 450
+      }
+    },
+    {
+      "label": "Post-reboot cumulative snapshot adds onto 450 without losing pre-reboot subtotal",
+      "op": {
+        "type": "move.snapshot",
+        "dateKey": "2026-07-05",
+        "generation": 0,
+        "sourceEpoch": 1,
+        "seq": 2,
+        "measuredSteps": 770,
+        "clientUpdatedAt": "2026-07-05T18:15:00.000Z"
+      },
+      "expected": {
+        "applied": true,
+        "measured": 770,
+        "publicSteps": 770
+      }
+    },
+    {
+      "label": "End-of-day snapshot before local midnight",
+      "op": {
+        "type": "move.snapshot",
+        "dateKey": "2026-07-05",
+        "generation": 0,
+        "sourceEpoch": 1,
+        "seq": 3,
+        "measuredSteps": 850,
+        "clientUpdatedAt": "2026-07-05T23:55:00.000Z"
+      },
+      "expected": {
+        "applied": true,
+        "measured": 850,
+        "publicSteps": 850
+      }
+    },
+    {
+      "label": "Monotonic guard prevents a regressed measuredSteps snapshot from lowering the day subtotal",
+      "op": {
+        "type": "move.snapshot",
+        "dateKey": "2026-07-05",
+        "generation": 0,
+        "sourceEpoch": 1,
+        "seq": 4,
+        "measuredSteps": 320,
+        "clientUpdatedAt": "2026-07-05T23:56:00.000Z"
+      },
+      "expected": {
+        "applied": true,
+        "measured": 850,
+        "publicSteps": 850
+      }
+    },
+    {
+      "label": "After local midnight, 2026-07-06 starts its own cumulative subtotal",
+      "op": {
+        "type": "move.snapshot",
+        "dateKey": "2026-07-06",
+        "generation": 0,
+        "sourceEpoch": 1,
+        "seq": 1,
+        "measuredSteps": 150,
+        "clientUpdatedAt": "2026-07-06T00:05:00.000Z"
+      },
+      "expected": {
+        "applied": true,
+        "measured": 150,
+        "publicSteps": 150
+      }
+    }
+  ]
+}

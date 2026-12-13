@@ -14,6 +14,8 @@ export function sync({ req, body, ctx }) {
   }
   return {
     serverRev: result.serverRev,
+    capabilities: result.capabilities,
+    moveSource: result.moveSource,
     appliedMutationIds: result.appliedMutationIds,
     rejectedMutations: result.rejectedMutations,
     changes: result.changes,

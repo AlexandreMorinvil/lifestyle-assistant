@@ -1,10 +1,19 @@
 // @ts-check
 import { isValidDateKey } from '../../../public/shared/dates.js';
 import { categoryManagedFields } from '../../../public/shared/categories.js';
+import {
+  applyLegacyStepWrite,
+  applyMoveClear as reduceMoveClear,
+  applyMoveCorrection as reduceMoveCorrection,
+  applyMoveSnapshot as reduceMoveSnapshot,
+  applyMoveTransfer as reduceMoveTransfer,
+  emptyMoveSource,
+  normalizeCoverage,
+} from '../../../public/shared/move-reconcile.js';
 import { ValidationError } from '../errors.js';
 
 /** @import { DatabaseSync } from 'node:sqlite' */
-/** @import { EntryRecord, ExportDocument, SettingsRecord } from '../../../public/shared/types.js' */
+/** @import { EntryRecord, ExportDocument, MoveDayState, MoveSourceState, SettingsRecord } from '../../../public/shared/types.js' */
 
 /**
  * An entry as stored, with the time each field last changed (for field-level last-write-wins).
@@ -87,6 +96,58 @@ function deserializeSettingsRow(row) {
 }
 
 /**
+ * @param {Record<string, any>} row
+ * @returns {MoveDayState}
+ */
+function deserializeMoveDayRow(row) {
+  return {
+    dateKey: row.date_key,
+    generation: Number(row.generation),
+    sourceEpoch: Number(row.source_epoch),
+    lastSeq: Number(row.last_seq),
+    priorMeasured: Number(row.prior_measured),
+    currentMeasured: Number(row.current_measured),
+    adjustment: Number(row.adjustment),
+    hasExplicitValue: Boolean(row.has_explicit_value),
+    editRev: Number(row.edit_rev),
+    coverage: row.coverage_json ? normalizeCoverage(parseJson(row.coverage_json, null)) : null,
+    clearedAt: row.cleared_at ?? null,
+    rev: Number(row.rev),
+    updatedAt: row.updated_at,
+  };
+}
+
+/**
+ * @param {Record<string, any>} row
+ * @returns {MoveSourceState}
+ */
+function deserializeMoveSourceRow(row) {
+  return {
+    installationId: row.installation_id ?? null,
+    countingEpoch: Number(row.counting_epoch),
+    deviceLabel: row.device_label ?? null,
+    transferredAt: row.transferred_at ?? null,
+    rev: Number(row.rev),
+    updatedAt: row.updated_at ?? null,
+  };
+}
+
+/**
+ * Runs a pure reducer and converts validation `Error`s into `ValidationError`.
+ * @template T
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function runMoveReducer(fn) {
+  try {
+    return fn();
+  } catch (err) {
+    if (err instanceof ValidationError) throw err;
+    throw new ValidationError(err instanceof Error ? err.message : 'Invalid move mutation');
+  }
+}
+
+/**
  * Data access for entries, settings, the revision counter and applied sync mutations. Every write bumps the
  * server revision, so clients can pull only what changed.
  * @param {DatabaseSync} db
@@ -133,6 +194,44 @@ export function createRepository(db) {
       'INSERT OR IGNORE INTO applied_mutations (mutation_id, client_id, applied_at) VALUES (?, ?, ?)',
     ),
     pruneMutations: db.prepare('DELETE FROM applied_mutations WHERE applied_at < ?'),
+    getMoveSource: db.prepare('SELECT * FROM move_sources WHERE id = 1'),
+    upsertMoveSource: db.prepare(`
+      INSERT INTO move_sources (id, installation_id, counting_epoch, device_label, transferred_at, rev, updated_at)
+      VALUES (1, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        installation_id = excluded.installation_id,
+        counting_epoch = excluded.counting_epoch,
+        device_label = excluded.device_label,
+        transferred_at = excluded.transferred_at,
+        rev = excluded.rev,
+        updated_at = excluded.updated_at
+    `),
+    getMoveDay: db.prepare('SELECT * FROM move_days WHERE date_key = ?'),
+    upsertMoveDay: db.prepare(`
+      INSERT INTO move_days (
+        date_key, generation, source_epoch, last_seq, prior_measured, current_measured,
+        adjustment, has_explicit_value, edit_rev, coverage_json, cleared_at, rev, updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(date_key) DO UPDATE SET
+        generation = excluded.generation,
+        source_epoch = excluded.source_epoch,
+        last_seq = excluded.last_seq,
+        prior_measured = excluded.prior_measured,
+        current_measured = excluded.current_measured,
+        adjustment = excluded.adjustment,
+        has_explicit_value = excluded.has_explicit_value,
+        edit_rev = excluded.edit_rev,
+        coverage_json = excluded.coverage_json,
+        cleared_at = excluded.cleared_at,
+        rev = excluded.rev,
+        updated_at = excluded.updated_at
+    `),
+    listMoveDaysAll: db.prepare('SELECT * FROM move_days ORDER BY date_key ASC'),
+    listMoveDaysSince: db.prepare('SELECT * FROM move_days WHERE rev > ? ORDER BY rev ASC, date_key ASC'),
+    listMoveDaysByEpoch: db.prepare(
+      'SELECT * FROM move_days WHERE source_epoch = ? AND cleared_at IS NULL ORDER BY date_key ASC',
+    ),
   };
 
   /**
@@ -290,6 +389,10 @@ export function createRepository(db) {
       const data = existing ? { ...existing.data } : {};
       const fieldTs = existing ? { ...existing.fieldTimestamps } : {};
       let changed = false;
+      let stepsAccepted = false;
+      let stepsValueChanged = false;
+      /** @type {unknown} */
+      let acceptedStepsVal = null;
 
       for (const [k, v] of Object.entries(fields)) {
         if (!k || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
@@ -297,19 +400,29 @@ export function createRepository(db) {
         if (!force && prevTs && ts < prevTs) continue;
 
         if (v === null || v === undefined || v === '') {
+          if (k === 'steps') {
+            stepsAccepted = true;
+            acceptedStepsVal = null;
+          }
           if (k in data) {
             delete data[k];
             changed = true;
+            if (k === 'steps') stepsValueChanged = true;
           }
           if (fieldTs[k] !== ts) {
             fieldTs[k] = ts;
             changed = true;
           }
         } else {
+          if (k === 'steps') {
+            stepsAccepted = true;
+            acceptedStepsVal = v;
+          }
           const same = JSON.stringify(data[k]) === JSON.stringify(v);
           if (!same) {
             data[k] = v;
             changed = true;
+            if (k === 'steps') stepsValueChanged = true;
           }
           if (fieldTs[k] !== ts) {
             fieldTs[k] = ts;
@@ -318,19 +431,39 @@ export function createRepository(db) {
         }
       }
 
+      const existingMoveDay = stepsAccepted ? getMoveDay(dateKey) : null;
+      const shouldReconcileMoveDay = Boolean(
+        existingMoveDay &&
+        (stepsValueChanged ||
+          (acceptedStepsVal == null && (!existingMoveDay.clearedAt || existingMoveDay.hasExplicitValue)) ||
+          (acceptedStepsVal != null && existingMoveDay.clearedAt != null)),
+      );
+
       const hasData = Object.keys(data).length > 0;
       const nextDeletedAt = hasData ? null : ts;
 
-      if (!existing && !hasData) {
+      if (!existing && !hasData && !shouldReconcileMoveDay) {
         return { changed: false, entry: null };
       }
 
-      if (!changed && existing && existing.deletedAt === nextDeletedAt) {
+      if (!changed && !shouldReconcileMoveDay && existing && existing.deletedAt === nextDeletedAt) {
         return { changed: false, entry: existing };
       }
 
       const nextRev = rev ?? bumpRev();
       const updatedAt = existing && existing.updatedAt > ts ? existing.updatedAt : ts;
+
+      if (shouldReconcileMoveDay && existingMoveDay) {
+        const reconciled = applyLegacyStepWrite(existingMoveDay, acceptedStepsVal, { now: ts });
+        if (reconciled.day) {
+          saveMoveDayRow(reconciled.day, nextRev, ts);
+        }
+      }
+
+      if (!existing && !hasData) {
+        return { changed: true, entry: null };
+      }
+
       stmts.upsertEntry.run(dateKey, JSON.stringify(data), JSON.stringify(fieldTs), nextRev, updatedAt, nextDeletedAt);
 
       return {
@@ -530,6 +663,21 @@ export function createRepository(db) {
         }
       }
 
+      if (mode === 'replace') {
+        for (const existingDay of listMoveDays()) {
+          const incoming = doc.entries[existingDay.dateKey];
+          const rawSteps = isPlainObject(incoming) ? incoming.steps : null;
+          const nextSteps =
+            rawSteps != null && rawSteps !== '' && Number.isFinite(Number(rawSteps)) && Number(rawSteps) >= 0
+              ? Number(rawSteps)
+              : null;
+          const reconciled = applyLegacyStepWrite(existingDay, nextSteps, { now: ts, bumpGeneration: true });
+          if (reconciled.day) {
+            saveMoveDayRow(reconciled.day, nextRev, ts);
+          }
+        }
+      }
+
       if (importSettings && isPlainObject(doc.settings)) {
         if (mode === 'replace') {
           const incomingSections = new Set(Object.keys(doc.settings));
@@ -563,6 +711,241 @@ export function createRepository(db) {
       }
 
       return { rev: nextRev, updatedAt: ts, importedEntries: keys.length };
+    });
+  }
+
+  /** @returns {MoveSourceState} */
+  function getMoveSource() {
+    const row = stmts.getMoveSource.get();
+    return row ? deserializeMoveSourceRow(row) : emptyMoveSource();
+  }
+
+  /**
+   * @param {string} dateKey
+   * @returns {MoveDayState | null}
+   */
+  function getMoveDay(dateKey) {
+    const row = stmts.getMoveDay.get(dateKey);
+    return row ? deserializeMoveDayRow(row) : null;
+  }
+
+  /**
+   * @param {{ sinceRev?: number | null }} [query]
+   * @returns {MoveDayState[]}
+   */
+  function listMoveDays({ sinceRev = null } = {}) {
+    const rows = sinceRev != null ? stmts.listMoveDaysSince.all(Number(sinceRev)) : stmts.listMoveDaysAll.all();
+    return rows.map(deserializeMoveDayRow);
+  }
+
+  /**
+   * Persists a MoveDayState row at `rev` and `ts`.
+   * @param {MoveDayState} day
+   * @param {number} rev
+   * @param {string} ts
+   * @returns {MoveDayState}
+   */
+  function saveMoveDayRow(day, rev, ts) {
+    stmts.upsertMoveDay.run(
+      day.dateKey,
+      day.generation,
+      day.sourceEpoch,
+      day.lastSeq,
+      day.priorMeasured,
+      day.currentMeasured,
+      day.adjustment,
+      day.hasExplicitValue ? 1 : 0,
+      day.editRev,
+      day.coverage ? JSON.stringify(day.coverage) : null,
+      day.clearedAt ?? null,
+      rev,
+      ts,
+    );
+    return { ...day, rev, updatedAt: ts };
+  }
+
+  /**
+   * Projects `publicSteps` into `entries[dateKey].steps` inside the active transaction and revision,
+   * preserving Sleep and unknown fields and protecting `steps` against stale field-timestamp overwrites.
+   * @param {string} dateKey
+   * @param {number | null} publicSteps
+   * @param {number} rev
+   * @param {string} ts
+   * @returns {StoredEntry | null}
+   */
+  function projectStepsToEntry(dateKey, publicSteps, rev, ts) {
+    const existing = getEntry(dateKey);
+    const data = existing ? { ...existing.data } : {};
+    const fieldTs = existing ? { ...existing.fieldTimestamps } : {};
+    const effectiveTs = fieldTs.steps && fieldTs.steps > ts ? fieldTs.steps : ts;
+
+    if (publicSteps == null) {
+      delete data.steps;
+    } else {
+      data.steps = publicSteps;
+    }
+    fieldTs.steps = effectiveTs;
+
+    const hasData = Object.keys(data).length > 0;
+    if (!existing && !hasData) return null;
+
+    const nextDeletedAt = hasData ? null : ts;
+    const updatedAt = existing && existing.updatedAt > ts ? existing.updatedAt : ts;
+    stmts.upsertEntry.run(dateKey, JSON.stringify(data), JSON.stringify(fieldTs), rev, updatedAt, nextDeletedAt);
+    return {
+      dateKey,
+      data,
+      fieldTimestamps: fieldTs,
+      rev,
+      updatedAt,
+      deletedAt: nextDeletedAt,
+    };
+  }
+
+  /**
+   * Applies a monotonic sensor snapshot (`move.snapshot`) and atomically updates `entries[dateKey].steps`.
+   * @param {Record<string, any>} op
+   */
+  function applyMoveSnapshot(op) {
+    return transaction(() => {
+      const dateKey = op?.dateKey;
+      const existingDay = isValidDateKey(dateKey) ? getMoveDay(dateKey) : null;
+      const existingEntry = isValidDateKey(dateKey) ? getEntry(dateKey) : null;
+      const activeSource = getMoveSource();
+      const existingSteps = existingEntry && !existingEntry.deletedAt ? existingEntry.data.steps : null;
+
+      const res = runMoveReducer(() =>
+        reduceMoveSnapshot(existingDay, /** @type {any} */ (op), { activeSource, existingSteps }),
+      );
+      if (!res.applied) {
+        return {
+          changed: false,
+          applied: false,
+          reason: res.reason,
+          day: existingDay,
+          entry: existingEntry,
+        };
+      }
+
+      const ts = normalizeTimestamp(op.clientUpdatedAt);
+      const nextRev = bumpRev();
+      const day = saveMoveDayRow(res.day, nextRev, ts);
+      const entry = projectStepsToEntry(day.dateKey, res.publicSteps, nextRev, ts);
+      return { changed: true, applied: true, day, entry, rev: nextRev };
+    });
+  }
+
+  /**
+   * Applies a manual correction (`move.correct`) and atomically updates `entries[dateKey].steps`.
+   * Returns `{ conflict: true, reason, serverState }` instead of overwriting on competing manual edits.
+   * @param {Record<string, any>} op
+   */
+  function applyMoveCorrection(op) {
+    return transaction(() => {
+      const dateKey = op?.dateKey;
+      const existingDay = isValidDateKey(dateKey) ? getMoveDay(dateKey) : null;
+      const existingEntry = isValidDateKey(dateKey) ? getEntry(dateKey) : null;
+      const existingSteps = existingEntry && !existingEntry.deletedAt ? existingEntry.data.steps : null;
+
+      const res = runMoveReducer(() => reduceMoveCorrection(existingDay, /** @type {any} */ (op), { existingSteps }));
+      if (res.conflict) {
+        return {
+          changed: false,
+          applied: false,
+          conflict: true,
+          reason: res.reason,
+          serverState: res.serverState ?? null,
+        };
+      }
+
+      const ts = normalizeTimestamp(op.clientUpdatedAt);
+      const nextRev = bumpRev();
+      const day = saveMoveDayRow(res.day, nextRev, ts);
+      const entry = projectStepsToEntry(day.dateKey, res.publicSteps, nextRev, ts);
+      return { changed: true, applied: true, conflict: false, day, entry, rev: nextRev };
+    });
+  }
+
+  /**
+   * Applies a confirmed day clear (`move.clear`): bumps generation, clears Move state, and removes only `steps`
+   * from `entries[dateKey]` (preserving Sleep and archived fields).
+   * @param {Record<string, any>} op
+   */
+  function applyMoveClear(op) {
+    return transaction(() => {
+      const dateKey = op?.dateKey;
+      const existingDay = isValidDateKey(dateKey) ? getMoveDay(dateKey) : null;
+      const existingEntry = isValidDateKey(dateKey) ? getEntry(dateKey) : null;
+      const existingSteps = existingEntry && !existingEntry.deletedAt ? existingEntry.data.steps : null;
+      const ts = normalizeTimestamp(op?.clientUpdatedAt);
+
+      const res = runMoveReducer(() =>
+        reduceMoveClear(existingDay, /** @type {any} */ ({ ...op, clientUpdatedAt: ts }), {
+          existingSteps,
+          now: ts,
+        }),
+      );
+      if (res.conflict) {
+        return {
+          changed: false,
+          applied: false,
+          conflict: true,
+          reason: res.reason,
+          serverState: res.serverState ?? null,
+        };
+      }
+
+      const nextRev = bumpRev();
+      const day = saveMoveDayRow(res.day, nextRev, ts);
+      const entry = projectStepsToEntry(day.dateKey, null, nextRev, ts);
+      return { changed: true, applied: true, conflict: false, day, entry, rev: nextRev };
+    });
+  }
+
+  /**
+   * Transfers active counting to a new installation (`move.transfer`), freezing prior epoch subtotals and
+   * advancing `countingEpoch` monotonically.
+   * @param {Record<string, any>} op
+   */
+  function applyMoveTransfer(op) {
+    return transaction(() => {
+      const currentSource = getMoveSource();
+      const activeDays = stmts.listMoveDaysByEpoch.all(currentSource.countingEpoch).map(deserializeMoveDayRow);
+      const ts = normalizeTimestamp(op?.clientUpdatedAt);
+
+      const res = runMoveReducer(() =>
+        reduceMoveTransfer(currentSource, activeDays, /** @type {any} */ ({ ...op, clientUpdatedAt: ts }), { now: ts }),
+      );
+      if (res.conflict) {
+        return {
+          changed: false,
+          applied: false,
+          conflict: true,
+          reason: res.reason,
+          currentEpoch: res.currentEpoch ?? currentSource.countingEpoch,
+          source: currentSource,
+        };
+      }
+
+      const nextRev = bumpRev();
+      stmts.upsertMoveSource.run(
+        res.source.installationId,
+        res.source.countingEpoch,
+        res.source.deviceLabel,
+        res.source.transferredAt,
+        nextRev,
+        ts,
+      );
+      const savedSource = { ...res.source, rev: nextRev, updatedAt: ts };
+      const savedDays = res.updatedDays.map((d) => saveMoveDayRow(d, nextRev, ts));
+      return {
+        changed: true,
+        applied: true,
+        conflict: false,
+        source: savedSource,
+        updatedDays: savedDays,
+        rev: nextRev,
+      };
     });
   }
 
@@ -651,6 +1034,13 @@ export function createRepository(db) {
     deleteEntrySleepFields,
     patchSettings,
     importDocument,
+    getMoveSource,
+    getMoveDay,
+    listMoveDays,
+    applyMoveSnapshot,
+    applyMoveCorrection,
+    applyMoveClear,
+    applyMoveTransfer,
     hasMutation,
     recordMutation,
     pruneOldMutations,

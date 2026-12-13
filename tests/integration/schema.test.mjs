@@ -38,7 +38,14 @@ test('A new database ends at the latest schema version with every table', () => 
   const db = openDatabase(':memory:');
   try {
     assert.equal(readSchemaVersion(db), LATEST);
-    assert.deepEqual(tableNames(db), ['applied_mutations', 'entries', 'settings', 'sync_meta']);
+    assert.deepEqual(tableNames(db), [
+      'applied_mutations',
+      'entries',
+      'move_days',
+      'move_sources',
+      'settings',
+      'sync_meta',
+    ]);
     assert.equal(createRepository(db).getCurrentRev(), 0);
   } finally {
     db.close();
@@ -123,7 +130,7 @@ test('A failing migration is rolled back and leaves the previous version', () =>
     ];
     assert.throws(
       () => openDatabase(dbFile, { migrations: broken }),
-      /Schema migration 2 \(Test: fails halfway\) failed/,
+      new RegExp(`Schema migration ${LATEST + 1} \\(Test: fails halfway\\) failed`),
     );
 
     const db = openDatabase(dbFile);

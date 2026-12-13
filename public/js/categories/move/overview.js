@@ -1,10 +1,19 @@
 // @ts-check
-// The Move overview (#/move/overview and #/move/overview/<date>): a day's steps, the week's bars and pace, the weekly streak.
+// The Move overview (#/move/overview and #/move/overview/<date>): a day's steps, counting controls, conflicts,
+// the week's bars and pace, and the weekly streak.
 import * as Act from '../../../shared/activity.js';
 import * as I from '../../../shared/insights.js';
 import * as S from '../../../shared/stats.js';
+import { computeMeasuredSteps } from '../../../shared/move-reconcile.js';
 import { ring } from '../../charts.js';
-import { activityOverviewHash, entries } from '../../core/data.js';
+import {
+  activityOverviewHash,
+  entries,
+  moveConflicts,
+  moveDay,
+  moveSource,
+  resolveMoveConflict,
+} from '../../core/data.js';
 import { dayHeading, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
 import { html, main, setHtml } from '../../core/dom.js';
 import { state } from '../../core/state.js';
@@ -13,11 +22,258 @@ import { ico } from '../../ui/icons.js';
 import { pastDayBarHtml, periodNavHtml, wireDayPicker } from '../../ui/period-nav.js';
 import { progressBar } from '../../ui/progress.js';
 import { connectionBannerHtml } from '../../ui/sync-status.js';
+import { toast } from '../../ui/toast.js';
 import { ACTIVITY_HEATMAP_LEGEND } from './heatmap.js';
 import { DOW_SHORT } from './metrics.js';
+import {
+  dismissCountingPrompt,
+  formatLocalTimeHHMM,
+  getPedometerState,
+  isCountingPromptDismissed,
+  pauseCountingOnThisPhone,
+  resumeCountingOnThisPhone,
+} from './pedometer-state.js';
+import { openCountingSetupModal } from './setup-modal.js';
 import { openStepsModal } from './steps-modal.js';
 
 /** @typedef {import('../../core/dom.js').DataElement} DataElement */
+
+/** @param {string} viewDate */
+function describeConflict(c, viewDate) {
+  const datePart = c.dateKey ? (c.dateKey === viewDate ? 'today' : shortDate(c.dateKey)) : 'your account';
+  if (c.type === 'move.transfer') {
+    return 'Another phone updated automatic counting before your transfer synced.';
+  }
+  const serverSteps = c.serverState?.publicSteps;
+  const serverText = serverSteps == null ? 'blank' : `${Act.formatSteps(serverSteps)} steps`;
+  if (c.type === 'move.clear') {
+    return `Your clear on ${datePart} clashed with another update (server currently has ${serverText}).`;
+  }
+  const desired = c.mutation?.resetAdjustment
+    ? 'phone count'
+    : `${Act.formatSteps(c.mutation?.desiredSteps ?? 0)} steps`;
+  return `Your edit on ${datePart} (${desired}) clashed with another update (server currently has ${serverText}).`;
+}
+
+function conflictBannerHtml(conflicts, today) {
+  if (!conflicts.length) return '';
+  return html`
+    <section class="card move-conflict-card" id="move-conflicts-banner" data-testid="move-conflicts-banner" role="region" aria-label="Move sync conflicts">
+      <div class="move-conflict-head">
+        <strong>${ico('alert')} ${conflicts.length === 1 ? 'Step edit needs review' : `${conflicts.length} step edits need review`}</strong>
+        <p class="small muted">Another device changed the same day before your edit synced. Choose which value to keep.</p>
+      </div>
+      <div class="move-conflict-list">
+        ${conflicts.map(
+          (c) => html`
+            <div class="move-conflict-item" data-conflict-id="${c.id}">
+              <p class="small">${describeConflict(c, today)}</p>
+              <div class="row">
+                <button type="button" class="btn btn-sm" data-conflict-action="keep_server" data-conflict-id="${c.id}">Keep server value</button>
+                <button type="button" class="btn btn-sm primary" data-conflict-action="apply_mine" data-conflict-id="${c.id}">Apply my edit</button>
+              </div>
+            </div>
+          `,
+        )}
+      </div>
+    </section>
+  `;
+}
+
+function buildHeroMetrics(daySteps, obj, isPastDay, viewDate) {
+  const dayStatus = Act.stepStatus(daySteps, obj);
+  const dayGoalPct = daySteps != null ? Math.round((daySteps / Math.max(1, obj.dailyGoal)) * 100) : 0;
+  const barScale =
+    obj.stretchGoal && daySteps != null && daySteps > obj.dailyGoal
+      ? Math.max(obj.stretchGoal, daySteps)
+      : obj.stretchGoal || obj.dailyGoal;
+  const dayBarPct = daySteps != null ? Math.min(100, (daySteps / Math.max(1, barScale)) * 100) : 0;
+  const goalMarkerPct = obj.stretchGoal ? Math.min(98, (obj.dailyGoal / Math.max(1, barScale)) * 100) : null;
+  const ringProgress = daySteps != null ? Math.min(1, daySteps / Math.max(1, obj.dailyGoal)) : 0;
+  const ringColor = dayStatus === 'stretch' ? '#93c5fd' : dayStatus === 'goal' ? '#6ee7b7' : '#ffffff';
+  const mDay = moveDay(viewDate);
+  const measured = computeMeasuredSteps(mDay);
+  const adjustment = mDay?.adjustment || 0;
+  return { dayStatus, dayGoalPct, dayBarPct, goalMarkerPct, ringProgress, ringColor, mDay, measured, adjustment };
+}
+
+function heroPillsHtml(daySteps, dayStatus, obj) {
+  return html`
+    ${dayStatus ? html`<span class="act-hero-pill ${dayStatus === 'stretch' ? 'is-stretch' : dayStatus === 'goal' ? 'is-goal' : ''}">${dayStatus === 'stretch' ? ico('trophy') : dayStatus === 'goal' ? ico('checkCircle') : ico('footprints')} ${Act.STEP_STATUS_LABELS[dayStatus]}</span>` : ''}
+    ${obj.showDistance && daySteps != null ? html`<span class="act-hero-pill">~${Act.formatDistance(daySteps, obj)}</span>` : ''}
+    ${obj.stretchGoal ? html`<span class="act-hero-pill">Peak ${Act.formatSteps(obj.stretchGoal)}</span>` : ''}
+  `;
+}
+
+function heroMessageText({ isPastDay, daySteps, thisWeek, obj, hasAnyLogged, ped }) {
+  if (isPastDay) {
+    return daySteps != null
+      ? 'You are viewing a previously logged day — you can still update its steps or navigate to another date.'
+      : 'You are viewing a past day (not logged yet) — tap below to log steps for this date.';
+  }
+  if (daySteps == null && ped.supported && ped.status.enabled && ped.status.running && !ped.status.paused) {
+    return 'Waiting for first steps';
+  }
+  return Act.activityOverviewMessage(daySteps, thisWeek, obj, hasAnyLogged);
+}
+
+function adjustmentNoteText(measured, adjustment) {
+  if (measured <= 0 || adjustment === 0) return '';
+  const sign = adjustment > 0 ? '+' : '−';
+  return `Phone counted ${Act.formatSteps(measured)} · Manual adjustment ${sign}${Act.formatSteps(Math.abs(adjustment))}`;
+}
+
+function countingBarHtml({ isPastDay, ped, mDay, source }) {
+  if (isPastDay) return '';
+  if (ped.supported && ped.status.enabled) {
+    const isRunning = ped.status.running && !ped.status.paused;
+    const clearedToday = Boolean(mDay?.clearedAt) || (mDay != null && mDay.generation > 0 && !mDay.hasExplicitValue);
+    return html`
+      <div class="act-counting-bar" data-testid="move-counting-bar">
+        <span class="act-counting-label">
+          <span class="act-counting-dot ${isRunning ? 'is-active' : 'is-paused'}" aria-hidden="true"></span>
+          <span>${isRunning ? 'Counting on this phone' : clearedToday ? 'Counting paused for today' : 'Counting paused'}</span>
+        </span>
+        ${
+          isRunning
+            ? html`<button type="button" class="btn hero-ghost act-counting-btn" id="move-pause-btn">${ico('pause')} Pause</button>`
+            : html`<button type="button" class="btn hero-ghost act-counting-btn" id="move-resume-btn">${ico('play')} ${clearedToday ? 'Resume from now' : 'Resume'}</button>`
+        }
+      </div>
+      ${ped.status.sensorWarning ? html`<p class="act-counting-warn small">${ped.status.sensorWarning}</p>` : ''}
+    `;
+  }
+
+  const lastCapturedAt =
+    mDay?.coverage?.lastCapturedAt || (mDay && computeMeasuredSteps(mDay) > 0 ? mDay.updatedAt : null);
+  if (source?.installationId) {
+    const hhmm = formatLocalTimeHHMM(lastCapturedAt);
+    return html`
+      <div class="act-counting-meta" data-testid="move-remote-status">
+        <span>${hhmm ? `Updated ${hhmm}` : 'Waiting for phone'}</span>
+      </div>
+    `;
+  }
+  return '';
+}
+
+function announceMoveStatus(message) {
+  const el = document.getElementById('move-status-live');
+  if (el) el.textContent = message;
+}
+
+/**
+ * Patches visible today count, ring, progress bar, pills, week bar, and week total in place when a live step
+ * tick arrives — without rebuilding `#view`, stealing focus, resetting scroll, or closing open dialogs.
+ */
+export function patchActivityOverviewLive() {
+  const hero = document.querySelector('.act-hero[data-view-date]');
+  if (!hero) return false;
+  const viewDate = /** @type {HTMLElement} */ (hero).dataset.viewDate || todayKey();
+  const today = todayKey();
+  const isPastDay = viewDate !== today;
+  const obj = Act.activityObjectives(state.settings);
+  const e = entries();
+  const daySteps = Act.daySteps(e, viewDate);
+  const ped = getPedometerState();
+  const currentMonday = S.weekStart(today);
+  const thisWeek = Act.weekSummary(e, currentMonday, state.settings, today);
+  const records = Act.activityRecords(e, state.settings, viewDate);
+  const { dayStatus, dayGoalPct, dayBarPct, ringProgress, ringColor, measured, adjustment } = buildHeroMetrics(
+    daySteps,
+    obj,
+    isPastDay,
+    viewDate,
+  );
+
+  const countEl = hero.querySelector('.act-hero-count');
+  if (countEl) countEl.textContent = daySteps == null ? '—' : Act.formatSteps(daySteps);
+
+  const pillsEl = hero.querySelector('.act-hero-pills');
+  if (pillsEl) setHtml(pillsEl, heroPillsHtml(daySteps, dayStatus, obj));
+
+  const fillEl = /** @type {HTMLElement | null} */ (hero.querySelector('.act-hero-progress-fill'));
+  if (fillEl) {
+    fillEl.style.width = `${dayBarPct.toFixed(1)}%`;
+    fillEl.classList.toggle('is-stretch', dayStatus === 'stretch');
+  }
+
+  const msgEl = hero.querySelector('.act-hero-msg');
+  if (msgEl) {
+    msgEl.textContent = heroMessageText({
+      isPastDay,
+      daySteps,
+      thisWeek,
+      obj,
+      hasAnyLogged: records.totalLoggedDays > 0,
+      ped,
+    });
+  }
+
+  const adjEl = document.getElementById('act-hero-adjustment');
+  if (adjEl) {
+    const adjText = adjustmentNoteText(measured, adjustment);
+    adjEl.textContent = adjText;
+    adjEl.hidden = !adjText;
+  }
+
+  const ringBtn = document.getElementById('act-today-ring');
+  if (ringBtn) {
+    setHtml(
+      ringBtn,
+      ring(ringProgress, {
+        size: 112,
+        stroke: 9,
+        color: ringColor,
+        label: daySteps == null ? 'Log' : `${dayGoalPct}%`,
+        sub: daySteps == null ? (isPastDay ? 'day' : 'today') : 'of goal',
+      }),
+    );
+  }
+
+  const todayBtn = document.getElementById('act-today-btn');
+  if (todayBtn) {
+    setHtml(
+      todayBtn,
+      html`${ico('footprints')} ${daySteps != null ? (isPastDay ? 'Edit this day' : 'Update steps') : isPastDay ? 'Log this day' : 'Log steps'}`,
+    );
+  }
+
+  const viewedMonday = state.activityWeekStart || currentMonday;
+  const viewedWeek =
+    viewedMonday === currentMonday ? thisWeek : Act.weekSummary(e, viewedMonday, state.settings, today);
+  const weekTotalEl = document.querySelector('[data-testid="move-week-total"]');
+  if (weekTotalEl) {
+    setHtml(
+      weekTotalEl,
+      html`
+        <strong>${Act.formatSteps(viewedWeek.totalSteps)}</strong>
+        <span class="muted">/ ${Act.formatSteps(obj.weeklySteps)} steps</span>
+        ${obj.showDistance && viewedWeek.totalSteps > 0 ? html`<span class="small muted">· ~${Act.formatDistance(viewedWeek.totalSteps, obj)}</span>` : ''}
+      `,
+    );
+  }
+
+  const maxWeekVal = Math.max(
+    obj.stretchGoal ? obj.stretchGoal * 1.1 : obj.dailyGoal * 1.15,
+    obj.dailyGoal * 1.15,
+    ...viewedWeek.days.map((d) => d.steps || 0),
+  );
+  for (const d of viewedWeek.days) {
+    const col = main.querySelector(`[data-view-day="${d.key}"]`);
+    if (!col) continue;
+    col.classList.toggle('has-data', d.logged);
+    const valEl = col.querySelector('.act-day-val');
+    if (valEl) valEl.textContent = d.logged ? Act.formatCompactSteps(/** @type {number} */ (d.steps)) : '—';
+    const barEl = /** @type {HTMLElement | null} */ (col.querySelector('.act-day-bar'));
+    if (barEl) {
+      const hPct = d.logged ? Math.max(6, Math.min(100, ((d.steps || 0) / maxWeekVal) * 100)) : 0;
+      barEl.style.height = `${hPct.toFixed(1)}%`;
+      barEl.className = `act-day-bar${d.level != null ? ` act-level-${d.level}` : ''}`;
+    }
+  }
+  return true;
+}
 
 /**
  * @param {string | null} [focusKey] A past day to show; anything else shows today.
@@ -31,6 +287,9 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   const obj = Act.activityObjectives(state.settings);
   const e = entries();
   const currentMonday = S.weekStart(today);
+  const ped = getPedometerState();
+  const source = moveSource();
+  const conflicts = moveConflicts();
 
   if (!preserveWeek && isValidDateKey(focusKey) && focusKey <= today) {
     state.activityWeekStart = S.weekStart(focusKey);
@@ -41,7 +300,8 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   const viewedMonday = state.activityWeekStart;
   const selectedDay = viewDate;
   const daySteps = Act.daySteps(e, viewDate);
-  const dayStatus = Act.stepStatus(daySteps, obj);
+  const { dayStatus, dayGoalPct, dayBarPct, goalMarkerPct, ringProgress, ringColor, mDay, measured, adjustment } =
+    buildHeroMetrics(daySteps, obj, isPastDay, viewDate);
   const thisWeek = Act.weekSummary(e, currentMonday, state.settings, today);
   const viewedWeek =
     viewedMonday === currentMonday ? thisWeek : Act.weekSummary(e, viewedMonday, state.settings, today);
@@ -53,21 +313,22 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   const hour = new Date().getHours();
   const greet = I.greeting(hour, name);
   const pastHeading = dayHeading(viewDate, today);
-  const pastMessage =
-    daySteps != null
-      ? 'You are viewing a previously logged day — you can still update its steps or navigate to another date.'
-      : 'You are viewing a past day (not logged yet) — tap below to log steps for this date.';
-
-  // Selected day's progress bar & ring math
-  const dayGoalPct = daySteps != null ? Math.round((daySteps / Math.max(1, obj.dailyGoal)) * 100) : 0;
-  const barScale =
-    obj.stretchGoal && daySteps != null && daySteps > obj.dailyGoal
-      ? Math.max(obj.stretchGoal, daySteps)
-      : obj.stretchGoal || obj.dailyGoal;
-  const dayBarPct = daySteps != null ? Math.min(100, (daySteps / Math.max(1, barScale)) * 100) : 0;
-  const goalMarkerPct = obj.stretchGoal ? Math.min(98, (obj.dailyGoal / Math.max(1, barScale)) * 100) : null;
-  const ringProgress = daySteps != null ? Math.min(1, daySteps / Math.max(1, obj.dailyGoal)) : 0;
-  const ringColor = dayStatus === 'stretch' ? '#93c5fd' : dayStatus === 'goal' ? '#6ee7b7' : '#ffffff';
+  const heroMsg = heroMessageText({
+    isPastDay,
+    daySteps,
+    thisWeek,
+    obj,
+    hasAnyLogged: records.totalLoggedDays > 0,
+    ped,
+  });
+  const adjText = adjustmentNoteText(measured, adjustment);
+  const showOptInPrompt =
+    !isPastDay &&
+    ped.supported &&
+    ped.loaded &&
+    ped.capabilities.supportedModes.length > 0 &&
+    !ped.status.enabled &&
+    !isCountingPromptDismissed();
 
   // Mon–Sun bar chart scale
   const maxWeekVal = Math.max(
@@ -124,8 +385,10 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
     main,
     html`
   ${connectionBannerHtml()}
+  ${conflictBannerHtml(conflicts, today)}
 
-  <section class="hero ${isPastDay ? 'hero-past' : 'hero-activity'} act-hero">
+  <section class="hero ${isPastDay ? 'hero-past' : 'hero-activity'} act-hero" data-view-date="${viewDate}">
+    <div id="move-status-live" class="sr-only" role="status" aria-live="polite"></div>
     ${
       isPastDay
         ? html`
@@ -150,15 +413,15 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
           <span class="act-hero-target">/ ${Act.formatSteps(obj.dailyGoal)} steps</span>
         </button>
         <div class="act-hero-pills">
-          ${dayStatus ? html`<span class="act-hero-pill ${dayStatus === 'stretch' ? 'is-stretch' : dayStatus === 'goal' ? 'is-goal' : ''}">${dayStatus === 'stretch' ? ico('trophy') : dayStatus === 'goal' ? ico('checkCircle') : ico('footprints')} ${Act.STEP_STATUS_LABELS[dayStatus]}</span>` : ''}
-          ${obj.showDistance && daySteps != null ? html`<span class="act-hero-pill">~${Act.formatDistance(daySteps, obj)}</span>` : ''}
-          ${obj.stretchGoal ? html`<span class="act-hero-pill">Peak ${Act.formatSteps(obj.stretchGoal)}</span>` : ''}
+          ${heroPillsHtml(daySteps, dayStatus, obj)}
         </div>
         <div class="act-hero-progress" aria-hidden="true">
           <div class="act-hero-progress-fill${dayStatus === 'stretch' ? ' is-stretch' : ''}" style="width:${dayBarPct.toFixed(1)}%"></div>
           ${goalMarkerPct != null ? html`<span class="act-hero-progress-marker" style="left:${goalMarkerPct.toFixed(1)}%" title="Daily goal: ${Act.formatSteps(obj.dailyGoal)}"></span>` : ''}
         </div>
-        <p class="act-hero-msg">${isPastDay ? pastMessage : Act.activityOverviewMessage(daySteps, thisWeek, obj, records.totalLoggedDays > 0)}</p>
+        <p class="act-hero-msg">${heroMsg}</p>
+        <p id="act-hero-adjustment" class="act-hero-adjustment small" data-testid="move-adjustment-note" ${adjText ? '' : 'hidden'}>${adjText}</p>
+        ${countingBarHtml({ isPastDay, ped, mDay, source })}
         ${
           isPastDay
             ? html`
@@ -176,6 +439,22 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
       </div>
     </div>
   </section>
+
+  ${
+    showOptInPrompt
+      ? html`
+  <section class="card move-optin-card" id="move-optin-prompt" data-testid="move-optin-prompt">
+    <div class="move-optin-text">
+      <strong>${ico('smartphone')} Count automatically on this phone</strong>
+      <p class="small muted">Counts steps without location. You can still edit the total.</p>
+    </div>
+    <div class="row">
+      <button type="button" class="btn primary btn-sm" id="move-optin-setup">Set up counting</button>
+      <button type="button" class="btn btn-sm" id="move-optin-later">Later</button>
+    </div>
+  </section>`
+      : ''
+  }
 
   ${collapsibleCard({
     id: 'move.overview.week',
@@ -289,7 +568,6 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   );
 
   wireCollapsibles(main);
-
   wireDayPicker('act-date-pick', activityOverviewHash);
 
   const openEditor = (k) =>
@@ -301,6 +579,75 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   /** @type {HTMLElement} */ (document.getElementById('act-today-edit')).onclick = () => openEditor(viewDate);
   /** @type {HTMLElement} */ (document.getElementById('act-today-ring')).onclick = () => openEditor(viewDate);
   /** @type {HTMLElement} */ (document.getElementById('act-today-btn')).onclick = () => openEditor(viewDate);
+
+  const pauseBtn = document.getElementById('move-pause-btn');
+  if (pauseBtn) {
+    pauseBtn.onclick = async () => {
+      pauseBtn.setAttribute('disabled', 'true');
+      const res = await pauseCountingOnThisPhone();
+      if (res?.ok) {
+        announceMoveStatus('Step counting paused');
+        toast('Step counting paused');
+      } else {
+        announceMoveStatus('Could not pause step counting');
+        toast('Could not pause step counting', 'error');
+      }
+      renderActivityOverview(isPastDay ? viewDate : null, { preserveWeek: true });
+    };
+  }
+
+  const resumeBtn = document.getElementById('move-resume-btn');
+  if (resumeBtn) {
+    resumeBtn.onclick = async () => {
+      resumeBtn.setAttribute('disabled', 'true');
+      const res = await resumeCountingOnThisPhone();
+      if (res?.ok && res?.running) {
+        announceMoveStatus('Step counting resumed');
+        toast('Step counting resumed');
+      } else {
+        announceMoveStatus('Could not resume step counting');
+        toast('Could not resume step counting', 'error');
+      }
+      renderActivityOverview(isPastDay ? viewDate : null, { preserveWeek: true });
+    };
+  }
+
+  const setupBtn = document.getElementById('move-optin-setup');
+  if (setupBtn) {
+    setupBtn.onclick = () => {
+      openCountingSetupModal({
+        onComplete: () => {
+          announceMoveStatus('Automatic step counting enabled');
+          renderActivityOverview(null, { preserveWeek: true });
+        },
+      });
+    };
+  }
+
+  const laterBtn = document.getElementById('move-optin-later');
+  if (laterBtn) {
+    laterBtn.onclick = () => {
+      dismissCountingPrompt();
+      document.getElementById('move-optin-prompt')?.remove();
+    };
+  }
+
+  main.querySelectorAll('[data-conflict-action]').forEach((/** @type {DataElement} */ btn) => {
+    btn.onclick = async () => {
+      const id = btn.dataset.conflictId;
+      const action = btn.dataset.conflictAction;
+      if (!id || (action !== 'keep_server' && action !== 'apply_mine')) return;
+      btn.setAttribute('disabled', 'true');
+      try {
+        await resolveMoveConflict(id, action);
+        toast(action === 'apply_mine' ? 'Applied your edit' : 'Kept server value');
+        renderActivityOverview(isPastDay ? viewDate : null, { preserveWeek: true });
+      } catch (err) {
+        toast(`Could not resolve conflict: ${err.message}`, 'error');
+        btn.removeAttribute('disabled');
+      }
+    };
+  });
 
   /** @type {HTMLElement} */ (document.getElementById('act-week-prev')).onclick = () => {
     state.activityWeekStart = prevMonday;

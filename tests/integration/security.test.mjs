@@ -303,7 +303,7 @@ test('A replace-mode import first saves the previous data to a pre-import backup
     const body = await res.json();
     assert.match(body.backup, /^pre-import-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z\.json$/);
 
-    assert.deepEqual(preImportFiles(srv.backupDir), [body.backup]);
+    assert.deepEqual(preImportFiles(srv.backupDir), [body.backup.replace(/\.json$/, '.db.gz'), body.backup]);
     const saved = JSON.parse(fs.readFileSync(path.join(srv.backupDir, body.backup), 'utf8'));
     assert.equal(saved.entries['2026-12-01'].wake, '07:00');
     assert.equal(saved.entries['2026-12-05'], undefined);

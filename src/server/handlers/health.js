@@ -1,4 +1,5 @@
 // @ts-check
+import { SERVER_CAPABILITIES } from '../../../public/shared/move-reconcile.js';
 import { verifyBearerToken } from '../middleware.js';
 
 /** @import { HandlerArgs } from './context.js' */
@@ -14,6 +15,6 @@ export function health({ req, ctx }) {
     version: ctx.config.appVersion,
     authRequired: Boolean(ctx.config.apiToken),
     authenticated,
-    ...(authenticated ? { serverRev: ctx.repo.getCurrentRev() } : {}),
+    ...(authenticated ? { serverRev: ctx.repo.getCurrentRev(), capabilities: SERVER_CAPABILITIES } : {}),
   };
 }
