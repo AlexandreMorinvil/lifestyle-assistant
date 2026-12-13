@@ -2,7 +2,7 @@
 // The Sleep daily log form (#/log/<date>).
 import * as S from '../../../shared/stats.js';
 import { dashboardHash, entries, isLogged, saveEntries } from '../../core/data.js';
-import { longDate, shortDate, todayKey } from '../../core/dates.js';
+import { isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
 import { esc, main } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { radio } from '../../ui/forms.js';
@@ -11,7 +11,7 @@ import { toast } from '../../ui/toast.js';
 import { glance } from './glance.js';
 
 export function renderLog(key) {
-  if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(key)) key = todayKey();
+  if (!isValidDateKey(key)) key = todayKey();
   const prev = S.addDays(key, -1),
     next = S.addDays(key, 1);
   const prevEntry = entries()[prev] || {};

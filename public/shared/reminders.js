@@ -1,5 +1,6 @@
 // @ts-check
 // Pure sleep reminder & overnight sleep-guard calculations. No DOM/Capacitor access so it can be unit-tested.
+import { isValidDateKey } from './dates.js';
 import * as S from './stats.js';
 
 /** @import { EntriesByDate, Entry, Objectives, StoredSettings } from './types.js' */
@@ -368,7 +369,7 @@ export function recentLoggedMorningWakeKeys(entries, now = new Date()) {
  */
 export function bedtimeToTimestampMs(nightKey, bedtimeHHMM) {
   const parsed = parseClockTime(bedtimeHHMM);
-  if (!parsed || !/^\d{4}-\d{2}-\d{2}$/.test(String(nightKey || ''))) return null;
+  if (!parsed || !isValidDateKey(nightKey)) return null;
   const baseDate = S.fromKey(nightKey);
   if (parsed.hour < 12) {
     baseDate.setDate(baseDate.getDate() + 1);

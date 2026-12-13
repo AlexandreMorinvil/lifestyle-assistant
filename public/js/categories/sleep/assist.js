@@ -3,7 +3,7 @@
 import * as A from '../../../shared/assisted.js';
 import * as S from '../../../shared/stats.js';
 import { dashboardHash, entries, saveEntries } from '../../core/data.js';
-import { shortDate, todayKey } from '../../core/dates.js';
+import { isValidDateKey, shortDate, todayKey } from '../../core/dates.js';
 import { esc, main } from '../../core/dom.js';
 import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
@@ -43,7 +43,7 @@ function formatBlockSummaryRows(part, values) {
 
 export function renderAssist(targetKey) {
   const today = todayKey();
-  const validTarget = targetKey && /^\d{4}-\d{2}-\d{2}$/.test(targetKey) && targetKey <= today ? targetKey : null;
+  const validTarget = isValidDateKey(targetKey) && targetKey <= today ? targetKey : null;
   const effectiveKey = validTarget || today;
   const isPastTarget = Boolean(validTarget && validTarget !== today);
   const hour = new Date().getHours();

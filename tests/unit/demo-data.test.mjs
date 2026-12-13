@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEMO_DEFAULTS, generateDemoDocument, mulberry32 } from '../../scripts/seed-demo.mjs';
-import { isValidDateKey } from '../../src/server/storage/repository.js';
+import { isValidDateKey } from '../../public/shared/dates.js';
 import * as S from '../../public/shared/stats.js';
 
 const FIXTURE = path.resolve(import.meta.dirname, '..', 'fixtures', 'demo.json');

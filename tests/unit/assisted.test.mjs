@@ -60,6 +60,12 @@ test('planBlocks adapts to time of day (morning/daytime, evening, after midnight
     { key: '2026-12-04', part: 'night' },
     { key: '2026-12-05', part: 'morning' },
   ]);
+
+  // An impossible date is ignored in favour of today.
+  assert.deepEqual(A.planBlocks({}, { today, hour: 22, targetKey: '2026-02-30' }), [
+    { key: '2026-12-07', part: 'night' },
+    { key: '2026-12-08', part: 'morning' },
+  ]);
 });
 
 test('buildSteps emits confirmation for complete blocks, missing questions for partial, and conditional disruptedMin', () => {
