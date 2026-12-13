@@ -1,5 +1,5 @@
 // @ts-check
-// DOM basics: HTML escaping and the page's main view container.
+// DOM basics: building HTML that escapes by construction (html``, raw, setHtml) and the page's main view container.
 
 /** @type {Record<string, string>} */
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -11,6 +11,63 @@ const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'
 
 /** @param {unknown} s */
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+
+/**
+ * A piece of HTML that is safe to put in the page. Only html`` (which escapes every value it is given) and raw()
+ * (which says "this is trusted markup") make one, and setHtml() takes nothing else.
+ */
+export class SafeHtml {
+  #html;
+  /** @param {string} markup */
+  constructor(markup) {
+    this.#html = markup;
+  }
+  toString() {
+    return this.#html;
+  }
+}
+
+/** @param {unknown} value */
+function htmlValue(value) {
+  if (value instanceof SafeHtml) return value.toString();
+  if (Array.isArray(value)) return value.map(htmlValue).join('');
+  return esc(value);
+}
+
+/**
+ * Tagged template that builds HTML: `` html`<b>${name}</b>` ``. Every interpolated value is escaped, except a
+ * SafeHtml (the result of another html`` or of raw()), which is inserted as it is. Arrays are joined, each item
+ * handled the same way, so `${items.map((i) => html`<li>${i}</li>`)}` needs no `.join('')`. `null` and
+ * `undefined` insert nothing.
+ * @param {TemplateStringsArray} strings
+ * @param {...unknown} values
+ * @returns {SafeHtml}
+ */
+export function html(strings, ...values) {
+  let out = strings[0];
+  for (let i = 0; i < values.length; i++) out += htmlValue(values[i]) + strings[i + 1];
+  return new SafeHtml(out);
+}
+
+/**
+ * Marks markup as trusted, so html`` inserts it without escaping. Only for markup the app writes itself, such as
+ * the icon paths: never for data a person typed or a server sent.
+ * @param {string | SafeHtml} markup
+ * @returns {SafeHtml}
+ */
+export function raw(markup) {
+  return markup instanceof SafeHtml ? markup : new SafeHtml(String(markup ?? ''));
+}
+
+/**
+ * Replaces an element's content. The only place the app writes `innerHTML`, so all markup goes through html``.
+ * @param {Element} el
+ * @param {SafeHtml} content
+ */
+export function setHtml(el, content) {
+  if (!(content instanceof SafeHtml)) throw new TypeError('setHtml() takes html`` or raw() markup');
+  el.innerHTML = content.toString();
+}
 
 /**
  * The `#view` element every page renders into. Set by bindView() at startup (modules do nothing at import time).
