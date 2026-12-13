@@ -5,7 +5,7 @@ import * as S from '../../../shared/stats.js';
 import { movingAverage, timeChart } from '../../charts.js';
 import { activityLoggedKeys, activityOverviewHash, entries } from '../../core/data.js';
 import { shortDate, todayKey } from '../../core/dates.js';
-import { esc, main } from '../../core/dom.js';
+import { html, joinHtml, main, setHtml } from '../../core/dom.js';
 import { isCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
@@ -32,10 +32,10 @@ function miniStepRing(progress, level, dayNum) {
   const c = 2 * Math.PI * r;
   const p = Math.max(0, Math.min(1, progress || 0));
   const color = level == null ? 'transparent' : activityLevelColor(level);
-  return `<span class="act-cal-ring-wrap">
+  return html`<span class="act-cal-ring-wrap">
     <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
       <circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" class="ring-bg" fill="none"/>
-      ${level != null ? `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" fill="none" stroke="${color}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.max(0.05, p))}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : ''}
+      ${level != null ? html`<circle cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}" fill="none" stroke="${color}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.max(0.05, p))}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : ''}
     </svg>
     <span class="act-cal-day-num">${dayNum}</span>
   </span>`;
@@ -95,7 +95,7 @@ export function renderActivityTrends() {
   /** @type {Record<string, ExpandableChart>} */
   const charts = {
     weekly: {
-      title: `${ico('activity')} Weekly volume`,
+      title: html`${ico('activity')} Weekly volume`,
       label: 'Weekly volume',
       kind: 'time',
       legend: [
@@ -148,7 +148,7 @@ export function renderActivityTrends() {
         }),
     },
     daily: {
-      title: `${ico('footprints')} Daily steps`,
+      title: html`${ico('footprints')} Daily steps`,
       label: 'Daily steps',
       kind: 'time',
       legend: [
@@ -195,18 +195,16 @@ export function renderActivityTrends() {
 
   const loggedTrendWeeks = weeklySeries.filter((w) => w.loggedDays > 0).length;
   const calSummary = cal.loggedDays
-    ? `<b>${Act.formatSteps(cal.totalSteps)}</b> steps · ${cal.activeDays} active ${cal.activeDays === 1 ? 'day' : 'days'}`
+    ? html`<b>${Act.formatSteps(cal.totalSteps)}</b> steps · ${cal.activeDays} active ${cal.activeDays === 1 ? 'day' : 'days'}`
     : 'No logs yet';
-  const recordsSummary =
-    [
-      records.bestDay ? `Best day <b>${Act.formatSteps(records.bestDay.steps)}</b>` : null,
-      records.totalSteps ? `Total <b>${Act.formatCompactSteps(records.totalSteps)}</b>` : null,
-    ]
-      .filter(Boolean)
-      .join(' · ') || esc(rangeLabel);
+  const recordParts = [
+    records.bestDay ? html`Best day <b>${Act.formatSteps(records.bestDay.steps)}</b>` : null,
+    records.totalSteps ? html`Total <b>${Act.formatCompactSteps(records.totalSteps)}</b>` : null,
+  ].filter(Boolean);
+  const recordsSummary = recordParts.length ? joinHtml(recordParts, ' · ') : rangeLabel;
   const trendChartSummaries = {
     weekly: `${loggedTrendWeeks} active ${loggedTrendWeeks === 1 ? 'week' : 'weeks'}`,
-    daily: periodAvg != null ? `avg <b>${Act.formatSteps(periodAvg)}</b>/day` : 'No data',
+    daily: periodAvg != null ? html`avg <b>${Act.formatSteps(periodAvg)}</b>/day` : 'No data',
   };
 
   const chartCard = (id) =>
@@ -216,11 +214,13 @@ export function renderActivityTrends() {
       label: charts[id].label,
       summaryHtml: trendChartSummaries[id] || '',
       headClass: 'chart-card-head',
-      headExtraHtml: `<button type="button" class="btn btn-sm chart-expand-btn" data-expand="${id}" title="Expand graph to fill page" aria-label="Expand ${esc(charts[id].label)}">${ico('maximize')} <span>Expand</span></button>`,
-      bodyHtml: `<div id="c-act-${id}"></div>`,
+      headExtraHtml: html`<button type="button" class="btn btn-sm chart-expand-btn" data-expand="${id}" title="Expand graph to fill page" aria-label="Expand ${charts[id].label}">${ico('maximize')} <span>Expand</span></button>`,
+      bodyHtml: html`<div id="c-act-${id}"></div>`,
     });
 
-  main.innerHTML = `
+  setHtml(
+    main,
+    html`
   <div class="page-head">
     <h1>${ico('calendar')} Calendar &amp; Trends</h1>
   </div>
@@ -228,7 +228,7 @@ export function renderActivityTrends() {
   ${collapsibleCard({
     id: 'move.trends.calendar',
     cardClass: 'act-cal-card',
-    titleHtml: `${ico('calendar')} ${esc(monthName)}`,
+    titleHtml: html`${ico('calendar')} ${monthName}`,
     label: monthName,
     summaryHtml: calSummary,
     headExtraHtml: periodNavHtml({
@@ -237,7 +237,7 @@ export function renderActivityTrends() {
       showNow: !isCurrentMonth,
       nextDisabled: isCurrentMonth,
     }),
-    bodyHtml: `
+    bodyHtml: html`
       <div class="act-cal-summary">
         <div class="act-cal-stat">
           <span>Month total</span>
@@ -261,25 +261,23 @@ export function renderActivityTrends() {
         </div>
       </div>
 
-      <div class="act-cal-dow">${DOW_SHORT.map((d) => `<span>${d}</span>`).join('')}</div>
+      <div class="act-cal-dow">${DOW_SHORT.map((d) => html`<span>${d}</span>`)}</div>
       <div class="act-cal-grid">
-        ${cal.cells
-          .map((c) => {
-            if (c.blank) return '<div class="act-cal-cell is-blank" aria-hidden="true"></div>';
-            const cls = ['act-cal-cell', c.logged ? 'has-data' : '', c.isToday ? 'is-today' : '']
-              .filter(Boolean)
-              .join(' ');
-            const tip = c.isFuture
-              ? `${shortDate(c.key)} (upcoming)`
-              : c.logged
-                ? `${shortDate(c.key)}: ${Act.formatSteps(c.steps)} steps — view day`
-                : `${shortDate(c.key)}: not logged — view day`;
-            return `<button type="button" class="${cls}" data-cal-day="${c.key}" title="${esc(tip)}" ${c.isFuture ? 'disabled' : ''}>
+        ${cal.cells.map((c) => {
+          if (c.blank) return html`<div class="act-cal-cell is-blank" aria-hidden="true"></div>`;
+          const cls = ['act-cal-cell', c.logged ? 'has-data' : '', c.isToday ? 'is-today' : '']
+            .filter(Boolean)
+            .join(' ');
+          const tip = c.isFuture
+            ? `${shortDate(c.key)} (upcoming)`
+            : c.logged
+              ? `${shortDate(c.key)}: ${Act.formatSteps(c.steps)} steps — view day`
+              : `${shortDate(c.key)}: not logged — view day`;
+          return html`<button type="button" class="${cls}" data-cal-day="${c.key}" title="${tip}" ${c.isFuture ? 'disabled' : ''}>
             ${miniStepRing(c.goalProgress, c.level, c.day)}
             <span class="act-cal-steps">${c.logged ? Act.formatCompactSteps(c.steps) : '—'}</span>
           </button>`;
-          })
-          .join('')}
+        })}
       </div>
 
       <div class="act-cal-foot">
@@ -300,33 +298,33 @@ export function renderActivityTrends() {
   ${collapsibleCard({
     id: 'move.trends.records',
     cardClass: 'act-records-card',
-    titleHtml: `${ico('trophy')} Milestones &amp; records`,
+    titleHtml: html`${ico('trophy')} Milestones &amp; records`,
     label: 'Milestones & records',
     summaryHtml: recordsSummary,
-    headExtraHtml: `<span class="small muted">${esc(rangeLabel)}</span>`,
-    bodyHtml: `
+    headExtraHtml: html`<span class="small muted">${rangeLabel}</span>`,
+    bodyHtml: html`
       <div class="act-records-list">
-        ${records.bestDay ? `<a href="${activityOverviewHash(records.bestDay.key)}" class="act-record-row" title="View ${shortDate(records.bestDay.key)}">` : '<div class="act-record-row">'}
+        ${records.bestDay ? html`<a href="${activityOverviewHash(records.bestDay.key)}" class="act-record-row" title="View ${shortDate(records.bestDay.key)}">` : html`<div class="act-record-row">`}
           <span class="act-record-left">
             <span class="act-record-ico">${ico('trophy')}</span>
             <span><strong>Best day</strong><br><small class="muted">${records.bestDay ? shortDate(records.bestDay.key) : 'No logs in period'}</small></span>
           </span>
           <span class="act-record-right">
             <b>${records.bestDay ? Act.formatSteps(records.bestDay.steps) : '—'}</b>
-            ${obj.showDistance && records.bestDay ? `<small class="muted">~${Act.formatDistance(records.bestDay.steps, obj)}</small>` : ''}
+            ${obj.showDistance && records.bestDay ? html`<small class="muted">~${Act.formatDistance(records.bestDay.steps, obj)}</small>` : ''}
           </span>
-        ${records.bestDay ? '</a>' : '</div>'}
+        ${records.bestDay ? html`</a>` : html`</div>`}
 
-        ${records.bestWeek ? `<a href="${activityOverviewHash(records.bestWeek.weekStart)}" class="act-record-row" title="View week of ${shortDate(records.bestWeek.weekStart)}">` : '<div class="act-record-row">'}
+        ${records.bestWeek ? html`<a href="${activityOverviewHash(records.bestWeek.weekStart)}" class="act-record-row" title="View week of ${shortDate(records.bestWeek.weekStart)}">` : html`<div class="act-record-row">`}
           <span class="act-record-left">
             <span class="act-record-ico">${ico('activity')}</span>
             <span><strong>Best week</strong><br><small class="muted">${records.bestWeek ? `Week of ${shortDate(records.bestWeek.weekStart)}` : 'No logs in period'}</small></span>
           </span>
           <span class="act-record-right">
             <b>${records.bestWeek ? Act.formatSteps(records.bestWeek.totalSteps) : '—'}</b>
-            ${records.bestWeek ? `<small class="muted">${records.bestWeek.activeDays} active ${records.bestWeek.activeDays === 1 ? 'day' : 'days'}</small>` : ''}
+            ${records.bestWeek ? html`<small class="muted">${records.bestWeek.activeDays} active ${records.bestWeek.activeDays === 1 ? 'day' : 'days'}</small>` : ''}
           </span>
-        ${records.bestWeek ? '</a>' : '</div>'}
+        ${records.bestWeek ? html`</a>` : html`</div>`}
 
         <div class="act-record-row">
           <span class="act-record-left">
@@ -356,14 +354,14 @@ export function renderActivityTrends() {
             <span><strong>Active days</strong><br><small class="muted">≥ ${Act.formatSteps(obj.dailyGoal)} steps</small></span>
           </span>
           <span class="act-record-right">
-            <b${records.totalActiveDays > 0 ? ' style="color:var(--act-3)"' : ''}>${records.totalActiveDays}</b>
+            <b${records.totalActiveDays > 0 ? html` style="color:var(--act-3)"` : ''}>${records.totalActiveDays}</b>
             <small class="muted">${records.totalLoggedDays ? `${Math.round((records.totalActiveDays / records.totalLoggedDays) * 100)}% of logged` : 'no logs in period'}</small>
           </span>
         </div>
 
         ${
           obj.showDistance
-            ? `
+            ? html`
         <div class="act-record-row">
           <span class="act-record-left">
             <span class="act-record-ico">${ico('activity')}</span>
@@ -371,10 +369,10 @@ export function renderActivityTrends() {
           </span>
           <span class="act-record-right">
             <b>${records.totalSteps ? Act.formatDistance(records.totalSteps, obj) : '—'}</b>
-            ${periodAvg != null ? `<small class="muted">~${Act.formatSteps(periodAvg)}/day</small>` : ''}
+            ${periodAvg != null ? html`<small class="muted">~${Act.formatSteps(periodAvg)}/day</small>` : ''}
           </span>
         </div>`
-            : `
+            : html`
         <div class="act-record-row">
           <span class="act-record-left">
             <span class="act-record-ico">${ico('chart')}</span>
@@ -387,7 +385,8 @@ export function renderActivityTrends() {
         </div>`
         }
       </div>`,
-  })}`;
+  })}`,
+  );
 
   const trendsExpandHandlers = {};
   for (const [id, chart] of Object.entries(charts)) {
