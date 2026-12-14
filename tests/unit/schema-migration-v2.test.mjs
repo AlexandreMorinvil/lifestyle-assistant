@@ -49,11 +49,11 @@ test('upgrades a real v1 database with Sleep and Move entries to v2 with pre-sch
     v1Db.prepare("UPDATE sync_meta SET value = '2' WHERE key = 'current_rev'").run();
     v1Db.close();
 
-    // Step 2: Re-open with full v2 migrations.
-    const v2Db = openDatabase(dbFile, { backupDir });
+    // Step 2: Re-open with full migrations (v1 -> latest) so all tables including move_days/move_sources work cleanly.
+    const latestDb = openDatabase(dbFile, { backupDir });
     try {
-      assert.equal(readSchemaVersion(v2Db), 2);
-      const repo = createRepository(v2Db);
+      assert.equal(readSchemaVersion(latestDb), migrations.length);
+      const repo = createRepository(latestDb);
       assert.equal(repo.getCurrentRev(), 2);
       assert.deepEqual(repo.getEntry('2026-06-29')?.data, { wake: '07:00', bedtime: '23:05', steps: 8420 });
       assert.deepEqual(repo.getFullSettingsObject(), { profile: { name: 'Alex' } });
@@ -88,13 +88,16 @@ test('upgrades a real v1 database with Sleep and Move entries to v2 with pre-sch
       assert.equal(repo.getEntry('2026-06-29')?.data.steps, 8920);
       assert.equal(repo.getEntry('2026-06-29')?.data.wake, '07:00');
     } finally {
-      v2Db.close();
+      latestDb.close();
     }
 
-    // Step 3: Verify the pre-schema-v2 backup exists and holds the original v1 database.
+    // Step 3: Verify the pre-schema backup exists and holds the original v1 database.
     const backups = fs.readdirSync(backupDir);
     assert.equal(backups.length, 1);
-    assert.match(backups[0], /^pre-schema-v2-\d{4}-\d{2}-\d{2}T[\d-]+\.\d{3}Z\.db$/);
+    assert.match(
+      backups[0],
+      new RegExp(`^pre-schema-v${migrations.length}-\\d{4}-\\d{2}-\\d{2}T[\\d-]+\\.\\d{3}Z\\.db$`),
+    );
     const backupDb = new DatabaseSync(path.join(backupDir, backups[0]), { readOnly: true });
     try {
       assert.equal(readSchemaVersion(backupDb), 1);
@@ -107,25 +110,29 @@ test('upgrades a real v1 database with Sleep and Move entries to v2 with pre-sch
   }
 });
 
-test('refuses to open a v3 database from a newer build without modifying it', () => {
-  const dir = makeTempDir('lifestyle-v3-refuse-');
+test('refuses to open a database from a newer build without modifying it', () => {
+  const dir = makeTempDir('lifestyle-vnext-refuse-');
   try {
     const dbFile = path.join(dir, 'lifestyle.db');
-    const v3Migrations = [
+    const nextVer = migrations.length + 1;
+    const futureMigrations = [
       ...migrations,
       {
-        version: 3,
-        description: 'Future v3 table',
-        up: (db) => db.exec('CREATE TABLE future_v3 (id INTEGER PRIMARY KEY)'),
+        version: nextVer,
+        description: `Future v${nextVer} table`,
+        up: (db) => db.exec(`CREATE TABLE future_v${nextVer} (id INTEGER PRIMARY KEY)`),
       },
     ];
-    openDatabase(dbFile, { migrations: v3Migrations }).close();
+    openDatabase(dbFile, { migrations: futureMigrations }).close();
 
-    assert.throws(() => openDatabase(dbFile), /schema version 3.*only knows versions up to 2/);
+    assert.throws(
+      () => openDatabase(dbFile),
+      new RegExp(`schema version ${nextVer}.*only knows versions up to ${migrations.length}`),
+    );
 
     const check = new DatabaseSync(dbFile, { readOnly: true });
     try {
-      assert.equal(readSchemaVersion(check), 3);
+      assert.equal(readSchemaVersion(check), nextVer);
     } finally {
       check.close();
     }

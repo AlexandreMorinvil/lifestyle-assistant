@@ -43,7 +43,7 @@ test('GET /api/v1/health exposes capabilities when authenticated and hides them 
       await fetch(`${srv.baseUrl}/api/v1/health`, { headers: { Authorization: 'Bearer secret-token' } })
     ).json();
     assert.equal(auth.authenticated, true);
-    assert.deepEqual(auth.capabilities, { moveDays: true, moveTransfer: true });
+    assert.deepEqual(auth.capabilities, { moveDays: true, moveTransfer: true, precision: true });
   } finally {
     await srv.cleanup();
   }
@@ -78,7 +78,7 @@ test('HTTP /api/v1/sync: correction-sequence converges to 5,080 in both delivery
           },
         ],
       });
-      assert.deepEqual(syncRes.capabilities, { moveDays: true, moveTransfer: true });
+      assert.deepEqual(syncRes.capabilities, { moveDays: true, moveTransfer: true, precision: true });
       assert.equal(syncRes.moveSource.countingEpoch, 1);
 
       for (let i = 0; i < order.steps.length; i += 1) {

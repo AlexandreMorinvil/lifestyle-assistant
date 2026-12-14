@@ -257,6 +257,67 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/v1/precision/{dateKey}:
+    parameters:
+      - name: dateKey
+        in: path
+        required: true
+        description: A path that is not shaped like a date gives 404; an impossible date (2026-02-30) gives 400.
+        schema:
+          $ref: '#/components/schemas/DateKey'
+    get:
+      operationId: getPrecision
+      summary: Lazy-fetch one day's sparse 1-minute and 24-hour measured step detail
+      description: >
+        Returns the sparse 1-minute buckets and 24-hour rollup stored for one local calendar date. Returns 404 for
+        legacy total-only days or days whose detail was cleared.
+      responses:
+        '200':
+          description: Precision day record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrecisionDayRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: putPrecision
+      summary: Upload or update sparse 1-minute and 24-hour measured detail for one day
+      description: >
+        Validates generation, bucket size/value limits, and rolls up sparse 1-minute buckets into 24-hour totals.
+        Older generations from cleared days are safely ignored without error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrecisionPutRequest'
+      responses:
+        '200':
+          description: Precision write result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrecisionWriteResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/v1/settings:
     get:
       operationId: getSettings
@@ -451,7 +512,7 @@ components:
       example: '23:15'
     ServerCapabilities:
       type: object
-      required: [moveDays, moveTransfer]
+      required: [moveDays, moveTransfer, precision]
       properties:
         moveDays:
           type: boolean
@@ -459,6 +520,9 @@ components:
         moveTransfer:
           type: boolean
           description: Server supports `move.transfer` and active counting-phone epochs.
+        precision:
+          type: boolean
+          description: Server stores per-date minute/hourly precision detail (`minute_buckets`), accepts `move.precisionPut`, and serves `/api/v1/precision/{dateKey}`.
     Health:
       type: object
       required: [ok, version, authRequired, authenticated]
@@ -691,6 +755,101 @@ components:
         updatedAt:
           type: [string, 'null']
           format: date-time
+    HourlyRollup:
+      type: object
+      required: [steps, activeDurationMs]
+      properties:
+        steps:
+          type: array
+          minItems: 24
+          maxItems: 24
+          items:
+            type: integer
+            minimum: 0
+        activeDurationMs:
+          type: array
+          minItems: 24
+          maxItems: 24
+          items:
+            type: integer
+            minimum: 0
+    PrecisionDayRecord:
+      type: object
+      required: [dateKey, generation, rev, buckets, hourly, coverage, updatedAt, deletedAt]
+      properties:
+        dateKey:
+          $ref: '#/components/schemas/DateKey'
+        generation:
+          type: integer
+          minimum: 0
+        rev:
+          type: integer
+        buckets:
+          type: array
+          maxItems: 1440
+          description: Sorted sparse `[minuteOfDay (0..1439), steps (> 0), activeDurationMs (>= 0)]` triples.
+          items:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items:
+              type: integer
+              minimum: 0
+        hourly:
+          $ref: '#/components/schemas/HourlyRollup'
+        coverage:
+          oneOf:
+            - $ref: '#/components/schemas/MoveDayCoverage'
+            - type: 'null'
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: [string, 'null']
+          format: date-time
+    PrecisionPutRequest:
+      type: object
+      properties:
+        generation:
+          type: integer
+          minimum: 0
+        buckets:
+          type: array
+          maxItems: 1440
+          items:
+            type: array
+            minItems: 2
+            maxItems: 3
+            items:
+              type: integer
+              minimum: 0
+        hourly:
+          $ref: '#/components/schemas/HourlyRollup'
+        coverage:
+          oneOf:
+            - $ref: '#/components/schemas/MoveDayCoverage'
+            - type: 'null'
+        clientUpdatedAt:
+          type: string
+          format: date-time
+    PrecisionWriteResult:
+      type: object
+      required: [ok, changed, applied, serverRev, precision]
+      properties:
+        ok:
+          type: boolean
+        changed:
+          type: boolean
+        applied:
+          type: boolean
+        reason:
+          type: string
+        serverRev:
+          type: integer
+        precision:
+          oneOf:
+            - $ref: '#/components/schemas/PrecisionDayRecord'
+            - type: 'null'
     SyncMutation:
       type: object
       required: [id, type]
@@ -708,6 +867,7 @@ components:
             - move.correct
             - move.clear
             - move.transfer
+            - move.precisionPut
         dateKey:
           $ref: '#/components/schemas/DateKey'
         category:
@@ -772,6 +932,19 @@ components:
           type: integer
           minimum: 0
           description: Expected current counting epoch for `move.transfer`.
+        buckets:
+          type: array
+          maxItems: 1440
+          description: Sparse `[minuteOfDay, steps, activeDurationMs]` triples for `move.precisionPut`.
+          items:
+            type: array
+            minItems: 2
+            maxItems: 3
+            items:
+              type: integer
+              minimum: 0
+        hourly:
+          $ref: '#/components/schemas/HourlyRollup'
         clientUpdatedAt:
           type: string
           format: date-time
@@ -844,6 +1017,11 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/MoveDayState'
+            changedPrecisionDates:
+              type: array
+              description: Date keys whose precision detail changed since `lastSyncedRev` (fetch lazily via `/api/v1/precision/{dateKey}`).
+              items:
+                $ref: '#/components/schemas/DateKey'
     ExportDocument:
       type: object
       required: [entries]

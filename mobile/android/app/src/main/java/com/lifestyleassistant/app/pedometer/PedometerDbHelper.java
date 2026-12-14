@@ -126,6 +126,58 @@ public class PedometerDbHelper extends SQLiteOpenHelper {
         }
     }
 
+    /** Immutable sparse 1-minute bucket for Phase C timeline export. */
+    public static final class MinuteBucket {
+        public final int minute;
+        public final int steps;
+        public final long activeDurationMs;
+
+        public MinuteBucket(int minute, int steps, long activeDurationMs) {
+            this.minute = Math.max(0, Math.min(1439, minute));
+            this.steps = Math.max(0, Math.min(MAX_MINUTE_STEPS, steps));
+            this.activeDurationMs = Math.max(0L, Math.min(MAX_MINUTE_DURATION_MS, activeDurationMs));
+        }
+    }
+
+    /** Immutable per-day sparse 1-minute + 24-hour precision export for Phase C. */
+    public static final class DayPrecision {
+        public final int dateInt;
+        public final String dateKey;
+        public final int generation;
+        public final int sourceEpoch;
+        public final List<MinuteBucket> buckets;
+        public final int[] hourlySteps;
+        public final long[] hourlyDurationMs;
+        public final String coverageKind;
+        public final String tz;
+        public final String updatedAtIso;
+
+        public DayPrecision(
+                int dateInt,
+                int generation,
+                int sourceEpoch,
+                List<MinuteBucket> buckets,
+                int[] hourlySteps,
+                long[] hourlyDurationMs,
+                String coverageKind,
+                String tz,
+                String updatedAtIso
+        ) {
+            this.dateInt = dateInt;
+            this.dateKey = dateIntToKey(dateInt);
+            this.generation = Math.max(0, generation);
+            this.sourceEpoch = Math.max(0, sourceEpoch);
+            this.buckets = buckets != null ? new ArrayList<>(buckets) : new ArrayList<>();
+            this.hourlySteps = hourlySteps != null && hourlySteps.length == 24 ? hourlySteps.clone() : new int[24];
+            this.hourlyDurationMs = hourlyDurationMs != null && hourlyDurationMs.length == 24
+                    ? hourlyDurationMs.clone()
+                    : new long[24];
+            this.coverageKind = coverageKind != null && !coverageKind.isEmpty() ? coverageKind : "complete";
+            this.tz = tz != null && !tz.isEmpty() ? tz : "UTC";
+            this.updatedAtIso = updatedAtIso != null ? updatedAtIso : "";
+        }
+    }
+
     /** Immutable cumulative handoff snapshot drained by the WebView JS sync store. */
     public static final class HandoffSnapshot {
         public final int dateInt;
@@ -371,6 +423,93 @@ public class PedometerDbHelper extends SQLiteOpenHelper {
             }
         }
         return new DayData(dateInt, steps, durationMs);
+    }
+
+    /**
+     * Reads sparse 1-minute buckets, 24-hour rollups, and day handoff metadata for {@code dateInt}.
+     */
+    public synchronized DayPrecision getDayPrecision(int dateInt) {
+        DayData hourly = getDayHourly(dateInt);
+        List<MinuteBucket> buckets = new ArrayList<>();
+        SQLiteDatabase db = getReadableDatabase();
+
+        try (Cursor cursor = db.rawQuery(
+                "SELECT " + COL_MINUTE + ", " + COL_STEP_COUNT + ", " + COL_ACTIVE_DURATION_MS
+                        + " FROM " + TABLE_MINUTE_STEPS
+                        + " WHERE " + COL_DATE + " = ? AND " + COL_STEP_COUNT + " > 0"
+                        + " ORDER BY " + COL_MINUTE + " ASC",
+                new String[]{String.valueOf(dateInt)}
+        )) {
+            while (cursor.moveToNext()) {
+                int minute = cursor.getInt(0);
+                long rawSteps = cursor.getLong(1);
+                long rawDur = cursor.getLong(2);
+                if (minute >= 0 && minute < 1440 && rawSteps > 0) {
+                    int clampedSteps = (int) Math.min(MAX_MINUTE_STEPS, rawSteps);
+                    long clampedDur = Math.max(0L, Math.min(MAX_MINUTE_DURATION_MS, rawDur));
+                    buckets.add(new MinuteBucket(minute, clampedSteps, clampedDur));
+                }
+            }
+        }
+
+        int generation = 0;
+        int sourceEpoch = 0;
+        String coverageKind = "complete";
+        String tz = java.util.TimeZone.getDefault().getID();
+        String updatedAtIso = "";
+
+        try (Cursor c = db.rawQuery(
+                "SELECT " + COL_GENERATION + ", " + COL_SOURCE_EPOCH + ", "
+                        + COL_COVERAGE_KIND + ", " + COL_TZ + ", " + COL_UPDATED_AT
+                        + " FROM " + TABLE_DAY_HANDOFF + " WHERE " + COL_DATE + " = ?",
+                new String[]{String.valueOf(dateInt)}
+        )) {
+            if (c.moveToFirst()) {
+                generation = c.getInt(0);
+                sourceEpoch = c.getInt(1);
+                coverageKind = c.getString(2);
+                tz = c.getString(3);
+                updatedAtIso = c.getString(4);
+            }
+        }
+
+        return new DayPrecision(
+                dateInt,
+                generation,
+                sourceEpoch,
+                buckets,
+                hourly.steps,
+                hourly.durationMs,
+                coverageKind,
+                tz,
+                updatedAtIso
+        );
+    }
+
+    /**
+     * Lists recent local calendar dates ({@code YYYY-MM-DD}, newest first) with non-zero minute or hourly data,
+     * bounded by {@code limit} (1..90) for controlled client backfill.
+     */
+    public synchronized List<String> listPrecisionDates(int limit) {
+        int bounded = Math.max(1, Math.min(90, limit));
+        List<String> dates = new ArrayList<>();
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor c = db.rawQuery(
+                "SELECT " + COL_DATE + " FROM ("
+                        + "SELECT DISTINCT " + COL_DATE + " FROM " + TABLE_MINUTE_STEPS + " WHERE " + COL_STEP_COUNT + " > 0"
+                        + " UNION "
+                        + "SELECT DISTINCT " + COL_DATE + " FROM " + TABLE_HOURLY_STEPS + " WHERE " + COL_STEP_COUNT + " > 0"
+                        + ") ORDER BY " + COL_DATE + " DESC LIMIT ?",
+                new String[]{String.valueOf(bounded)}
+        )) {
+            while (c.moveToNext()) {
+                String key = dateIntToKey(c.getInt(0));
+                if (key != null && !key.isEmpty()) {
+                    dates.add(key);
+                }
+            }
+        }
+        return dates;
     }
 
     public synchronized long getMonthlyAverageMsPerStep(int yearMonthPrefix) {

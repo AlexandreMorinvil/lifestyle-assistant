@@ -5,11 +5,12 @@ import { isValidDateKey } from './dates.js';
 
 /** @import { MoveDayCoverage, MoveDayState, MoveSourceState, ServerCapabilities } from './types.js' */
 
-/** Server feature capabilities advertised in Phase B1. */
+/** Server feature capabilities advertised in Phase C. */
 /** @type {Readonly<ServerCapabilities>} */
 export const SERVER_CAPABILITIES = Object.freeze({
   moveDays: true,
   moveTransfer: true,
+  precision: true,
 });
 
 /**

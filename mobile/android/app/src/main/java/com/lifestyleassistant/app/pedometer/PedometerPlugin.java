@@ -514,6 +514,78 @@ public class PedometerPlugin extends Plugin {
     }
 
     // -------------------------------------------------------------------------
+    // Per-Day Precision Export (Phase C)
+    // -------------------------------------------------------------------------
+
+    @PluginMethod
+    public void getDayPrecision(PluginCall call) {
+        String dateKey = call.getString("dateKey");
+        int dateInt = PedometerDbHelper.dateKeyToInt(dateKey);
+        if (dateInt < 0) {
+            JSObject err = new JSObject();
+            err.put("ok", false);
+            err.put("reason", "invalid_date");
+            call.resolve(err);
+            return;
+        }
+
+        PedometerDbHelper.DayPrecision precision =
+                PedometerDbHelper.getInstance(getContext()).getDayPrecision(dateInt);
+
+        JSArray bucketsArr = new JSArray();
+        for (PedometerDbHelper.MinuteBucket b : precision.buckets) {
+            JSArray tuple = new JSArray();
+            tuple.put(b.minute);
+            tuple.put(b.steps);
+            tuple.put(b.activeDurationMs);
+            bucketsArr.put(tuple);
+        }
+
+        JSArray hourlyStepsArr = new JSArray();
+        JSArray hourlyDurArr = new JSArray();
+        for (int h = 0; h < 24; h++) {
+            hourlyStepsArr.put(precision.hourlySteps[h]);
+            hourlyDurArr.put(precision.hourlyDurationMs[h]);
+        }
+        JSObject hourlyObj = new JSObject();
+        hourlyObj.put("steps", hourlyStepsArr);
+        hourlyObj.put("activeDurationMs", hourlyDurArr);
+
+        JSObject covObj = new JSObject();
+        covObj.put("kind", precision.coverageKind);
+        covObj.put("tz", precision.tz);
+        if (!precision.updatedAtIso.isEmpty()) {
+            covObj.put("lastCapturedAt", precision.updatedAtIso);
+        }
+
+        JSObject out = new JSObject();
+        out.put("ok", true);
+        out.put("dateKey", precision.dateKey);
+        out.put("generation", precision.generation);
+        out.put("sourceEpoch", precision.sourceEpoch);
+        out.put("buckets", bucketsArr);
+        out.put("hourly", hourlyObj);
+        out.put("coverage", covObj);
+        if (!precision.updatedAtIso.isEmpty()) {
+            out.put("clientUpdatedAt", precision.updatedAtIso);
+        }
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void listPrecisionDates(PluginCall call) {
+        int limit = call.getInt("limit", 30);
+        List<String> dates = PedometerDbHelper.getInstance(getContext()).listPrecisionDates(limit);
+        JSArray arr = new JSArray();
+        for (String d : dates) {
+            arr.put(d);
+        }
+        JSObject out = new JSObject();
+        out.put("dates", arr);
+        call.resolve(out);
+    }
+
+    // -------------------------------------------------------------------------
     // Serialization Helpers
     // -------------------------------------------------------------------------
 

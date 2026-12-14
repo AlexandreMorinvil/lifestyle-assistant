@@ -41,6 +41,7 @@ test('A new database ends at the latest schema version with every table', () => 
     assert.deepEqual(tableNames(db), [
       'applied_mutations',
       'entries',
+      'minute_buckets',
       'move_days',
       'move_sources',
       'settings',

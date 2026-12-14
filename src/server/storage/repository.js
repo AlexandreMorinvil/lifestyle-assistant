@@ -10,10 +10,19 @@ import {
   emptyMoveSource,
   normalizeCoverage,
 } from '../../../public/shared/move-reconcile.js';
+import {
+  emptyHourlyRollup,
+  mergeHourlyRollups,
+  mergeMinuteBuckets,
+  rollupMinutesToHourly,
+  sanitizeHourlyRollup,
+  sanitizeMinuteBuckets,
+  validatePrecisionPayload,
+} from '../../../public/shared/pedometer-precision.js';
 import { ValidationError } from '../errors.js';
 
 /** @import { DatabaseSync } from 'node:sqlite' */
-/** @import { EntryRecord, ExportDocument, MoveDayState, MoveSourceState, SettingsRecord } from '../../../public/shared/types.js' */
+/** @import { EntryRecord, ExportDocument, MoveDayState, MoveSourceState, PrecisionDayRecord, SettingsRecord } from '../../../public/shared/types.js' */
 
 /**
  * An entry as stored, with the time each field last changed (for field-level last-write-wins).
@@ -133,6 +142,25 @@ function deserializeMoveSourceRow(row) {
 }
 
 /**
+ * @param {Record<string, any>} row
+ * @returns {PrecisionDayRecord}
+ */
+function deserializePrecisionRow(row) {
+  const buckets = sanitizeMinuteBuckets(parseJson(row.buckets_json, []));
+  const hourly = sanitizeHourlyRollup(parseJson(row.hourly_json, emptyHourlyRollup()));
+  return {
+    dateKey: row.date_key,
+    generation: Number(row.generation),
+    rev: Number(row.rev),
+    buckets,
+    hourly,
+    coverage: row.coverage_json ? normalizeCoverage(parseJson(row.coverage_json, null)) : null,
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at ?? null,
+  };
+}
+
+/**
  * Runs a pure reducer and converts validation `Error`s into `ValidationError`.
  * @template T
  * @param {() => T} fn
@@ -231,6 +259,25 @@ export function createRepository(db) {
     listMoveDaysSince: db.prepare('SELECT * FROM move_days WHERE rev > ? ORDER BY rev ASC, date_key ASC'),
     listMoveDaysByEpoch: db.prepare(
       'SELECT * FROM move_days WHERE source_epoch = ? AND cleared_at IS NULL ORDER BY date_key ASC',
+    ),
+    getPrecision: db.prepare('SELECT * FROM minute_buckets WHERE date_key = ?'),
+    upsertPrecision: db.prepare(`
+      INSERT INTO minute_buckets (
+        date_key, generation, rev, buckets_json, hourly_json, coverage_json, updated_at, deleted_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(date_key) DO UPDATE SET
+        generation = excluded.generation,
+        rev = excluded.rev,
+        buckets_json = excluded.buckets_json,
+        hourly_json = excluded.hourly_json,
+        coverage_json = excluded.coverage_json,
+        updated_at = excluded.updated_at,
+        deleted_at = excluded.deleted_at
+    `),
+    listPrecisionAll: db.prepare('SELECT * FROM minute_buckets ORDER BY date_key ASC'),
+    listChangedPrecisionDatesSince: db.prepare(
+      'SELECT date_key FROM minute_buckets WHERE rev > ? ORDER BY rev ASC, date_key ASC',
     ),
   };
 
@@ -457,6 +504,9 @@ export function createRepository(db) {
         const reconciled = applyLegacyStepWrite(existingMoveDay, acceptedStepsVal, { now: ts });
         if (reconciled.day) {
           saveMoveDayRow(reconciled.day, nextRev, ts);
+          if (reconciled.day.clearedAt) {
+            tombstonePrecisionDay(dateKey, reconciled.day.generation, nextRev, ts);
+          }
         }
       }
 
@@ -664,6 +714,7 @@ export function createRepository(db) {
       }
 
       if (mode === 'replace') {
+        const reconciledGenerations = new Map();
         for (const existingDay of listMoveDays()) {
           const incoming = doc.entries[existingDay.dateKey];
           const rawSteps = isPlainObject(incoming) ? incoming.steps : null;
@@ -674,7 +725,15 @@ export function createRepository(db) {
           const reconciled = applyLegacyStepWrite(existingDay, nextSteps, { now: ts, bumpGeneration: true });
           if (reconciled.day) {
             saveMoveDayRow(reconciled.day, nextRev, ts);
+            reconciledGenerations.set(existingDay.dateKey, reconciled.day.generation);
           }
+        }
+        // Invalidate existing minute precision rows on replace-mode legacy import (legacy JSON has no minute traces).
+        for (const row of stmts.listPrecisionAll.all()) {
+          const p = deserializePrecisionRow(row);
+          if (p.deletedAt) continue;
+          const nextGen = Math.max(p.generation + 1, reconciledGenerations.get(p.dateKey) ?? 1);
+          tombstonePrecisionDay(p.dateKey, nextGen, nextRev, ts);
         }
       }
 
@@ -898,6 +957,7 @@ export function createRepository(db) {
       const nextRev = bumpRev();
       const day = saveMoveDayRow(res.day, nextRev, ts);
       const entry = projectStepsToEntry(day.dateKey, null, nextRev, ts);
+      tombstonePrecisionDay(day.dateKey, day.generation, nextRev, ts);
       return { changed: true, applied: true, conflict: false, day, entry, rev: nextRev };
     });
   }
@@ -946,6 +1006,114 @@ export function createRepository(db) {
         updatedDays: savedDays,
         rev: nextRev,
       };
+    });
+  }
+
+  /**
+   * Reads a single day's stored precision detail (`minute_buckets`).
+   * @param {string} dateKey
+   * @returns {PrecisionDayRecord | null}
+   */
+  function getPrecisionDay(dateKey) {
+    const row = stmts.getPrecision.get(dateKey);
+    return row ? deserializePrecisionRow(row) : null;
+  }
+
+  /**
+   * Lists date keys whose precision detail changed strictly after `sinceRev` (including tombstones).
+   * Keeps routine `/api/v1/sync` responses small without embedding minute bucket arrays.
+   * @param {{ sinceRev?: number | null }} [query]
+   * @returns {string[]}
+   */
+  function listChangedPrecisionDates({ sinceRev = null } = {}) {
+    const rows =
+      sinceRev != null ? stmts.listChangedPrecisionDatesSince.all(Number(sinceRev)) : stmts.listPrecisionAll.all();
+    return rows.map((r) => String(r.date_key));
+  }
+
+  /**
+   * Marks any existing precision row for `dateKey` as cleared/tombstoned at `rev` and `generation`.
+   * @param {string} dateKey
+   * @param {number} generation
+   * @param {number} rev
+   * @param {string} ts
+   */
+  function tombstonePrecisionDay(dateKey, generation, rev, ts) {
+    const existing = getPrecisionDay(dateKey);
+    if (!existing) return;
+    const nextGen = Math.max(existing.generation, generation);
+    const emptyHourly = emptyHourlyRollup();
+    stmts.upsertPrecision.run(dateKey, nextGen, rev, '[]', JSON.stringify(emptyHourly), null, ts, ts);
+  }
+
+  /**
+   * Validates and persists sparse 1-minute / 24-hour measured detail for one day (`move.precisionPut` or
+   * `PUT /api/v1/precision/:dateKey`). Enforces day generation guards so stale detail from cleared days
+   * can never resurrect.
+   * @param {Record<string, any>} op
+   */
+  function putPrecisionDay(op) {
+    return transaction(() => {
+      const validated = runMoveReducer(() => validatePrecisionPayload(op));
+      const { dateKey, generation } = validated;
+      const existingMoveDay = getMoveDay(dateKey);
+      const existing = getPrecisionDay(dateKey);
+
+      if (existingMoveDay && generation < existingMoveDay.generation) {
+        return { changed: false, applied: false, reason: 'stale_generation', precision: existing };
+      }
+      if (existing && generation < existing.generation) {
+        return { changed: false, applied: false, reason: 'stale_generation', precision: existing };
+      }
+
+      const ts = normalizeTimestamp(op?.clientUpdatedAt);
+      const sameActiveGeneration = Boolean(existing && existing.generation === generation && !existing.deletedAt);
+
+      const nextBuckets = sameActiveGeneration
+        ? mergeMinuteBuckets(existing?.buckets, validated.buckets)
+        : validated.buckets;
+
+      let nextHourly;
+      if (nextBuckets.length > 0) {
+        const rolled = rollupMinutesToHourly(nextBuckets);
+        nextHourly = { steps: rolled.hourlySteps, activeDurationMs: rolled.hourlyDurationMs };
+      } else if (sameActiveGeneration) {
+        nextHourly = mergeHourlyRollups(existing?.hourly, validated.hourly);
+      } else {
+        nextHourly = validated.hourly;
+      }
+
+      const nextCoverage = validated.coverage ?? (sameActiveGeneration ? (existing?.coverage ?? null) : null);
+
+      const bucketsJson = JSON.stringify(nextBuckets);
+      const hourlyJson = JSON.stringify(nextHourly);
+      const coverageJson = nextCoverage ? JSON.stringify(nextCoverage) : null;
+
+      if (
+        existing &&
+        !existing.deletedAt &&
+        existing.generation === generation &&
+        JSON.stringify(existing.buckets) === bucketsJson &&
+        JSON.stringify(existing.hourly) === hourlyJson &&
+        (existing.coverage ? JSON.stringify(existing.coverage) : null) === coverageJson
+      ) {
+        return { changed: false, applied: true, precision: existing, rev: existing.rev };
+      }
+
+      const nextRev = bumpRev();
+      stmts.upsertPrecision.run(dateKey, generation, nextRev, bucketsJson, hourlyJson, coverageJson, ts, null);
+      /** @type {PrecisionDayRecord} */
+      const saved = {
+        dateKey,
+        generation,
+        rev: nextRev,
+        buckets: nextBuckets,
+        hourly: nextHourly,
+        coverage: nextCoverage,
+        updatedAt: ts,
+        deletedAt: null,
+      };
+      return { changed: true, applied: true, precision: saved, rev: nextRev };
     });
   }
 
@@ -1041,6 +1209,9 @@ export function createRepository(db) {
     applyMoveCorrection,
     applyMoveClear,
     applyMoveTransfer,
+    getPrecisionDay,
+    listChangedPrecisionDates,
+    putPrecisionDay,
     hasMutation,
     recordMutation,
     pruneOldMutations,
