@@ -103,6 +103,33 @@
  * @property {boolean} moveDays Server stores tracked Move day state (`move_days`) and accepts `move.snapshot`,
  *   `move.correct`, and `move.clear`.
  * @property {boolean} moveTransfer Server supports `move.transfer` and active counting-phone epochs.
+ * @property {boolean} [precision] Server stores per-date minute/hourly precision detail (`minute_buckets`),
+ *   accepts `move.precisionPut`, and serves `GET /api/v1/precision/:dateKey`.
+ */
+
+/**
+ * Sparse 1-minute passive step bucket: `[minuteOfDay (0..1439), steps (> 0), activeDurationMs (>= 0)]`.
+ * @typedef {[number, number, number]} MinuteBucket
+ */
+
+/**
+ * 24-hour measured rollup derived from sparse minute buckets (or hourly-only storage).
+ * @typedef {object} HourlyRollup
+ * @property {number[]} steps 24 elements, one per local clock hour (`0..23`).
+ * @property {number[]} activeDurationMs 24 elements, active duration in ms per local clock hour.
+ */
+
+/**
+ * Per-date measured precision record (`minute_buckets`), lazy-fetched on demand via `GET /api/v1/precision/:dateKey`.
+ * @typedef {object} PrecisionDayRecord
+ * @property {string} dateKey 'YYYY-MM-DD'.
+ * @property {number} generation Matches `move_days.generation` at capture; stale generations are dropped.
+ * @property {number} rev Server revision of the last update.
+ * @property {MinuteBucket[]} buckets Sparse sorted non-zero 1-minute buckets.
+ * @property {HourlyRollup} hourly 24-element hourly rollup (`sum(minutes) === sum(hours)` when buckets present).
+ * @property {MoveDayCoverage | null} coverage Capture coverage metadata.
+ * @property {string} updatedAt UTC ISO 8601 timestamp.
+ * @property {string | null} deletedAt UTC ISO 8601 timestamp when cleared/tombstoned, otherwise null.
  */
 
 /**
@@ -158,17 +185,19 @@
  * One offline change queued by a client and sent to `POST /api/v1/sync`.
  * @typedef {object} SyncMutation
  * @property {string} id Client-generated UUID, so a retried mutation is applied only once.
- * @property {'entry.patch' | 'entry.delete' | 'settings.patch' | 'move.snapshot' | 'move.correct' | 'move.clear' | 'move.transfer'} type
+ * @property {'entry.patch' | 'entry.delete' | 'settings.patch' | 'move.snapshot' | 'move.correct' | 'move.clear' | 'move.transfer' | 'move.precisionPut'} type
  * @property {string} [dateKey] Entry to change ('YYYY-MM-DD'); for `entry.*` and day-scoped `move.*` mutations.
  * @property {string} [category] Category id whose fields to clear; for `entry.delete` (defaults to `'sleep'`).
  * @property {Record<string, unknown> | string[]} [fields] Entry fields to set (`entry.patch`, `null` clears) or
  *   field names to clear (`entry.delete`).
  * @property {Record<string, unknown>} [sections] Settings sections to merge. For `settings.patch`.
- * @property {number} [generation] Day generation for `move.snapshot` / `move.correct` / `move.clear`.
+ * @property {number} [generation] Day generation for `move.snapshot` / `move.correct` / `move.clear` / `move.precisionPut`.
  * @property {number} [sourceEpoch] Counting epoch for `move.snapshot` / `move.correct`.
  * @property {number} [seq] Monotonic snapshot sequence for `move.snapshot`.
  * @property {number} [measuredSteps] Cumulative measured steps for `move.snapshot`.
- * @property {MoveDayCoverage | null} [coverage] Capture coverage metadata for `move.snapshot`.
+ * @property {MoveDayCoverage | null} [coverage] Capture coverage metadata for `move.snapshot` / `move.precisionPut`.
+ * @property {MinuteBucket[]} [buckets] Sparse 1-minute buckets for `move.precisionPut`.
+ * @property {HourlyRollup} [hourly] Optional 24-hour rollup for `move.precisionPut` when buckets are omitted.
  * @property {number} [desiredSteps] Target total steps for `move.correct`.
  * @property {number} [observedMeasured] Measured steps seen by the editor for `move.correct`.
  * @property {boolean} [resetAdjustment] When true on `move.correct`, resets adjustment to 0 ("Use phone count").
@@ -226,7 +255,7 @@
  * @property {MoveSourceState} [moveSource] Current active counting phone state.
  * @property {string[]} appliedMutationIds Mutations applied now or earlier; remove them from the outbox.
  * @property {RejectedMutation[]} rejectedMutations Mutations refused, with the reason (and conflict details when recoverable).
- * @property {{ entries: EntryRecord[], settings: SettingsRecord[], moveDays?: MoveDayState[] }} changes Everything newer than `lastSyncedRev`.
+ * @property {{ entries: EntryRecord[], settings: SettingsRecord[], moveDays?: MoveDayState[], changedPrecisionDates?: string[] }} changes Everything newer than `lastSyncedRev`.
  */
 
 /**

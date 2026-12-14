@@ -2,7 +2,7 @@
 // The shapes the API sends. Stored rows carry more (per-field timestamps); these functions decide what leaves the
 // server, so every endpoint and the sync response send the same fields.
 
-/** @import { EntryRecord, MoveDayState, MoveSourceState, SettingsRecord } from '../../public/shared/types.js' */
+/** @import { EntryRecord, MoveDayState, MoveSourceState, PrecisionDayRecord, SettingsRecord } from '../../public/shared/types.js' */
 
 /**
  * @param {EntryRecord} entry A stored entry (extra fields such as `fieldTimestamps` are dropped).
@@ -65,5 +65,22 @@ export function toMoveSourceDto(source) {
     transferredAt: source.transferredAt,
     rev: source.rev,
     updatedAt: source.updatedAt,
+  };
+}
+
+/**
+ * @param {PrecisionDayRecord} precision
+ * @returns {PrecisionDayRecord}
+ */
+export function toPrecisionDayDto(precision) {
+  return {
+    dateKey: precision.dateKey,
+    generation: precision.generation,
+    rev: precision.rev,
+    buckets: precision.buckets,
+    hourly: precision.hourly,
+    coverage: precision.coverage,
+    updatedAt: precision.updatedAt,
+    deletedAt: precision.deletedAt,
   };
 }

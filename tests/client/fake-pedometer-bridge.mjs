@@ -45,7 +45,7 @@ export function createFakePedometerPlugin(options = {}) {
   let pendingAction = null;
   let failNextAckCount = 0;
 
-  /** @type {Map<string, { generation: number, measuredSteps: number, activeDurationMs: number }>} */
+  /** @type {Map<string, { generation: number, measuredSteps: number, activeDurationMs: number, minuteBuckets: Map<number, [number, number]>, updatedAt: string | null }>} */
   const days = new Map();
   /** @type {Array<Record<string, any>>} */
   let pendingSnapshots = [];
@@ -68,7 +68,7 @@ export function createFakePedometerPlugin(options = {}) {
   function dayState(dateKey) {
     let d = days.get(dateKey);
     if (!d) {
-      d = { generation: 0, measuredSteps: 0, activeDurationMs: 0 };
+      d = { generation: 0, measuredSteps: 0, activeDurationMs: 0, minuteBuckets: new Map(), updatedAt: null };
       days.set(dateKey, d);
     }
     return d;
@@ -175,6 +175,7 @@ export function createFakePedometerPlugin(options = {}) {
       d.generation = Math.max(d.generation + 1, Number(generation) || 0);
       d.measuredSteps = 0;
       d.activeDurationMs = 0;
+      d.minuteBuckets.clear();
       pendingSnapshots = pendingSnapshots.filter((s) => !(s.dateKey === dateKey && s.generation < d.generation));
       mirroredClears.push({ dateKey, generation: d.generation });
       if (dateKey === todayDateKey && running) {
@@ -214,6 +215,39 @@ export function createFakePedometerPlugin(options = {}) {
       return { action };
     },
 
+    async getDayPrecision({ dateKey }) {
+      const d = dayState(dateKey);
+      const buckets = [...d.minuteBuckets.entries()].sort((a, b) => a[0] - b[0]).map(([m, [s, dur]]) => [m, s, dur]);
+      const hourlySteps = new Array(24).fill(0);
+      const hourlyDur = new Array(24).fill(0);
+      for (const [m, s, dur] of buckets) {
+        const h = Math.floor(m / 60);
+        hourlySteps[h] += s;
+        hourlyDur[h] += dur;
+      }
+      return {
+        ok: true,
+        dateKey,
+        generation: d.generation,
+        sourceEpoch: countingEpoch || 1,
+        buckets,
+        hourly: { steps: hourlySteps, activeDurationMs: hourlyDur },
+        coverage: { kind: 'complete', tz: 'UTC', ...(d.updatedAt ? { lastCapturedAt: d.updatedAt } : {}) },
+        ...(d.updatedAt ? { clientUpdatedAt: d.updatedAt } : {}),
+      };
+    },
+
+    async listPrecisionDates({ limit = 30 } = {}) {
+      const bounded = Math.max(1, Math.min(90, Number(limit) || 30));
+      const dates = [...days.entries()]
+        .filter(([, d]) => d.minuteBuckets.size > 0 || d.measuredSteps > 0)
+        .map(([k]) => k)
+        .sort()
+        .reverse()
+        .slice(0, bounded);
+      return { dates };
+    },
+
     addListener(eventName, cb) {
       let set = listeners.get(eventName);
       if (!set) {
@@ -241,6 +275,7 @@ export function createFakePedometerPlugin(options = {}) {
       dateKey = todayDateKey,
       stepsDelta,
       activeDurationMs = 0,
+      minuteOfDay = null,
       coverage = null,
       clientUpdatedAt = new Date().toISOString(),
       deliverLive = true,
@@ -255,6 +290,17 @@ export function createFakePedometerPlugin(options = {}) {
       if (generation != null) d.generation = generation;
       d.measuredSteps += stepsDelta;
       d.activeDurationMs += activeDurationMs;
+      d.updatedAt = clientUpdatedAt;
+      if (
+        minuteOfDay != null &&
+        Number.isInteger(minuteOfDay) &&
+        minuteOfDay >= 0 &&
+        minuteOfDay < 1440 &&
+        stepsDelta > 0
+      ) {
+        const prev = d.minuteBuckets.get(minuteOfDay) || [0, 0];
+        d.minuteBuckets.set(minuteOfDay, [prev[0] + stepsDelta, prev[1] + activeDurationMs]);
+      }
       nextSeq += 1;
       lastSnapshotAt = clientUpdatedAt;
 

@@ -1,9 +1,18 @@
-// IndexedDB offline storage (v2) for entries, settings, Move state, conflicts, sync cursor, and backend-scoped outbox.
+// IndexedDB offline storage (v3) for entries, settings, Move state, precision cache, conflicts, sync cursor, and backend-scoped outbox.
 
 export const DB_NAME = 'lifestyle_assistant_sync_v1';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
-const ALL_STORES = ['entries', 'settings', 'outbox', 'meta', 'move_days', 'move_meta', 'move_conflicts'];
+const ALL_STORES = [
+  'entries',
+  'settings',
+  'outbox',
+  'meta',
+  'move_days',
+  'move_meta',
+  'move_conflicts',
+  'precision_cache',
+];
 
 /**
  * Computes a stable identity key for the active backend so cached state and queued mutations are isolated per server.
@@ -47,6 +56,7 @@ function createMemoryFallback() {
   const moveDays = new Map();
   const moveMeta = new Map();
   const moveConflicts = new Map();
+  const precisionCache = new Map();
 
   return {
     async loadSnapshot({ backendKey } = {}) {
@@ -90,6 +100,21 @@ function createMemoryFallback() {
       moveConflicts.delete(id);
     },
 
+    async getPrecisionCache(dateKey) {
+      const row = precisionCache.get(dateKey);
+      return row ? JSON.parse(JSON.stringify(row)) : null;
+    },
+
+    async putPrecisionCache(record) {
+      if (record && record.dateKey) {
+        precisionCache.set(record.dateKey, JSON.parse(JSON.stringify(record)));
+      }
+    },
+
+    async deletePrecisionCache(dateKey) {
+      precisionCache.delete(dateKey);
+    },
+
     async applySyncResult({
       appliedMutationIds = [],
       changes = {},
@@ -109,7 +134,16 @@ function createMemoryFallback() {
         settings.set(s.section, s);
       }
       for (const d of changes.moveDays || []) {
-        if (d && d.dateKey) moveDays.set(d.dateKey, d);
+        if (d && d.dateKey) {
+          moveDays.set(d.dateKey, d);
+          if (d.clearedAt) precisionCache.delete(d.dateKey);
+        }
+      }
+      for (const dateKey of changes.changedPrecisionDates || []) {
+        const existing = precisionCache.get(dateKey);
+        if (existing) {
+          precisionCache.set(dateKey, { ...existing, stale: true });
+        }
       }
       if (serverRev != null) meta.set('lastSyncedRev', serverRev);
       if (syncedAt) meta.set('lastSyncedAt', syncedAt);
@@ -126,11 +160,13 @@ function createMemoryFallback() {
       settings.clear();
       moveDays.clear();
       moveConflicts.clear();
+      precisionCache.clear();
       meta.set('lastSyncedRev', 0);
       meta.delete('lastSyncedAt');
       moveMeta.delete('moveSource');
       moveMeta.delete('capabilities');
       moveMeta.delete('moveBackfilled');
+      moveMeta.delete('precisionBackfilledDates');
     },
 
     async isolateBackend(prevBackendKey, nextBackendKey, { adoptUnconfigured = false } = {}) {
@@ -146,11 +182,13 @@ function createMemoryFallback() {
       settings.clear();
       moveDays.clear();
       moveConflicts.clear();
+      precisionCache.clear();
       meta.set('lastSyncedRev', 0);
       meta.delete('lastSyncedAt');
       moveMeta.delete('moveSource');
       moveMeta.delete('capabilities');
       moveMeta.delete('moveBackfilled');
+      moveMeta.delete('precisionBackfilledDates');
       moveMeta.set('backendKey', nextBackendKey);
     },
 
@@ -178,6 +216,9 @@ export async function openLocalDb() {
         if (!d.objectStoreNames.contains('move_conflicts')) {
           d.createObjectStore('move_conflicts', { keyPath: 'id' });
         }
+        if (!d.objectStoreNames.contains('precision_cache')) {
+          d.createObjectStore('precision_cache', { keyPath: 'dateKey' });
+        }
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -188,7 +229,10 @@ export async function openLocalDb() {
 
   return {
     async loadSnapshot({ backendKey } = {}) {
-      const tx = db.transaction(ALL_STORES, 'readonly');
+      const tx = db.transaction(
+        ['entries', 'settings', 'outbox', 'meta', 'move_days', 'move_meta', 'move_conflicts'],
+        'readonly',
+      );
       const [entryRows, settingRows, outboxRows, metaRows, moveDayRows, moveMetaRows, moveConflictRows] =
         await Promise.all([
           reqToPromise(tx.objectStore('entries').getAll()),
@@ -266,6 +310,25 @@ export async function openLocalDb() {
       await txDone(tx);
     },
 
+    async getPrecisionCache(dateKey) {
+      const tx = db.transaction(['precision_cache'], 'readonly');
+      const row = await reqToPromise(tx.objectStore('precision_cache').get(dateKey));
+      return row || null;
+    },
+
+    async putPrecisionCache(record) {
+      if (!record || !record.dateKey) return;
+      const tx = db.transaction(['precision_cache'], 'readwrite');
+      tx.objectStore('precision_cache').put(record);
+      await txDone(tx);
+    },
+
+    async deletePrecisionCache(dateKey) {
+      const tx = db.transaction(['precision_cache'], 'readwrite');
+      tx.objectStore('precision_cache').delete(dateKey);
+      await txDone(tx);
+    },
+
     async applySyncResult({
       appliedMutationIds = [],
       changes = {},
@@ -284,6 +347,7 @@ export async function openLocalDb() {
       const moveDaysStore = tx.objectStore('move_days');
       const moveMetaStore = tx.objectStore('move_meta');
       const moveConflictsStore = tx.objectStore('move_conflicts');
+      const precisionStore = tx.objectStore('precision_cache');
 
       for (const id of appliedMutationIds) {
         outboxStore.delete(id);
@@ -298,8 +362,22 @@ export async function openLocalDb() {
       for (const s of changes.settings || []) {
         settingsStore.put(s);
       }
+      const clearedDates = new Set();
       for (const d of changes.moveDays || []) {
-        if (d && d.dateKey) moveDaysStore.put(d);
+        if (d && d.dateKey) {
+          moveDaysStore.put(d);
+          if (d.clearedAt) {
+            clearedDates.add(d.dateKey);
+            precisionStore.delete(d.dateKey);
+          }
+        }
+      }
+      for (const dateKey of changes.changedPrecisionDates || []) {
+        if (clearedDates.has(dateKey)) continue;
+        const existing = await reqToPromise(precisionStore.get(dateKey));
+        if (existing) {
+          precisionStore.put({ ...existing, stale: true });
+        }
       }
       if (serverRev != null) {
         metaStore.put({ key: 'lastSyncedRev', value: serverRev });
@@ -324,18 +402,20 @@ export async function openLocalDb() {
 
     async clearCacheAndCursor() {
       const tx = db.transaction(
-        ['entries', 'settings', 'meta', 'move_days', 'move_meta', 'move_conflicts'],
+        ['entries', 'settings', 'meta', 'move_days', 'move_meta', 'move_conflicts', 'precision_cache'],
         'readwrite',
       );
       tx.objectStore('entries').clear();
       tx.objectStore('settings').clear();
       tx.objectStore('move_days').clear();
       tx.objectStore('move_conflicts').clear();
+      tx.objectStore('precision_cache').clear();
       tx.objectStore('meta').put({ key: 'lastSyncedRev', value: 0 });
       tx.objectStore('meta').delete('lastSyncedAt');
       tx.objectStore('move_meta').delete('moveSource');
       tx.objectStore('move_meta').delete('capabilities');
       tx.objectStore('move_meta').delete('moveBackfilled');
+      tx.objectStore('move_meta').delete('precisionBackfilledDates');
       await txDone(tx);
     },
 
@@ -355,12 +435,14 @@ export async function openLocalDb() {
       tx.objectStore('settings').clear();
       tx.objectStore('move_days').clear();
       tx.objectStore('move_conflicts').clear();
+      tx.objectStore('precision_cache').clear();
       tx.objectStore('meta').put({ key: 'lastSyncedRev', value: 0 });
       tx.objectStore('meta').delete('lastSyncedAt');
       const moveMetaStore = tx.objectStore('move_meta');
       moveMetaStore.delete('moveSource');
       moveMetaStore.delete('capabilities');
       moveMetaStore.delete('moveBackfilled');
+      moveMetaStore.delete('precisionBackfilledDates');
       moveMetaStore.put({ key: 'backendKey', value: nextBackendKey });
       await txDone(tx);
     },

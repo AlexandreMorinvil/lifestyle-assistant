@@ -9,6 +9,7 @@ import { ring } from '../../charts.js';
 import {
   activityOverviewHash,
   entries,
+  loadDayPrecision,
   moveConflicts,
   moveDay,
   moveSource,
@@ -16,6 +17,7 @@ import {
 } from '../../core/data.js';
 import { dayHeading, isValidDateKey, longDate, shortDate, todayKey } from '../../core/dates.js';
 import { html, main, setHtml } from '../../core/dom.js';
+import { isCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
 import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
@@ -35,8 +37,109 @@ import {
 } from './pedometer-state.js';
 import { openCountingSetupModal } from './setup-modal.js';
 import { openStepsModal } from './steps-modal.js';
+import { renderTimelinePanel } from './timeline-chart.js';
 
 /** @typedef {import('../../core/dom.js').DataElement} DataElement */
+
+let timelineMountSeq = 0;
+/** @type {string | null} */
+let timelineDateKey = null;
+/** @type {'60m' | '15m' | '1m'} */
+let timelineResolution = '60m';
+/** @type {number | null} */
+let timelineSelectedIndex = null;
+
+/**
+ * Lazy-loads and mounts the timeline panel for `viewDate` inside `#move-timeline-slot`.
+ * Only fetches the single requested date from `/api/v1/precision/:dateKey` when not fresh in IndexedDB.
+ * @param {string} viewDate
+ * @param {{ forceRefresh?: boolean }} [options]
+ */
+async function mountTimelineForDate(viewDate, { forceRefresh = false } = {}) {
+  const slot = document.getElementById('move-timeline-slot');
+  if (!slot || slot.dataset.dateKey !== viewDate) return;
+
+  if (timelineDateKey !== viewDate) {
+    timelineDateKey = viewDate;
+    timelineResolution = '60m';
+    timelineSelectedIndex = null;
+  }
+
+  const daySteps = Act.daySteps(entries(), viewDate);
+  const mDay = moveDay(viewDate);
+  const isToday = viewDate === todayKey();
+  const measured = computeMeasuredSteps(mDay);
+
+  // Legacy total-only or blank days with zero measured sensor steps never need a precision HTTP request.
+  if (measured === 0) {
+    setHtml(
+      slot,
+      html`<p class="small muted move-tl-empty" data-testid="move-timeline-empty">
+        ${daySteps != null ? 'Only a daily total was logged.' : 'No activity recorded for this day yet.'}
+      </p>`,
+    );
+    return;
+  }
+
+  const seq = ++timelineMountSeq;
+  if (!slot.querySelector('[data-testid="move-timeline-chart"]')) {
+    setHtml(slot, html`<p class="small muted move-tl-empty">Loading activity timeline…</p>`);
+  }
+
+  const res = await loadDayPrecision(viewDate, { forceRefresh });
+  const liveSlot = document.getElementById('move-timeline-slot');
+  if (seq !== timelineMountSeq || !liveSlot || liveSlot.dataset.dateKey !== viewDate) return;
+
+  const latestDaySteps = Act.daySteps(entries(), viewDate);
+  const latestMDay = moveDay(viewDate);
+
+  if (res.status === 'ready' && res.data) {
+    const hasMinutes = Array.isArray(res.data.buckets) && res.data.buckets.length > 0;
+    const hasHourly = Array.isArray(res.data.hourly?.steps) && res.data.hourly.steps.some((v) => v > 0);
+    if (hasMinutes || hasHourly) {
+      renderTimelinePanel(liveSlot, {
+        dateKey: viewDate,
+        precision: res.data,
+        moveDay: latestMDay,
+        shownSteps: latestDaySteps,
+        isToday,
+        resolution: timelineResolution,
+        selectedIndex: timelineSelectedIndex,
+        offlineStale: Boolean(res.offlineStale),
+        onStateChange: ({ resolution, selectedIndex }) => {
+          timelineResolution = resolution;
+          timelineSelectedIndex = selectedIndex;
+        },
+      });
+      return;
+    }
+  }
+
+  if (res.status === 'offline-uncached') {
+    setHtml(
+      liveSlot,
+      html`<p class="small muted move-tl-empty" data-testid="move-timeline-empty">
+        Connect to load this day's activity timeline.
+      </p>`,
+    );
+    return;
+  }
+
+  if (latestDaySteps != null) {
+    setHtml(
+      liveSlot,
+      html`<p class="small muted move-tl-empty" data-testid="move-timeline-empty">Only a daily total was logged.</p>`,
+    );
+    return;
+  }
+
+  setHtml(
+    liveSlot,
+    html`<p class="small muted move-tl-empty" data-testid="move-timeline-empty">
+      No activity recorded for this day yet.
+    </p>`,
+  );
+}
 
 /** @param {string} viewDate */
 function describeConflict(c, viewDate) {
@@ -163,10 +266,12 @@ function announceMoveStatus(message) {
 }
 
 /**
- * Patches visible today count, ring, progress bar, pills, week bar, and week total in place when a live step
- * tick arrives — without rebuilding `#view`, stealing focus, resetting scroll, or closing open dialogs.
+ * Patches visible today count, ring, progress bar, pills, week bar, week total, and open timeline in place when a
+ * live step tick or precision update arrives — without rebuilding `#view`, stealing focus, resetting scroll, or
+ * closing open dialogs.
+ * @param {{ precisionChanged?: boolean }} [options]
  */
-export function patchActivityOverviewLive() {
+export function patchActivityOverviewLive({ precisionChanged = false } = {}) {
   const hero = document.querySelector('.act-hero[data-view-date]');
   if (!hero) return false;
   const viewDate = /** @type {HTMLElement} */ (hero).dataset.viewDate || todayKey();
@@ -271,6 +376,10 @@ export function patchActivityOverviewLive() {
       barEl.style.height = `${hPct.toFixed(1)}%`;
       barEl.className = `act-day-bar${d.level != null ? ` act-level-${d.level}` : ''}`;
     }
+  }
+
+  if (isCardOpen('move.overview.timeline') && (precisionChanged || !isPastDay)) {
+    mountTimelineForDate(viewDate);
   }
   return true;
 }
@@ -380,6 +489,13 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   const actWeekTitleText = viewedWeek.isCurrentWeek ? 'This week' : `Week of ${shortDate(viewedWeek.weekStart)}`;
   const actWeekSummary = html`<b>${Act.formatSteps(viewedWeek.totalSteps)}</b> / ${Act.formatSteps(obj.weeklySteps)} steps · ${viewedWeek.activeDays}/${obj.activeDaysPerWeek} active`;
   const actStreakSummary = html`<b>${wStreak.current}</b> ${wStreak.current === 1 ? 'week' : 'weeks'} · best ${wStreak.best}`;
+  const timelineTitleText = isPastDay ? 'Activity breakdown' : 'Activity today';
+  const timelineSummaryHtml =
+    measured > 0
+      ? html`<b>${Act.formatSteps(measured)}</b> measured · 1h / 15m / 1m`
+      : daySteps != null
+        ? 'Daily total only'
+        : 'No activity yet';
 
   setHtml(
     main,
@@ -455,6 +571,16 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   </section>`
       : ''
   }
+
+  ${collapsibleCard({
+    id: 'move.overview.timeline',
+    cardClass: 'move-timeline-card',
+    cardId: 'move-timeline-card',
+    titleHtml: html`${ico('chart')} ${timelineTitleText}`,
+    label: timelineTitleText,
+    summaryHtml: timelineSummaryHtml,
+    bodyHtml: html`<div id="move-timeline-slot" class="move-tl-slot" data-date-key="${viewDate}"></div>`,
+  })}
 
   ${collapsibleCard({
     id: 'move.overview.week',
@@ -567,7 +693,14 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   }`,
   );
 
-  wireCollapsibles(main);
+  wireCollapsibles(main, {
+    'move.overview.timeline': () => {
+      mountTimelineForDate(viewDate);
+    },
+  });
+  if (isCardOpen('move.overview.timeline')) {
+    mountTimelineForDate(viewDate);
+  }
   wireDayPicker('act-date-pick', activityOverviewHash);
 
   const openEditor = (k) =>

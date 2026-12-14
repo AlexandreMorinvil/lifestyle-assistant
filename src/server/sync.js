@@ -92,6 +92,8 @@ export function processSync(repo, payload = {}, { log = createLogger() } = {}) {
             result = repo.applyMoveClear(m);
           } else if (m.type === 'move.transfer') {
             result = repo.applyMoveTransfer(m);
+          } else if (m.type === 'move.precisionPut') {
+            result = repo.putPrecisionDay(m);
           } else {
             throw new ValidationError(`Unknown mutation type: ${m.type}`);
           }
@@ -132,6 +134,7 @@ export function processSync(repo, payload = {}, { log = createLogger() } = {}) {
     const entries = repo.listEntries({ sinceRev: lastSyncedRev }).map(toEntryDto);
     const settings = repo.listSettings({ sinceRev: lastSyncedRev }).map(toSettingsDto);
     const moveDays = repo.listMoveDays({ sinceRev: lastSyncedRev }).map(toMoveDayDto);
+    const changedPrecisionDates = repo.listChangedPrecisionDates({ sinceRev: lastSyncedRev });
     const moveSource = toMoveSourceDto(repo.getMoveSource());
 
     return {
@@ -141,7 +144,7 @@ export function processSync(repo, payload = {}, { log = createLogger() } = {}) {
       moveSource,
       appliedMutationIds,
       rejectedMutations,
-      changes: { entries, settings, moveDays },
+      changes: { entries, settings, moveDays, changedPrecisionDates },
     };
   });
 }

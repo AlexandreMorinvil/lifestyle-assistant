@@ -6,6 +6,7 @@ import { subscribeEvents } from './handlers/events.js';
 import { sync } from './handlers/sync.js';
 import { deleteEntry, getEntry, listEntries, patchEntry } from './handlers/entries.js';
 import { getSettings, patchSettings } from './handlers/settings.js';
+import { getPrecision, putPrecision } from './handlers/precision.js';
 import { exportData, importData } from './handlers/transfer.js';
 
 /** @import { Handler } from './handlers/context.js' */
@@ -29,6 +30,8 @@ export const routes = [
   { method: 'GET', path: '/api/v1/entries/:dateKey', handler: getEntry },
   { method: 'PATCH', path: '/api/v1/entries/:dateKey', body: true, handler: patchEntry },
   { method: 'DELETE', path: '/api/v1/entries/:dateKey', handler: deleteEntry },
+  { method: 'GET', path: '/api/v1/precision/:dateKey', handler: getPrecision },
+  { method: 'PUT', path: '/api/v1/precision/:dateKey', body: true, handler: putPrecision },
   { method: 'GET', path: '/api/v1/settings', handler: getSettings },
   { method: 'PATCH', path: '/api/v1/settings', body: true, handler: patchSettings },
   { method: 'GET', path: '/api/v1/export', handler: exportData },

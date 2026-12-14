@@ -25,6 +25,7 @@ const CARD_STATES_KEY = 'collapsibleCards';
 const DEFAULT_CARD_OPEN = {
   'sleep.dash.streaks': false,
   'sleep.dash.insights': false,
+  'move.overview.timeline': false,
 };
 function loadCardStates() {
   try {

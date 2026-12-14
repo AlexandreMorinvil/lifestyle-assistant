@@ -131,7 +131,9 @@ const move = {
           renderActivityOverview(isValidDateKey(cur.arg) ? cur.arg : null, { preserveWeek: true });
           window.scrollTo(0, y);
         } else {
-          patchActivityOverviewLive();
+          const viewDate = isValidDateKey(cur.arg) ? cur.arg : todayKey();
+          const precisionChanged = Boolean(event.changedPrecisionDates?.includes(viewDate));
+          patchActivityOverviewLive({ precisionChanged });
         }
       } else if (cur.kind === 'app' && cur.view === 'home' && !state.activeStampModal) {
         refreshHome();

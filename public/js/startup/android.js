@@ -11,6 +11,7 @@ import {
   onMoveLiveUpdate,
   refreshStateFromStore,
   saveEntries,
+  serverCapabilities,
   store,
   syncAndroidRemindersSoon,
 } from '../core/data.js';
@@ -112,6 +113,67 @@ async function drainPendingSleepGuardEvents() {
 
 let drainingPedometer = false;
 let drainPedometerAgain = false;
+let backfillingPrecision = false;
+
+/**
+ * Uploads sparse minute/hourly detail from native SQLite for a set of local date keys.
+ * @param {string[]} dateKeys
+ */
+async function syncNativePrecisionForDates(dateKeys) {
+  if (!Pedometer.isPedometerSupported() || !dateKeys.length) return;
+  for (const dateKey of dateKeys) {
+    try {
+      const detail = await Pedometer.getDayPrecision(dateKey);
+      if (!detail) continue;
+      const hasMinutes = Array.isArray(detail.buckets) && detail.buckets.length > 0;
+      const hasHourly = Array.isArray(detail.hourly?.steps) && detail.hourly.steps.some((v) => v > 0);
+      if (!hasMinutes && !hasHourly) continue;
+      await store.commitMovePrecision(detail, { schedule: true });
+    } catch {
+      // Native precision stays safely in SQLite and will retry on next handoff/backfill.
+    }
+  }
+}
+
+/**
+ * Bounded background backfill of existing Android native precision history (up to `batchSize` dates per run)
+ * once the connected server advertises `capabilities.precision`.
+ * @param {{ batchSize?: number, limit?: number }} [options]
+ */
+export async function backfillNativePrecisionHistory({ batchSize = 7, limit = 30 } = {}) {
+  if (backfillingPrecision || !Pedometer.isPedometerSupported()) return 0;
+  const caps = serverCapabilities();
+  if (caps && !caps.precision) return 0;
+  backfillingPrecision = true;
+  try {
+    const dates = await Pedometer.listPrecisionDates({ limit });
+    if (!dates.length) return 0;
+    const rawDone = store.getMoveMeta('precisionBackfilledDates');
+    const doneSet = new Set(Array.isArray(rawDone) ? rawDone : []);
+    const pending = dates.filter((d) => !doneSet.has(d)).slice(0, Math.max(1, batchSize));
+    if (!pending.length) return 0;
+
+    let uploaded = 0;
+    for (const dateKey of pending) {
+      const detail = await Pedometer.getDayPrecision(dateKey);
+      if (detail) {
+        const hasMinutes = Array.isArray(detail.buckets) && detail.buckets.length > 0;
+        const hasHourly = Array.isArray(detail.hourly?.steps) && detail.hourly.steps.some((v) => v > 0);
+        if (hasMinutes || hasHourly) {
+          await store.commitMovePrecision(detail, { schedule: true });
+          uploaded += 1;
+        }
+      }
+      doneSet.add(dateKey);
+    }
+    await store.saveMoveMeta({ precisionBackfilledDates: [...doneSet].slice(-120) });
+    return uploaded;
+  } catch {
+    return 0;
+  } finally {
+    backfillingPrecision = false;
+  }
+}
 
 export async function drainPendingPedometerSnapshots() {
   if (!Pedometer.isPedometerSupported()) return;
@@ -121,10 +183,15 @@ export async function drainPendingPedometerSnapshots() {
   }
   drainingPedometer = true;
   try {
+    const touchedDates = new Set();
     do {
       drainPedometerAgain = false;
-      await Pedometer.handoffPendingSnapshots(store);
+      const res = await Pedometer.handoffPendingSnapshots(store);
+      for (const d of res?.changedDates || []) touchedDates.add(d);
     } while (drainPedometerAgain);
+    if (touchedDates.size > 0) {
+      await syncNativePrecisionForDates([...touchedDates]);
+    }
   } catch {
     // Unacknowledged snapshots remain safely in native SQLite and replay idempotently on next resume.
   } finally {
@@ -135,6 +202,7 @@ export async function drainPendingPedometerSnapshots() {
 export async function checkPendingNativeAction() {
   await drainPendingSleepGuardEvents();
   await drainPendingPedometerSnapshots();
+  backfillNativePrecisionHistory().catch(() => {});
   const sleepAction = await Reminders.consumePendingSleepAction();
   if (sleepAction) handleNativeSleepAction(sleepAction);
   const pedAction = await Pedometer.consumePendingAction();

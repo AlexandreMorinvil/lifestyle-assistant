@@ -143,6 +143,24 @@ export async function clearMoveDay(op) {
   return m;
 }
 
+/**
+ * Commits sparse 1-minute / 24-hour precision detail for one local date without touching Sleep reminder scheduling.
+ * @param {Record<string, any>} op
+ * @param {{ schedule?: boolean }} [options]
+ */
+export async function saveMovePrecision(op, options) {
+  return store.commitMovePrecision(op, options);
+}
+
+/**
+ * Lazy-loads one date's precision detail from IndexedDB cache or `GET /api/v1/precision/:dateKey`.
+ * @param {string} dateKey
+ * @param {{ forceRefresh?: boolean }} [options]
+ */
+export async function loadDayPrecision(dateKey, options) {
+  return store.getDayPrecision(dateKey, options);
+}
+
 /** @param {Record<string, any>} [op] */
 export async function transferMoveSource(op) {
   const m = await store.commitMoveTransfer(op);
@@ -173,6 +191,7 @@ export async function dismissMoveConflict(id) {
  * @param {(event: {
  *   doc: any,
  *   changedDates: string[],
+ *   changedPrecisionDates?: string[],
  *   sourceChanged: boolean,
  *   conflictsChanged: boolean,
  *   reason: 'local' | 'remote' | 'conflict',

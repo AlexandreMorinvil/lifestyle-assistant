@@ -86,6 +86,21 @@ CREATE TABLE IF NOT EXISTS move_days (
 CREATE INDEX IF NOT EXISTS idx_move_days_rev ON move_days(rev);
 `;
 
+const SCHEMA_V3 = `
+CREATE TABLE IF NOT EXISTS minute_buckets (
+  date_key TEXT PRIMARY KEY,
+  generation INTEGER NOT NULL DEFAULT 0,
+  rev INTEGER NOT NULL,
+  buckets_json TEXT NOT NULL,
+  hourly_json TEXT NOT NULL,
+  coverage_json TEXT,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_minute_buckets_rev ON minute_buckets(rev);
+`;
+
 /** @type {Migration[]} */
 export const migrations = [
   {
@@ -97,6 +112,11 @@ export const migrations = [
     version: 2,
     description: 'Companion tables for tracked Move days and active counting source epochs',
     up: (db) => db.exec(SCHEMA_V2),
+  },
+  {
+    version: 3,
+    description: 'Per-date sparse minute and hourly precision detail table for Move timeline',
+    up: (db) => db.exec(SCHEMA_V3),
   },
 ];
 

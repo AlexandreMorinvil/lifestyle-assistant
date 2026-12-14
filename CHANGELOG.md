@@ -24,6 +24,11 @@ All notable changes to this project are listed here. The format follows
   (`move_days`, `move_sources`), daily `.db.gz` full SQLite backups, capability-gated `move.*` sync operations,
   manual corrections that preserve future steps, tracked-day clear confirmations, recoverable conflict review,
   phone counting transfer, Home card status, Move Settings, and Move permission grouping in Android Permissions.
+- Move activity timeline (Phase C): SQLite schema `v3` (`minute_buckets`), protected lazy `GET`/`PUT /api/v1/precision/:dateKey`
+  endpoints, `move.precisionPut` sync mutation & `changedPrecisionDates` delta invalidation, IndexedDB `v3`
+  (`precision_cache`), Android native precision export & bounded history backfill, collapsible **Activity today** /
+  **Activity breakdown** SVG timeline (`1h`, `15m`, `1m`) with keyboard navigation, accessible interval readouts,
+  detected walking intervals, and explicit manual adjustment / partial coverage / total-only messaging.
 
 ### Changed
 

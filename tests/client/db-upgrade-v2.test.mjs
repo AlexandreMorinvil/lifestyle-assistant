@@ -38,7 +38,7 @@ function createV1Database({ entries = [], settings = [], outbox = [], meta = [] 
 }
 
 test('upgrades an existing v1 IndexedDB to v2 in place with zero entry, setting, or outbox loss', async () => {
-  assert.equal(DB_VERSION, 2);
+  assert.ok(DB_VERSION >= 2);
 
   await createV1Database({
     entries: [
