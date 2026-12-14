@@ -575,11 +575,102 @@ public class PedometerDbHelper extends SQLiteOpenHelper {
     // -------------------------------------------------------------------------
 
     /**
+     * Atomically applies any buffered hourly/minute deltas and records the cumulative {@code day_handoff}
+     * snapshot in a single SQLite transaction so {@code minute_steps}, {@code hourly_steps}, and
+     * {@code day_handoff.measured_steps} never diverge on live precision reads or abrupt process kills.
+     */
+    public synchronized HandoffSnapshot commitStepUpdateAtomic(
+            int dateInt,
+            int hour,
+            long pendingHourlySteps,
+            long pendingHourlyDurationMs,
+            int minuteOfDay,
+            long pendingMinuteSteps,
+            long pendingMinuteDurationMs,
+            int sourceEpoch,
+            long seq,
+            int measuredSteps,
+            long activeDurationMs,
+            String coverageKind,
+            String tz,
+            String updatedAtIso
+    ) {
+        long safeHSteps = Math.max(0L, pendingHourlySteps);
+        long safeHDur = Math.max(0L, pendingHourlyDurationMs);
+        long safeMSteps = Math.max(0L, pendingMinuteSteps);
+        long safeMDur = Math.max(0L, pendingMinuteDurationMs);
+        if ((safeHSteps > 0L || safeHDur > 0L) && (hour < 0 || hour > 23)) {
+            throw new IllegalArgumentException("hour must be in 0..23, got " + hour);
+        }
+        if (safeMSteps > 0L && (minuteOfDay < 0 || minuteOfDay > 1439)) {
+            throw new IllegalArgumentException("minuteOfDay must be in 0..1439, got " + minuteOfDay);
+        }
+
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (safeHSteps > 0L || safeHDur > 0L) {
+                addHourlyDeltaInTx(db, dateInt, hour, safeHSteps, safeHDur);
+            }
+            if (safeMSteps > 0L) {
+                addMinuteDeltaInTx(db, dateInt, minuteOfDay, safeMSteps, safeMDur);
+            }
+            HandoffSnapshot result = recordDaySnapshotInTx(
+                    db,
+                    dateInt,
+                    sourceEpoch,
+                    seq,
+                    measuredSteps,
+                    activeDurationMs,
+                    coverageKind,
+                    tz,
+                    updatedAtIso
+            );
+            db.setTransactionSuccessful();
+            return result;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /**
      * Records a durable cumulative measured snapshot for {@code dateInt} in {@code day_handoff},
      * guaranteeing monotonic {@code seq} and non-decreasing {@code measured_steps} within the same
      * {@code (dateInt, generation, sourceEpoch)}.
      */
     public synchronized HandoffSnapshot recordDaySnapshot(
+            int dateInt,
+            int sourceEpoch,
+            long seq,
+            int measuredSteps,
+            long activeDurationMs,
+            String coverageKind,
+            String tz,
+            String updatedAtIso
+    ) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            HandoffSnapshot result = recordDaySnapshotInTx(
+                    db,
+                    dateInt,
+                    sourceEpoch,
+                    seq,
+                    measuredSteps,
+                    activeDurationMs,
+                    coverageKind,
+                    tz,
+                    updatedAtIso
+            );
+            db.setTransactionSuccessful();
+            return result;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private static HandoffSnapshot recordDaySnapshotInTx(
+            SQLiteDatabase db,
             int dateInt,
             int sourceEpoch,
             long seq,
@@ -596,56 +687,49 @@ public class PedometerDbHelper extends SQLiteOpenHelper {
         String safeTz = (tz != null && !tz.isEmpty()) ? tz : "UTC";
         String safeUpdatedAt = updatedAtIso != null ? updatedAtIso : "";
 
-        SQLiteDatabase db = getWritableDatabase();
-        db.beginTransaction();
-        try {
-            int generation = 0;
-            int prevEpoch = 0;
-            long prevSeq = 0L;
-            long prevAcked = 0L;
-            int prevSteps = 0;
-            long prevDur = 0L;
+        int generation = 0;
+        int prevEpoch = 0;
+        long prevSeq = 0L;
+        long prevAcked = 0L;
+        int prevSteps = 0;
+        long prevDur = 0L;
 
-            try (Cursor c = db.rawQuery(
-                    "SELECT " + COL_GENERATION + ", " + COL_SOURCE_EPOCH + ", " + COL_SEQ + ", "
-                            + COL_ACKED_SEQ + ", " + COL_MEASURED_STEPS + ", " + COL_ACTIVE_DURATION_MS
-                            + " FROM " + TABLE_DAY_HANDOFF + " WHERE " + COL_DATE + " = ?",
-                    new String[]{String.valueOf(dateInt)}
-            )) {
-                if (c.moveToFirst()) {
-                    generation = c.getInt(0);
-                    prevEpoch = c.getInt(1);
-                    prevSeq = c.getLong(2);
-                    prevAcked = c.getLong(3);
-                    prevSteps = c.getInt(4);
-                    prevDur = c.getLong(5);
-                }
+        try (Cursor c = db.rawQuery(
+                "SELECT " + COL_GENERATION + ", " + COL_SOURCE_EPOCH + ", " + COL_SEQ + ", "
+                        + COL_ACKED_SEQ + ", " + COL_MEASURED_STEPS + ", " + COL_ACTIVE_DURATION_MS
+                        + " FROM " + TABLE_DAY_HANDOFF + " WHERE " + COL_DATE + " = ?",
+                new String[]{String.valueOf(dateInt)}
+        )) {
+            if (c.moveToFirst()) {
+                generation = c.getInt(0);
+                prevEpoch = c.getInt(1);
+                prevSeq = c.getLong(2);
+                prevAcked = c.getLong(3);
+                prevSteps = c.getInt(4);
+                prevDur = c.getLong(5);
             }
-
-            int nextSteps = (prevEpoch == safeEpoch) ? Math.max(prevSteps, safeSteps) : safeSteps;
-            long nextDur = (prevEpoch == safeEpoch) ? Math.max(prevDur, safeDur) : safeDur;
-            long nextSeq = Math.max(prevSeq + 1L, seq);
-
-            ContentValues cv = new ContentValues();
-            cv.put(COL_DATE, dateInt);
-            cv.put(COL_GENERATION, generation);
-            cv.put(COL_SOURCE_EPOCH, safeEpoch);
-            cv.put(COL_SEQ, nextSeq);
-            cv.put(COL_ACKED_SEQ, prevAcked);
-            cv.put(COL_MEASURED_STEPS, nextSteps);
-            cv.put(COL_ACTIVE_DURATION_MS, nextDur);
-            cv.put(COL_COVERAGE_KIND, safeCoverage);
-            cv.put(COL_TZ, safeTz);
-            cv.put(COL_UPDATED_AT, safeUpdatedAt);
-            db.insertWithOnConflict(TABLE_DAY_HANDOFF, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
-            db.setTransactionSuccessful();
-
-            return new HandoffSnapshot(
-                    dateInt, generation, safeEpoch, nextSeq, nextSteps, nextDur, safeCoverage, safeTz, safeUpdatedAt
-            );
-        } finally {
-            db.endTransaction();
         }
+
+        int nextSteps = (prevEpoch == safeEpoch) ? Math.max(prevSteps, safeSteps) : safeSteps;
+        long nextDur = (prevEpoch == safeEpoch) ? Math.max(prevDur, safeDur) : safeDur;
+        long nextSeq = Math.max(prevSeq + 1L, seq);
+
+        ContentValues cv = new ContentValues();
+        cv.put(COL_DATE, dateInt);
+        cv.put(COL_GENERATION, generation);
+        cv.put(COL_SOURCE_EPOCH, safeEpoch);
+        cv.put(COL_SEQ, nextSeq);
+        cv.put(COL_ACKED_SEQ, prevAcked);
+        cv.put(COL_MEASURED_STEPS, nextSteps);
+        cv.put(COL_ACTIVE_DURATION_MS, nextDur);
+        cv.put(COL_COVERAGE_KIND, safeCoverage);
+        cv.put(COL_TZ, safeTz);
+        cv.put(COL_UPDATED_AT, safeUpdatedAt);
+        db.insertWithOnConflict(TABLE_DAY_HANDOFF, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+
+        return new HandoffSnapshot(
+                dateInt, generation, safeEpoch, nextSeq, nextSteps, nextDur, safeCoverage, safeTz, safeUpdatedAt
+        );
     }
 
     /**

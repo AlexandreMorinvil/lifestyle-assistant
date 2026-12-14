@@ -133,7 +133,8 @@ const move = {
         } else {
           const viewDate = isValidDateKey(cur.arg) ? cur.arg : todayKey();
           const precisionChanged = Boolean(event.changedPrecisionDates?.includes(viewDate));
-          patchActivityOverviewLive({ precisionChanged });
+          const deferPrecisionRefresh = Boolean(event.deferPrecisionRefresh);
+          patchActivityOverviewLive({ precisionChanged, deferPrecisionRefresh });
         }
       } else if (cur.kind === 'app' && cur.view === 'home' && !state.activeStampModal) {
         refreshHome();
