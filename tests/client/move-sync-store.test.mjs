@@ -134,7 +134,7 @@ async function serverEntry(dateKey, baseUrl = srv.baseUrl) {
 test('older server lacking moveDays keeps Move mutations locally, continues Sleep sync, and auto-backfills on upgrade', async () => {
   net.simulateOlderServer = true;
   const store = await openStore();
-  assert.deepEqual(store.getServerCapabilities(), { moveDays: false, moveTransfer: false });
+  assert.deepEqual(store.getServerCapabilities(), { moveDays: false, moveTransfer: false, precision: false });
 
   // Queue both a Sleep edit and a Move transfer + snapshot while connected to the older server.
   await store.commitEntries({ '2026-06-10': { bedtime: '23:10' } });
@@ -193,7 +193,7 @@ test('older server lacking moveDays keeps Move mutations locally, continues Slee
   assert.equal(await store.syncNow(), true);
   assert.equal(store.getStatus().waitingForServerUpdate, false);
   assert.equal(store.getStatus().pendingCount, 0);
-  assert.deepEqual(store.getServerCapabilities(), { moveDays: true, moveTransfer: true });
+  assert.deepEqual(store.getServerCapabilities(), { moveDays: true, moveTransfer: true, precision: true });
   assert.deepEqual(await serverEntry('2026-06-10'), { bedtime: '23:10', steps: 2400 });
   assert.equal(store.getMoveDay('2026-06-10')?.currentMeasured, 2400);
   assert.equal(store.getMoveDay('2026-06-09')?.adjustment, 7500, 'existing server Move days backfilled after upgrade');

@@ -9,8 +9,16 @@ import {
   computeMeasuredSteps,
   emptyMoveSource,
 } from '../shared/move-reconcile.js';
+import {
+  emptyHourlyRollup,
+  mergeHourlyRollups,
+  mergeMinuteBuckets,
+  rollupMinutesToHourly,
+  sanitizeHourlyRollup,
+  sanitizeMinuteBuckets,
+} from '../shared/pedometer-precision.js';
 import { getConnectionConfig, resolveBaseUrl, saveConnectionConfig } from './config.js';
-import { apiRequest, checkHealth, importDocument, streamEvents, syncBatch } from './api.js';
+import { apiRequest, checkHealth, fetchPrecisionDay, importDocument, streamEvents, syncBatch } from './api.js';
 import { computeBackendKey, openLocalDb } from './db.js';
 
 function genId() {
@@ -32,16 +40,23 @@ function stripLocalFields(mutation) {
 
 export function isMoveMutation(mutation) {
   const t = mutation?.type;
-  return t === 'move.snapshot' || t === 'move.correct' || t === 'move.clear' || t === 'move.transfer';
+  return (
+    t === 'move.snapshot' ||
+    t === 'move.correct' ||
+    t === 'move.clear' ||
+    t === 'move.transfer' ||
+    t === 'move.precisionPut'
+  );
 }
 
 function normalizeCapabilities(raw) {
   if (!raw || typeof raw !== 'object') {
-    return { moveDays: false, moveTransfer: false };
+    return { moveDays: false, moveTransfer: false, precision: false };
   }
   return {
     moveDays: Boolean(raw.moveDays),
     moveTransfer: Boolean(raw.moveTransfer),
+    precision: Boolean(raw.precision),
   };
 }
 
@@ -49,6 +64,7 @@ export function isMutationSupportedByServer(mutation, capabilities) {
   if (!isMoveMutation(mutation)) return true;
   if (capabilities == null) return true;
   if (mutation.type === 'move.transfer') return Boolean(capabilities.moveTransfer);
+  if (mutation.type === 'move.precisionPut') return Boolean(capabilities.precision);
   return Boolean(capabilities.moveDays);
 }
 
@@ -105,6 +121,41 @@ export function coalesceSnapshotIntoOutbox(outbox, candidate, inFlightIds = new 
         ...candidate,
         seq: Math.max(item.seq, candidate.seq),
         measuredSteps: Math.max(item.measuredSteps, candidate.measuredSteps),
+        createdAt: item.createdAt,
+      };
+      return { action: 'replace', index: i, removeId: item.id, mutation: merged };
+    }
+    break;
+  }
+  return { action: 'append', index: outbox.length, removeId: null, mutation: candidate };
+}
+
+/**
+ * Coalesces a pending `move.precisionPut` into `outbox` when an unsent, non-in-flight precision update for the same
+ * `(dateKey, generation)` exists with no intervening clear/transfer barrier. Merges sparse buckets via union-max.
+ */
+export function coalescePrecisionIntoOutbox(outbox, candidate, inFlightIds = new Set()) {
+  for (let i = outbox.length - 1; i >= 0; i -= 1) {
+    const item = outbox[i];
+    if (item.type === 'move.transfer') break;
+    if (item.dateKey !== candidate.dateKey) continue;
+    if (item.type === 'move.clear' || item.type === 'entry.delete') break;
+    if (item.type !== 'move.precisionPut') continue;
+    if (inFlightIds.has(item.id)) break;
+    if (item.generation === candidate.generation) {
+      const mergedBuckets = mergeMinuteBuckets(item.buckets, candidate.buckets);
+      const mergedHourly =
+        mergedBuckets.length > 0
+          ? (() => {
+              const r = rollupMinutesToHourly(mergedBuckets);
+              return { steps: r.hourlySteps, activeDurationMs: r.hourlyDurationMs };
+            })()
+          : mergeHourlyRollups(item.hourly, candidate.hourly);
+      const merged = {
+        ...candidate,
+        buckets: mergedBuckets,
+        hourly: mergedHourly,
+        coverage: candidate.coverage ?? item.coverage ?? null,
         createdAt: item.createdAt,
       };
       return { action: 'replace', index: i, removeId: item.id, mutation: merged };
@@ -237,6 +288,8 @@ export function createSyncStore() {
   let moveBackfilled = false;
   let activeBackendKey = computeBackendKey('', false);
   let installationId = null;
+  let moveMetaCache = {};
+  const inFlightPrecisionFetches = new Map();
 
   let lastSyncedRev = 0;
   let lastSyncedAt = null;
@@ -357,8 +410,10 @@ export function createSyncStore() {
     lastSyncedAt = snap.lastSyncedAt || null;
     serverCapabilities = snap.moveMeta?.capabilities ?? null;
     moveBackfilled = Boolean(snap.moveMeta?.moveBackfilled);
+    moveMetaCache = { ...(snap.moveMeta || {}) };
     installationId = snap.moveMeta?.installationId || cfg.clientId || genId();
     if (db && !snap.moveMeta?.installationId) {
+      moveMetaCache.installationId = installationId;
       await db.saveMoveMeta({ installationId });
     }
     rebuildViewDoc();
@@ -396,6 +451,7 @@ export function createSyncStore() {
         const previousRev = lastSyncedRev;
         const pullSinceRev = nextForceFullPull ? 0 : lastSyncedRev;
         const wasMoveCapable = Boolean(serverCapabilities?.moveDays);
+        const wasPrecisionCapable = Boolean(serverCapabilities?.precision);
 
         const res = await syncBatch({
           clientId: cfg.clientId,
@@ -410,6 +466,7 @@ export function createSyncStore() {
 
         const nextCapabilities = normalizeCapabilities(res.capabilities);
         const nowMoveCapable = nextCapabilities.moveDays;
+        const nowPrecisionCapable = nextCapabilities.precision;
         const appliedIds = res.appliedMutationIds || [];
         const sendableById = new Map(sendable.map((m) => [m.id, m]));
         const rawRejected = (res.rejectedMutations || []).filter((r) => r && sendableById.has(r.id));
@@ -468,6 +525,9 @@ export function createSyncStore() {
         const entryChanges = res.changes?.entries || [];
         const settingChanges = res.changes?.settings || [];
         const moveDayChanges = res.changes?.moveDays || [];
+        const changedPrecisionDates = Array.isArray(res.changes?.changedPrecisionDates)
+          ? res.changes.changedPrecisionDates
+          : [];
         const prevSourceJson = JSON.stringify(baseDoc.moveSource || emptyMoveSource());
 
         for (const e of entryChanges) {
@@ -495,10 +555,12 @@ export function createSyncStore() {
         retryMs = 2000;
 
         const upgradedToMove = !wasMoveCapable && nowMoveCapable;
+        const upgradedToPrecision = !wasPrecisionCapable && nowPrecisionCapable;
         const shouldBackfillMove =
           nowMoveCapable && !moveBackfilled && ((upgradedToMove && previousRev > 0) || pullSinceRev > 0);
         const newlyUnblockedMove =
-          upgradedToMove && outbox.some((m) => isMoveMutation(m) && isMutationSupportedByServer(m, serverCapabilities));
+          (upgradedToMove || upgradedToPrecision) &&
+          outbox.some((m) => isMoveMutation(m) && isMutationSupportedByServer(m, serverCapabilities));
 
         if (nowMoveCapable && pullSinceRev === 0) {
           moveBackfilled = true;
@@ -521,12 +583,22 @@ export function createSyncStore() {
         setStatus('synced', errMsg);
 
         const receivedRemoteData =
-          (entryChanges.length > 0 || settingChanges.length > 0 || moveDayChanges.length > 0 || moveSourceChanged) &&
+          (entryChanges.length > 0 ||
+            settingChanges.length > 0 ||
+            moveDayChanges.length > 0 ||
+            changedPrecisionDates.length > 0 ||
+            moveSourceChanged) &&
           (res.serverRev > previousRev || sendable.length === 0 || pullSinceRev === 0);
 
-        if (moveDayChanges.length > 0 || moveSourceChanged || newConflicts.length > 0) {
+        if (
+          moveDayChanges.length > 0 ||
+          changedPrecisionDates.length > 0 ||
+          moveSourceChanged ||
+          newConflicts.length > 0
+        ) {
           emitMoveChange({
             changedDates: moveDayChanges.map((d) => d.dateKey),
+            changedPrecisionDates,
             sourceChanged: moveSourceChanged,
             conflictsChanged: newConflicts.length > 0,
             reason: newConflicts.length > 0 ? 'conflict' : 'remote',
@@ -538,6 +610,7 @@ export function createSyncStore() {
             entriesChanged: entryChanges.length > 0,
             settingsChanged: settingChanges.length > 0,
             moveDaysChanged: moveDayChanges.length > 0,
+            changedPrecisionDates,
             moveSourceChanged,
             conflictsChanged: newConflicts.length > 0,
           });
@@ -810,13 +883,217 @@ export function createSyncStore() {
       ...(op.clientUpdatedAt ? { clientUpdatedAt: op.clientUpdatedAt } : {}),
     };
     const m = await enqueue(payload);
+    if (db?.deletePrecisionCache) {
+      await db.deletePrecisionCache(op.dateKey);
+    }
     emitMoveChange({
       changedDates: [op.dateKey],
+      changedPrecisionDates: [op.dateKey],
       sourceChanged: false,
       conflictsChanged: false,
       reason: 'local',
     });
     return m;
+  }
+
+  /**
+   * Queues a coalesced `move.precisionPut` mutation and updates the local `precision_cache` immediately.
+   * Large minute arrays never enter routine sync pulls; they sync up via outbox and are lazy-fetched on other devices.
+   */
+  async function commitMovePrecision(op, { schedule = true } = {}) {
+    if (!db) throw new Error('Store not initialized');
+    const dateKey = op?.dateKey;
+    if (!dateKey) return null;
+    const day = viewDoc.moveDays[dateKey] || null;
+    const generation = op.generation ?? (day ? day.generation : 0);
+    if (day && generation < day.generation) return null;
+
+    const cleanBuckets = sanitizeMinuteBuckets(op.buckets);
+    const cleanHourly =
+      cleanBuckets.length > 0
+        ? (() => {
+            const rolled = rollupMinutesToHourly(cleanBuckets);
+            return { steps: rolled.hourlySteps, activeDurationMs: rolled.hourlyDurationMs };
+          })()
+        : sanitizeHourlyRollup(op.hourly);
+
+    const hasDetail = cleanBuckets.length > 0 || cleanHourly.steps.some((v) => v > 0);
+    if (!hasDetail) return null;
+
+    const nowIso = op.clientUpdatedAt || new Date().toISOString();
+    const candidate = {
+      id: op.id || genId(),
+      type: 'move.precisionPut',
+      dateKey,
+      generation,
+      buckets: cleanBuckets,
+      hourly: cleanHourly,
+      ...(op.coverage !== undefined ? { coverage: op.coverage } : {}),
+      createdAt: nextCreatedAt(),
+      clientUpdatedAt: nowIso,
+      backendKey: activeBackendKey,
+    };
+
+    const working = [...outbox];
+    const outcome = coalescePrecisionIntoOutbox(working, candidate, inFlightIds);
+    const removeIds = [];
+    if (outcome.action === 'replace') {
+      removeIds.push(outcome.removeId);
+      working[outcome.index] = outcome.mutation;
+    } else {
+      working.push(outcome.mutation);
+    }
+
+    await db.saveOutboxBatch({ removeIds, put: [outcome.mutation] });
+    const cachedRecord = {
+      dateKey,
+      generation: outcome.mutation.generation,
+      rev: lastSyncedRev,
+      buckets: outcome.mutation.buckets,
+      hourly: outcome.mutation.hourly,
+      coverage: outcome.mutation.coverage ?? null,
+      updatedAt: nowIso,
+      deletedAt: null,
+      stale: false,
+      missing: false,
+      localPending: true,
+      fetchedAt: nowIso,
+    };
+    await db.putPrecisionCache(cachedRecord);
+
+    outbox = working;
+    emitStatus();
+    emitMoveChange({
+      changedDates: [dateKey],
+      changedPrecisionDates: [dateKey],
+      sourceChanged: false,
+      conflictsChanged: false,
+      reason: 'local',
+    });
+    if (schedule) scheduleSync(120);
+    return outcome.mutation;
+  }
+
+  /**
+   * Lazy-reads a single date's precision detail:
+   * 1. Returns pending local outbox precision if unsynced.
+   * 2. Returns fresh IndexedDB `precision_cache` entry when not marked stale and matching current generation.
+   * 3. Fetches ONLY `GET /api/v1/precision/:dateKey` on demand, caching the result (or 404 absence) in IndexedDB.
+   * 4. Falls back gracefully offline (cached copy if available, else `offline-uncached`).
+   */
+  async function getDayPrecision(dateKey, { forceRefresh = false } = {}) {
+    if (!db || !dateKey) return { status: 'empty', data: null };
+    const day = viewDoc.moveDays[dateKey] || null;
+    const minGen = day ? day.generation : 0;
+
+    if (day?.clearedAt) {
+      return { status: 'empty', data: null };
+    }
+
+    // Check unsent local outbox for this date (respecting any intervening clear).
+    for (let i = outbox.length - 1; i >= 0; i -= 1) {
+      const m = outbox[i];
+      if (m.dateKey !== dateKey) continue;
+      if (m.type === 'move.clear') return { status: 'empty', data: null };
+      if (m.type === 'move.precisionPut' && (m.generation ?? 0) >= minGen) {
+        return {
+          status: 'ready',
+          fromCache: true,
+          data: {
+            dateKey,
+            generation: m.generation ?? 0,
+            rev: lastSyncedRev,
+            buckets: m.buckets || [],
+            hourly: m.hourly || emptyHourlyRollup(),
+            coverage: m.coverage ?? null,
+            updatedAt: m.clientUpdatedAt,
+            deletedAt: null,
+          },
+        };
+      }
+    }
+
+    const cached = await db.getPrecisionCache(dateKey);
+    const cacheGenValid = Boolean(cached && (cached.generation ?? 0) >= minGen);
+    if (cached && cacheGenValid && !cached.stale && !forceRefresh) {
+      if (cached.missing) return { status: 'empty', data: null, fromCache: true };
+      return { status: 'ready', data: cached, fromCache: true };
+    }
+
+    const cfg = getConnectionConfig();
+    const isUnconfigured = resolveBaseUrl(cfg) === null;
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const serverLacksPrecision = serverCapabilities != null && !serverCapabilities.precision;
+
+    if (isUnconfigured || isOffline || serverLacksPrecision) {
+      if (cached && cacheGenValid && !cached.missing) {
+        return { status: 'ready', data: cached, fromCache: true, offlineStale: Boolean(cached.stale) };
+      }
+      if (isOffline && !isUnconfigured) {
+        return { status: 'offline-uncached', data: null };
+      }
+      return { status: 'empty', data: null };
+    }
+
+    const existingPromise = inFlightPrecisionFetches.get(dateKey);
+    if (existingPromise) return existingPromise;
+
+    const myGen = connectionGen;
+    const fetchPromise = (async () => {
+      try {
+        const fetched = await fetchPrecisionDay(dateKey);
+        if (myGen !== connectionGen) {
+          return { status: 'empty', data: null };
+        }
+        const fetchedAt = new Date().toISOString();
+        if (!fetched || fetched.deletedAt) {
+          await db.putPrecisionCache({
+            dateKey,
+            generation: minGen,
+            rev: lastSyncedRev,
+            buckets: [],
+            hourly: emptyHourlyRollup(),
+            coverage: null,
+            updatedAt: fetchedAt,
+            deletedAt: null,
+            stale: false,
+            missing: true,
+            fetchedAt,
+          });
+          return { status: 'empty', data: null, fromCache: false };
+        }
+        const record = {
+          ...fetched,
+          stale: false,
+          missing: false,
+          fetchedAt,
+        };
+        await db.putPrecisionCache(record);
+        return { status: 'ready', data: record, fromCache: false };
+      } catch (err) {
+        if (cached && cacheGenValid && !cached.missing) {
+          return { status: 'ready', data: cached, fromCache: true, offlineStale: true };
+        }
+        return { status: 'offline-uncached', data: null, error: err?.message || 'Unavailable' };
+      } finally {
+        inFlightPrecisionFetches.delete(dateKey);
+      }
+    })();
+
+    inFlightPrecisionFetches.set(dateKey, fetchPromise);
+    return fetchPromise;
+  }
+
+  function getMoveMeta(key) {
+    return key == null ? { ...moveMetaCache } : moveMetaCache[key];
+  }
+
+  async function saveMoveMeta(patch = {}) {
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined) delete moveMetaCache[k];
+      else moveMetaCache[k] = v;
+    }
+    if (db) await db.saveMoveMeta(patch);
   }
 
   async function commitMoveTransfer(op = {}) {
@@ -1005,6 +1282,10 @@ export function createSyncStore() {
     commitMoveCorrection,
     commitMoveClear,
     commitMoveTransfer,
+    commitMovePrecision,
+    getDayPrecision,
+    getMoveMeta,
+    saveMoveMeta,
     dismissMoveConflict,
     resolveMoveConflict,
     importBackup,

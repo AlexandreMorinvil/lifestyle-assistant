@@ -250,6 +250,46 @@ export async function consumePendingAction() {
 }
 
 /**
+ * Reads sparse 1-minute buckets and 24-hour rollups for one local calendar date from native SQLite.
+ * @param {string} dateKey 'YYYY-MM-DD'
+ */
+export async function getDayPrecision(dateKey) {
+  const plugin = getPlugin();
+  if (!plugin || typeof plugin.getDayPrecision !== 'function') return null;
+  try {
+    const res = await plugin.getDayPrecision({ dateKey });
+    if (!res || res.ok === false) return null;
+    return {
+      dateKey: typeof res.dateKey === 'string' ? res.dateKey : dateKey,
+      generation: Number.isInteger(Number(res.generation)) ? Number(res.generation) : 0,
+      sourceEpoch: Number.isInteger(Number(res.sourceEpoch)) ? Number(res.sourceEpoch) : 0,
+      buckets: Array.isArray(res.buckets) ? res.buckets : [],
+      hourly: res.hourly && typeof res.hourly === 'object' ? res.hourly : null,
+      coverage: res.coverage && typeof res.coverage === 'object' ? res.coverage : null,
+      clientUpdatedAt: typeof res.clientUpdatedAt === 'string' ? res.clientUpdatedAt : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lists recent local calendar dates with native minute/hourly data (newest first, bounded by `limit`).
+ * @param {{ limit?: number }} [options]
+ * @returns {Promise<string[]>}
+ */
+export async function listPrecisionDates({ limit = 30 } = {}) {
+  const plugin = getPlugin();
+  if (!plugin || typeof plugin.listPrecisionDates !== 'function') return [];
+  try {
+    const res = await plugin.listPrecisionDates({ limit });
+    return Array.isArray(res?.dates) ? res.dates.filter((d) => typeof d === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Registers a Capacitor plugin event listener with safe unsubscribe even if removed before `addListener` resolves.
  * @param {string} eventName
  * @param {(payload: any) => void} callback
@@ -327,7 +367,7 @@ export async function handoffPendingSnapshots(store, { schedule = true } = {}) {
     const { snapshots, latestSeq } = await drainPendingSnapshots();
     if (!snapshots.length) return { drained: 0, committed: 0, latestSeq };
 
-    const { committed } = await store.commitMoveSnapshotsBatch(snapshots, {
+    const { committed, changedDates = [] } = await store.commitMoveSnapshotsBatch(snapshots, {
       schedule,
       handoffMeta: {
         lastNativeHandoffSeq: latestSeq,
@@ -340,7 +380,7 @@ export async function handoffPendingSnapshots(store, { schedule = true } = {}) {
       ids: snapshots.map((s) => s?.id).filter(Boolean),
     });
 
-    return { drained: snapshots.length, committed, latestSeq };
+    return { drained: snapshots.length, committed, changedDates, latestSeq };
   } finally {
     drainingStores.delete(store);
   }

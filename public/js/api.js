@@ -72,6 +72,33 @@ export function importDocument(document, { mode = 'merge', importSettings = true
 }
 
 /**
+ * Lazy-reads one day's sparse 1-minute & 24-hour measured precision detail.
+ * Returns `null` on 404 (legacy total-only or cleared day); throws on network/auth/server errors.
+ * @param {string} dateKey
+ * @param {{ signal?: AbortSignal }} [options]
+ */
+export async function fetchPrecisionDay(dateKey, { signal } = {}) {
+  try {
+    return await apiRequest(`/api/v1/precision/${encodeURIComponent(dateKey)}`, { signal });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+/**
+ * Uploads sparse 1-minute / 24-hour measured precision detail for one day.
+ * @param {string} dateKey
+ * @param {Record<string, unknown>} payload
+ */
+export function putPrecisionDay(dateKey, payload) {
+  return apiRequest(`/api/v1/precision/${encodeURIComponent(dateKey)}`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+/**
  * Opens an authenticated Server-Sent Events stream using fetch() + ReadableStream
  * so Authorization: Bearer headers work cleanly in both browsers and Capacitor WebView.
  */
