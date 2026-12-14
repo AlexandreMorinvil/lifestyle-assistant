@@ -357,9 +357,9 @@ const drainingStores = new WeakSet();
  * 3. Only calls `acknowledgeSnapshots` after IndexedDB commit succeeds.
  * If the app crashes or ack fails before step 3 finishes, the next launch replays idempotently via `(generation, sourceEpoch, seq)`.
  * @param {{ commitMoveSnapshotsBatch: Function }} store
- * @param {{ schedule?: boolean }} [options]
+ * @param {{ schedule?: boolean, deferPrecisionRefresh?: boolean }} [options]
  */
-export async function handoffPendingSnapshots(store, { schedule = true } = {}) {
+export async function handoffPendingSnapshots(store, { schedule = true, deferPrecisionRefresh = false } = {}) {
   if (!isPedometerSupported()) return { drained: 0, committed: 0, latestSeq: 0 };
   if (drainingStores.has(store)) return { drained: 0, committed: 0, latestSeq: 0, skipped: true };
   drainingStores.add(store);
@@ -369,6 +369,7 @@ export async function handoffPendingSnapshots(store, { schedule = true } = {}) {
 
     const { committed, changedDates = [] } = await store.commitMoveSnapshotsBatch(snapshots, {
       schedule,
+      deferPrecisionRefresh,
       handoffMeta: {
         lastNativeHandoffSeq: latestSeq,
         lastNativeHandoffAt: new Date().toISOString(),

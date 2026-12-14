@@ -362,6 +362,17 @@ test('durable native handoff persists into IndexedDB before acking native and re
   net.offline = false;
   assert.equal(await reloaded.syncNow(), true);
   assert.deepEqual(await serverEntry('2026-06-10'), { steps: 2000 });
+
+  // Verify deferPrecisionRefresh flag forwards through handoffPendingSnapshots -> onMoveChange
+  const observed = [];
+  reloaded.onMoveChange((ev) => observed.push(ev));
+  fake.emitSteps({ dateKey: '2026-06-10', stepsDelta: 7, deliverLive: false });
+  const deferredRes = await PedometerBridge.handoffPendingSnapshots(reloaded, {
+    schedule: false,
+    deferPrecisionRefresh: true,
+  });
+  assert.equal(deferredRes.committed, 1);
+  assert.equal(observed.at(-1)?.deferPrecisionRefresh, true);
 });
 
 // ---------------- Recoverable conflicts, day clear, and phone transfer ----------------

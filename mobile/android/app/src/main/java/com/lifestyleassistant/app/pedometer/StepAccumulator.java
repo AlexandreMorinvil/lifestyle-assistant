@@ -126,6 +126,19 @@ public class StepAccumulator {
         }
     }
 
+    /** Callback used to atomically persist buffered hourly/minute deltas alongside a handoff snapshot. */
+    public interface PendingCommitter<T> {
+        T commit(
+                int dateInt,
+                int hour,
+                int pendingHourlySteps,
+                long pendingHourlyDurationMs,
+                int minuteOfDay,
+                int pendingMinuteSteps,
+                long pendingMinuteDurationMs
+        );
+    }
+
     private final Storage storage;
     private final Listener listener;
     private final TimeZone fixedTimeZone;
@@ -296,6 +309,30 @@ public class StepAccumulator {
             listener.onCheckpointFlushed(buildSnapshot());
         }
         return true;
+    }
+
+    /**
+     * Atomically hands any buffered pending hourly/minute deltas to {@code committer} while holding
+     * the accumulator lock, clearing pending counters only after {@code committer} returns cleanly.
+     */
+    public synchronized <T> T commitPending(PendingCommitter<T> committer) {
+        if (committer == null) {
+            throw new IllegalArgumentException("committer must not be null");
+        }
+        T result = committer.commit(
+                activeDateInt,
+                activeHour,
+                pendingSteps,
+                pendingDurationMs,
+                activeMinute,
+                pendingMinuteSteps,
+                pendingMinuteDurationMs
+        );
+        pendingSteps = 0;
+        pendingDurationMs = 0L;
+        pendingMinuteSteps = 0;
+        pendingMinuteDurationMs = 0L;
+        return result;
     }
 
     /**

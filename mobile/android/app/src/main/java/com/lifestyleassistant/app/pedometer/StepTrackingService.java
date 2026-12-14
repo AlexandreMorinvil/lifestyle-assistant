@@ -978,16 +978,58 @@ public class StepTrackingService extends Service {
     private PedometerDbHelper.HandoffSnapshot persistHandoffSnapshot(StepAccumulator.Snapshot snapshot) {
         String nowIso = Instant.now().toString();
         int epoch = Math.max(1, prefs.getCountingEpoch());
-        PedometerDbHelper.HandoffSnapshot handoff = db.recordDaySnapshot(
-                snapshot.todayDateInt,
-                epoch,
-                prefs.nextHandoffSeq(),
-                snapshot.todaySteps,
-                snapshot.todayDurationMs,
-                "complete",
-                TimeZone.getDefault().getID(),
-                nowIso
-        );
+        long seq = prefs.nextHandoffSeq();
+        String tzId = TimeZone.getDefault().getID();
+
+        PedometerDbHelper.HandoffSnapshot handoff;
+        StepAccumulator acc = accumulator;
+        if (acc != null) {
+            handoff = acc.commitPending((dateInt, hour, hSteps, hDur, minuteOfDay, mSteps, mDur) -> {
+                if (dateInt == snapshot.todayDateInt) {
+                    return db.commitStepUpdateAtomic(
+                            dateInt,
+                            hour,
+                            hSteps,
+                            hDur,
+                            minuteOfDay,
+                            mSteps,
+                            mDur,
+                            epoch,
+                            seq,
+                            snapshot.todaySteps,
+                            snapshot.todayDurationMs,
+                            "complete",
+                            tzId,
+                            nowIso
+                    );
+                }
+                if (hSteps > 0 || hDur > 0L || mSteps > 0) {
+                    db.addHourlyAndMinuteDelta(dateInt, hour, hSteps, hDur, minuteOfDay, mSteps, mDur);
+                }
+                return db.recordDaySnapshot(
+                        snapshot.todayDateInt,
+                        epoch,
+                        seq,
+                        snapshot.todaySteps,
+                        snapshot.todayDurationMs,
+                        "complete",
+                        tzId,
+                        nowIso
+                );
+            });
+            latestSnapshotStatic = acc.getSnapshot();
+        } else {
+            handoff = db.recordDaySnapshot(
+                    snapshot.todayDateInt,
+                    epoch,
+                    seq,
+                    snapshot.todaySteps,
+                    snapshot.todayDurationMs,
+                    "complete",
+                    tzId,
+                    nowIso
+            );
+        }
         prefs.setLastSnapshotAt(nowIso);
         return handoff;
     }

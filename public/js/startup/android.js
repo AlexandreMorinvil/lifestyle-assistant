@@ -1,6 +1,8 @@
 // @ts-check
 // Android app integration: resume, back button, Sleep Guard/reminders, and Pedometer snapshot handoff & mirroring.
 import * as A from '../../shared/assisted.js';
+import { computeMeasuredSteps } from '../../shared/move-reconcile.js';
+import { evaluatePrecisionCoverage } from '../../shared/pedometer-precision.js';
 import * as R from '../../shared/reminders.js';
 import * as Reminders from '../reminders.js';
 import * as Pedometer from '../pedometer-bridge.js';
@@ -15,7 +17,7 @@ import {
   store,
   syncAndroidRemindersSoon,
 } from '../core/data.js';
-import { clockTime } from '../core/dates.js';
+import { clockTime, todayKey } from '../core/dates.js';
 import { currentRoute, rerenderIfReadOnly } from '../core/router.js';
 import { closeTopOverlay } from '../ui/overlays.js';
 import {
@@ -154,6 +156,7 @@ export async function backfillNativePrecisionHistory({ batchSize = 7, limit = 30
     if (!pending.length) return 0;
 
     let uploaded = 0;
+    const today = todayKey();
     for (const dateKey of pending) {
       const detail = await Pedometer.getDayPrecision(dateKey);
       if (detail) {
@@ -164,7 +167,9 @@ export async function backfillNativePrecisionHistory({ batchSize = 7, limit = 30
           uploaded += 1;
         }
       }
-      doneSet.add(dateKey);
+      if (dateKey < today) {
+        doneSet.add(dateKey);
+      }
     }
     await store.saveMoveMeta({ precisionBackfilledDates: [...doneSet].slice(-120) });
     return uploaded;
@@ -186,7 +191,7 @@ export async function drainPendingPedometerSnapshots() {
     const touchedDates = new Set();
     do {
       drainPedometerAgain = false;
-      const res = await Pedometer.handoffPendingSnapshots(store);
+      const res = await Pedometer.handoffPendingSnapshots(store, { deferPrecisionRefresh: true });
       for (const d of res?.changedDates || []) touchedDates.add(d);
     } while (drainPedometerAgain);
     if (touchedDates.size > 0) {
@@ -199,9 +204,39 @@ export async function drainPendingPedometerSnapshots() {
   }
 }
 
+/**
+ * Self-heals today's local precision cache from native SQLite on launch/resume if cached minute buckets
+ * lag behind `moveDay(today)` measured steps (e.g. after upgrading or an interrupted handoff).
+ */
+async function reconcileTodayNativePrecision() {
+  if (!Pedometer.isPedometerSupported()) return;
+  const today = todayKey();
+  const mDay = moveDay(today);
+  if (!mDay || computeMeasuredSteps(mDay) <= 0) return;
+  try {
+    const cached = await store.getDayPrecision(today);
+    const cachedDiag = evaluatePrecisionCoverage(cached?.data, mDay);
+    if (cached?.data && cachedDiag.uncoveredSteps === 0) return;
+
+    const detail = await Pedometer.getDayPrecision(today);
+    if (!detail) return;
+    const nativeDiag = evaluatePrecisionCoverage(detail, mDay);
+    if (!nativeDiag.hasMinuteDetail && !nativeDiag.hasHourlyDetail) return;
+
+    const cachedSteps = cachedDiag.hasMinuteDetail ? cachedDiag.minuteStepsTotal : cachedDiag.hourlyStepsTotal;
+    const nativeSteps = nativeDiag.hasMinuteDetail ? nativeDiag.minuteStepsTotal : nativeDiag.hourlyStepsTotal;
+    if (!cached?.data || nativeSteps > cachedSteps || (nativeDiag.hasMinuteDetail && !cachedDiag.hasMinuteDetail)) {
+      await store.commitMovePrecision(detail, { schedule: true });
+    }
+  } catch {
+    // Best-effort reconciliation; native SQLite retains full history for next resume.
+  }
+}
+
 export async function checkPendingNativeAction() {
   await drainPendingSleepGuardEvents();
   await drainPendingPedometerSnapshots();
+  await reconcileTodayNativePrecision();
   backfillNativePrecisionHistory().catch(() => {});
   const sleepAction = await Reminders.consumePendingSleepAction();
   if (sleepAction) handleNativeSleepAction(sleepAction);

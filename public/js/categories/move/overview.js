@@ -269,9 +269,9 @@ function announceMoveStatus(message) {
  * Patches visible today count, ring, progress bar, pills, week bar, week total, and open timeline in place when a
  * live step tick or precision update arrives — without rebuilding `#view`, stealing focus, resetting scroll, or
  * closing open dialogs.
- * @param {{ precisionChanged?: boolean }} [options]
+ * @param {{ precisionChanged?: boolean, deferPrecisionRefresh?: boolean }} [options]
  */
-export function patchActivityOverviewLive({ precisionChanged = false } = {}) {
+export function patchActivityOverviewLive({ precisionChanged = false, deferPrecisionRefresh = false } = {}) {
   const hero = document.querySelector('.act-hero[data-view-date]');
   if (!hero) return false;
   const viewDate = /** @type {HTMLElement} */ (hero).dataset.viewDate || todayKey();
@@ -378,7 +378,7 @@ export function patchActivityOverviewLive({ precisionChanged = false } = {}) {
     }
   }
 
-  if (isCardOpen('move.overview.timeline') && (precisionChanged || !isPastDay)) {
+  if (isCardOpen('move.overview.timeline') && (precisionChanged || (!isPastDay && !deferPrecisionRefresh))) {
     mountTimelineForDate(viewDate);
   }
   return true;

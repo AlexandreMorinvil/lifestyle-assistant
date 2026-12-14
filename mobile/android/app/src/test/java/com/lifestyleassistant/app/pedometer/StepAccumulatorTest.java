@@ -397,4 +397,77 @@ public class StepAccumulatorTest {
         assertEquals(120, sumMinSteps);
         assertEquals(120, storage.stepsByDate.get(20261212)[10]);
     }
+
+    @Test
+    public void commitPendingDrainsSmallStepBatchAtomicallyWithoutDoubleCounting() {
+        FakeStorage storage = new FakeStorage();
+        long t0 = utcMillis(2026, 12, 12, 11, 20, 0); // minute 680
+
+        final StepAccumulator[] ref = new StepAccumulator[1];
+        StepAccumulator.Listener atomicListener = new StepAccumulator.Listener() {
+            @Override
+            public void onStepUpdate(StepAccumulator.Snapshot snapshot) {
+                ref[0].commitPending((dateInt, hour, hSteps, hDur, minuteOfDay, mSteps, mDur) -> {
+                    storage.addHourlyAndMinuteDelta(dateInt, hour, hSteps, hDur, minuteOfDay, mSteps, mDur);
+                    return snapshot.todaySteps;
+                });
+            }
+
+            @Override
+            public void onDateChanged(int newDateInt) {
+            }
+        };
+
+        StepAccumulator acc = new StepAccumulator(storage, atomicListener, t0, UTC);
+        ref[0] = acc;
+
+        // Walk 7 steps (below 20-step checkpoint threshold) -> atomic listener drains minute + hourly immediately
+        acc.addSteps(7, 4_200L, t0 + 5_000L);
+        assertEquals(7, acc.getTodaySteps());
+        assertEquals(0, acc.getPendingSteps());
+        assertEquals(0, acc.getPendingMinuteSteps());
+        assertEquals(7, storage.stepsByDate.get(20261212)[11]);
+        assertEquals(7, storage.minuteByDate.get(20261212).get(680)[0]);
+
+        // Subsequent explicit flush must be a no-op and never double-count
+        assertFalse(acc.flush());
+        assertEquals(7, storage.stepsByDate.get(20261212)[11]);
+        assertEquals(7, storage.minuteByDate.get(20261212).get(680)[0]);
+
+        // Subsequent 25-step batch crosses checkpoint first, then commitPending sees 0 pending -> exact 32 total
+        acc.addSteps(25, 15_000L, t0 + 25_000L);
+        assertEquals(32, acc.getTodaySteps());
+        assertEquals(0, acc.getPendingSteps());
+        assertEquals(0, acc.getPendingMinuteSteps());
+        assertEquals(32, storage.stepsByDate.get(20261212)[11]);
+        assertEquals(32, storage.minuteByDate.get(20261212).get(680)[0]);
+    }
+
+    @Test
+    public void commitPendingPreservesPendingDeltasWhenCommitterThrows() {
+        FakeStorage storage = new FakeStorage();
+        long t0 = utcMillis(2026, 12, 12, 11, 20, 0);
+        StepAccumulator acc = new StepAccumulator(storage, null, t0, UTC);
+
+        acc.addSteps(7, 4_200L, t0 + 5_000L);
+        assertEquals(7, acc.getPendingSteps());
+        assertEquals(7, acc.getPendingMinuteSteps());
+
+        boolean threw = false;
+        try {
+            acc.commitPending((dateInt, hour, hSteps, hDur, minuteOfDay, mSteps, mDur) -> {
+                throw new IllegalStateException("simulated DB failure");
+            });
+        } catch (IllegalStateException expected) {
+            threw = true;
+        }
+        assertTrue(threw);
+
+        // Pending counters must still hold the 7 uncommitted steps so a later flush/retry persists them
+        assertEquals(7, acc.getPendingSteps());
+        assertEquals(7, acc.getPendingMinuteSteps());
+        assertTrue(acc.flush());
+        assertEquals(7, storage.stepsByDate.get(20261212)[11]);
+        assertEquals(7, storage.minuteByDate.get(20261212).get(680)[0]);
+    }
 }

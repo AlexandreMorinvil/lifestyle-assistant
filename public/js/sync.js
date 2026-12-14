@@ -758,9 +758,12 @@ export function createSyncStore() {
    * Commits a batch of native sensor snapshots atomically into IndexedDB (coalescing consecutive unsent snapshots
    * for the same `(dateKey, generation, sourceEpoch)`) before the caller acknowledges native storage.
    * @param {Array<Record<string, any>>} snapshots
-   * @param {{ handoffMeta?: Record<string, unknown> | null, schedule?: boolean }} [options]
+   * @param {{ handoffMeta?: Record<string, unknown> | null, schedule?: boolean, deferPrecisionRefresh?: boolean }} [options]
    */
-  async function commitMoveSnapshotsBatch(snapshots, { handoffMeta = null, schedule = true } = {}) {
+  async function commitMoveSnapshotsBatch(
+    snapshots,
+    { handoffMeta = null, schedule = true, deferPrecisionRefresh = false } = {},
+  ) {
     if (!db) throw new Error('Store not initialized');
     const list = Array.isArray(snapshots) ? snapshots : [];
     const working = [...outbox];
@@ -829,6 +832,7 @@ export function createSyncStore() {
         sourceChanged: false,
         conflictsChanged: false,
         reason: 'local',
+        ...(deferPrecisionRefresh ? { deferPrecisionRefresh: true } : {}),
       });
       if (schedule) scheduleSync(50);
     }

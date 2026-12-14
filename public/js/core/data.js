@@ -192,6 +192,7 @@ export async function dismissMoveConflict(id) {
  *   doc: any,
  *   changedDates: string[],
  *   changedPrecisionDates?: string[],
+ *   deferPrecisionRefresh?: boolean,
  *   sourceChanged: boolean,
  *   conflictsChanged: boolean,
  *   reason: 'local' | 'remote' | 'conflict',
