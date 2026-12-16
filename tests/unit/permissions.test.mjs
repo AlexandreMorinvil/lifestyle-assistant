@@ -181,7 +181,7 @@ test('move permission group is inactive when counting is off and excludes option
   const move = P.getPermissionGroup('move');
   assert.ok(move);
   assert.equal(move.title, 'Move');
-  assert.equal(move.settingsHref, '#/settings/move');
+  assert.equal(move.settingsHref, '#/settings/move/counting');
   assert.deepEqual(
     move.permissions.map((p) => p.id),
     ['activityRecognition', 'notifications', 'battery'],

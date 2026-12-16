@@ -48,6 +48,7 @@ let timelineDateKey = null;
 let timelineResolution = '60m';
 /** @type {number | null} */
 let timelineSelectedIndex = null;
+let timelineBoutsOpen = false;
 
 /**
  * Lazy-loads and mounts the timeline panel for `viewDate` inside `#move-timeline-slot`.
@@ -63,6 +64,7 @@ async function mountTimelineForDate(viewDate, { forceRefresh = false } = {}) {
     timelineDateKey = viewDate;
     timelineResolution = '60m';
     timelineSelectedIndex = null;
+    timelineBoutsOpen = false;
   }
 
   const daySteps = Act.daySteps(entries(), viewDate);
@@ -106,10 +108,12 @@ async function mountTimelineForDate(viewDate, { forceRefresh = false } = {}) {
         isToday,
         resolution: timelineResolution,
         selectedIndex: timelineSelectedIndex,
+        boutsOpen: timelineBoutsOpen,
         offlineStale: Boolean(res.offlineStale),
-        onStateChange: ({ resolution, selectedIndex }) => {
+        onStateChange: ({ resolution, selectedIndex, boutsOpen }) => {
           timelineResolution = resolution;
           timelineSelectedIndex = selectedIndex;
+          timelineBoutsOpen = boutsOpen;
         },
       });
       liveSlot.style.minHeight = '';
@@ -576,6 +580,9 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   const timelineSummaryHtml = timelineSummaryMarkup(measured, daySteps);
 
   const existingSlot = document.getElementById('move-timeline-slot');
+  if (!existingSlot) {
+    timelineBoutsOpen = false;
+  }
   const preservedTimelineHeight =
     existingSlot &&
     existingSlot.dataset.dateKey === viewDate &&

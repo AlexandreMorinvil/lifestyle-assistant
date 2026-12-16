@@ -100,8 +100,8 @@ export const ANDROID_PERMISSION_GROUPS = Object.freeze([
     icon: 'activity',
     description:
       'Used only if you enable automatic daily step counting on this phone. No location permission is requested.',
-    settingsHref: '#/settings/move',
-    settingsLabel: 'Move settings',
+    settingsHref: '#/settings/move/counting',
+    settingsLabel: 'Automatic counting',
     activeKey: 'moveCountingEnabled',
     permissions: Object.freeze([
       Object.freeze({

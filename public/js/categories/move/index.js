@@ -7,10 +7,12 @@ import { entries, onMoveLiveUpdate } from '../../core/data.js';
 import { isValidDateKey, todayKey } from '../../core/dates.js';
 import { html } from '../../core/dom.js';
 import { state } from '../../core/state.js';
-import { patchMoveCountingLastReading, renderActivityGoals, renderMoveCountingSection } from './goals.js';
+import { patchMoveCountingLastReading, renderMoveCounting, renderMoveCountingSection } from './counting-settings.js';
 import { ACTIVITY_HEATMAP_LEGEND, renderActivityHeatmap } from './heatmap.js';
+import { renderMoveObjectives } from './objectives.js';
 import { patchActivityOverviewLive, renderActivityOverview } from './overview.js';
 import { computeMoveHomeStatus, onPedometerStateChange } from './pedometer-state.js';
+import { patchMoveSettingsHubBadge, renderMoveSettingsHub } from './settings.js';
 import { renderActivityTrends } from './trends.js';
 
 /**
@@ -95,8 +97,20 @@ const move = {
       return html`<span class="rem-badge rem-badge-muted">${Act.formatCompactSteps(actObj.dailyGoal)}/day · ${Act.formatCompactSteps(actObj.weeklySteps)}/wk</span>`;
     },
     title: 'Move settings',
-    readOnly: false,
-    render: () => renderActivityGoals(),
+    readOnly: true,
+    render: () => renderMoveSettingsHub(),
+    subPages: {
+      objectives: {
+        title: 'Objectives · Move settings',
+        readOnly: false,
+        render: () => renderMoveObjectives(),
+      },
+      counting: {
+        title: 'Automatic counting · Move settings',
+        readOnly: true,
+        render: () => renderMoveCounting(),
+      },
+    },
   },
   homeCard: {
     status: () => computeMoveHomeStatus(),
@@ -159,8 +173,12 @@ const move = {
       } else if (cur.kind === 'app' && cur.view === 'home' && !state.activeStampModal) {
         refreshHome();
       } else if (cur.kind === 'category-settings' && cur.category.id === 'move') {
-        if (event.sourceChanged || !patchMoveCountingLastReading()) {
-          renderMoveCountingSection();
+        if (cur.sub === 'counting') {
+          if (event.sourceChanged || !patchMoveCountingLastReading()) {
+            renderMoveCountingSection();
+          }
+        } else if (!cur.sub && event.sourceChanged) {
+          patchMoveSettingsHubBadge();
         }
       }
     });
@@ -179,7 +197,11 @@ const move = {
         renderActivityOverview(isValidDateKey(cur.arg) ? cur.arg : null, { preserveWeek: true });
         window.scrollTo(0, y);
       } else if (cur.kind === 'category-settings' && cur.category.id === 'move') {
-        renderMoveCountingSection();
+        if (cur.sub === 'counting') {
+          renderMoveCountingSection();
+        } else if (!cur.sub) {
+          patchMoveSettingsHubBadge();
+        }
       }
     });
   },

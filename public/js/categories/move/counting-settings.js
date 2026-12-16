@@ -1,13 +1,9 @@
 // @ts-check
-// Move settings (#/settings/move): Goals form first, followed by Counting on this phone (Android) and collapsed Advanced.
-import * as Act from '../../../shared/activity.js';
-import * as S from '../../../shared/stats.js';
+// Automatic counting (#/settings/move/counting): Android step counting controls, sensor options, or browser summary.
 import * as Pedometer from '../../pedometer-bridge.js';
-import { moveDay, moveSource, saveSettings } from '../../core/data.js';
+import { moveDay, moveSource } from '../../core/data.js';
 import { todayKey } from '../../core/dates.js';
 import { html, main, setHtml } from '../../core/dom.js';
-import { state } from '../../core/state.js';
-import { radio } from '../../ui/forms.js';
 import { ico } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
 import {
@@ -20,12 +16,33 @@ import {
   pauseCountingOnThisPhone,
   refreshPedometerState,
   resumeCountingOnThisPhone,
-  syncStrideToNative,
 } from './pedometer-state.js';
 import { openCountingSetupModal } from './setup-modal.js';
 
+export function moveCountingStatusBadge() {
+  const ped = getPedometerState();
+  if (!ped.supported) {
+    const source = moveSource();
+    return source?.installationId
+      ? html`<span class="rem-badge rem-badge-muted">Active on phone</span>`
+      : html`<span class="rem-badge rem-badge-muted">Android app</span>`;
+  }
+  const caps = ped.capabilities;
+  const st = ped.status;
+  if (ped.loaded && !(caps.supportedModes.length > 0 && caps.recommendedMode !== 'none')) {
+    return html`<span class="rem-badge rem-badge-muted">No sensor</span>`;
+  }
+  if (st.enabled && st.running && !st.paused) {
+    return html`<span class="rem-badge rem-badge-ok">Counting</span>`;
+  }
+  if (st.enabled) {
+    return html`<span class="rem-badge rem-badge-warn">Paused</span>`;
+  }
+  return html`<span class="rem-badge rem-badge-muted">Off</span>`;
+}
+
 /**
- * Updates only the "Last reading" text inside Move Settings so live step ticks never collapse the Advanced options.
+ * Updates only the "Last reading" text inside Automatic counting so live step ticks never collapse Advanced options.
  */
 export function patchMoveCountingLastReading() {
   const el = document.getElementById('move-settings-last-reading');
@@ -39,8 +56,7 @@ export function patchMoveCountingLastReading() {
 }
 
 /**
- * Renders only the "Counting on this phone" section inside `#move-counting-settings`,
- * so live native state updates never wipe edits typed in the Goals form above.
+ * Renders the "Counting on this phone" (or browser summary) card inside `#move-counting-settings`.
  */
 export function renderMoveCountingSection() {
   const host = document.getElementById('move-counting-settings');
@@ -59,14 +75,18 @@ export function renderMoveCountingSection() {
       host,
       html`
         <div class="card-head">
-          <h3>${ico('smartphone')} Automatic counting</h3>
-          <span class="rem-badge rem-badge-muted">${activeElsewhere ? 'Active on phone' : 'Android app'}</span>
+          <h3>${ico('smartphone')} Android step counting</h3>
+          <span class="rem-badge rem-badge-muted">${activeElsewhere ? 'Active on phone' : 'Android app only'}</span>
         </div>
         <p class="small muted">${
           activeElsewhere
             ? `Automatic step counting is active on ${source.deviceLabel || 'your Android phone'}${lastReadingTime ? ` (last reading ${lastReadingTime})` : ''}. You can still log or edit daily step totals from this browser.`
             : 'Automatic step counting runs on the Lifestyle Assistant Android app without location permissions. You can log and edit daily totals manually here.'
         }</p>
+        <div class="row" style="margin-top:4px">
+          <a class="btn" href="#/settings/move/objectives">${ico('target')} Edit move objectives</a>
+          <a class="btn" href="#/settings/android/permissions">${ico('shieldCheck')} Android permissions</a>
+        </div>
       `,
     );
     return;
@@ -274,82 +294,16 @@ export function renderMoveCountingSection() {
   }
 }
 
-/** Move settings (#/settings/move): Goals form first, followed by Counting on this phone. */
-export function renderActivityGoals() {
-  const obj = Act.activityObjectives(state.settings);
+export function renderMoveCounting() {
   setHtml(
     main,
     html`
-  <div class="page-head">
-    <h1>${ico('settings')} Move settings</h1>
-    <a class="btn btn-sm" href="#/settings">All settings ${ico('chevronRight')}</a>
+  <div class="settings-nav-top">
+    <a class="btn btn-sm" href="#/settings/move">${ico('arrowLeft')} Move settings</a>
   </div>
-  <p class="muted">Set positive daily and weekly movement targets — rest days are part of a healthy rhythm, never penalized.</p>
-
-  <form id="act-goals" autocomplete="off">
-    <section class="card">
-      <h3>${ico('footprints')} Daily movement</h3>
-      <div class="act-goals-grid">
-        <label>Daily step goal
-          <input type="number" name="dailyGoal" min="500" step="500" value="${obj.dailyGoal}" required>
-          <small class="muted">Your everyday baseline for an active day.</small>
-        </label>
-        <label>Peak step goal <span class="muted small">(optional)</span>
-          <input type="number" name="stretchGoal" min="0" step="500" value="${obj.stretchGoal ? obj.stretchGoal : ''}" placeholder="Leave blank to turn off">
-          <small class="muted">Celebrated with a peak badge when exceeded.</small>
-        </label>
-      </div>
-    </section>
-
-    <section class="card">
-      <h3>${ico('activity')} Weekly rhythm</h3>
-      <div class="act-goals-grid">
-        <div>
-          <label>Weekly step goal
-            <input type="number" name="weeklySteps" id="act-weekly-steps" min="1000" step="1000" value="${obj.weeklySteps}" required>
-          </label>
-          <div class="act-inline-hint">
-            <small class="muted">Lets you balance busy days and rest days.</small>
-            <button type="button" class="btn btn-sm" id="act-sync-7x">Set to 7 × daily</button>
-          </div>
-        </div>
-        <div class="field">
-          <span>Active days per week</span>
-          <div class="seg act-days-picker">
-            ${[1, 2, 3, 4, 5, 6, 7].map((n) => radio('activeDaysPerWeek', String(n), String(n), obj.activeDaysPerWeek === n))}
-          </div>
-          <small class="muted">Hitting either your weekly total or this many active days keeps your weekly streak alive.</small>
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <h3>${ico('settings')} Distance estimate</h3>
-      <label class="rem-toggle" style="margin-bottom:14px">
-        <input type="checkbox" role="switch" class="rem-switch-input" name="showDistance" id="act-show-dist" ${obj.showDistance ? 'checked' : ''}>
-        <span class="rem-switch" aria-hidden="true"></span>
-        <strong>Show approximate walking distance</strong>
-      </label>
-      <div id="act-dist-options" class="act-goals-grid" ${obj.showDistance ? '' : 'hidden'}>
-        <label>Unit
-          <select name="distanceUnit">
-            <option value="km" ${obj.distanceUnit === 'km' ? 'selected' : ''}>Kilometers (km)</option>
-            <option value="mi" ${obj.distanceUnit === 'mi' ? 'selected' : ''}>Miles (mi)</option>
-          </select>
-        </label>
-        <label>Average stride length (cm)
-          <input type="number" name="strideCm" min="30" max="150" step="1" value="${obj.strideCm}">
-          <small class="muted">Typical adult stride is ~72–78 cm.</small>
-        </label>
-      </div>
-    </section>
-
-    <div class="actions sticky">
-      <button type="button" class="btn" id="reset">Reset to defaults</button>
-      <button type="submit" class="btn primary big">${ico('save')} Save goals</button>
-    </div>
-  </form>
-
+  <div class="page-head">
+    <h1>${ico('smartphone')} Automatic counting</h1>
+  </div>
   <section class="card move-counting-settings" id="move-counting-settings" data-testid="move-counting-settings"></section>`,
   );
 
@@ -359,64 +313,4 @@ export function renderActivityGoals() {
       .then(() => renderMoveCountingSection())
       .catch(() => {});
   }
-
-  const form = /** @type {HTMLFormElement} */ (document.getElementById('act-goals'));
-  const distToggle = /** @type {HTMLInputElement} */ (document.getElementById('act-show-dist'));
-  const distOptions = /** @type {HTMLElement} */ (document.getElementById('act-dist-options'));
-  distToggle.onchange = () => {
-    distOptions.hidden = !distToggle.checked;
-  };
-
-  /** @type {HTMLElement} */ (document.getElementById('act-sync-7x')).onclick = () => {
-    const daily = Number(/** @type {any} */ (form.elements).dailyGoal.value) || 7000;
-    /** @type {HTMLInputElement} */ (document.getElementById('act-weekly-steps')).value = String(Math.round(daily * 7));
-  };
-
-  /** @type {HTMLElement} */ (document.getElementById('reset')).onclick = async () => {
-    if (!confirm('Reset Move goals to their default values?')) return;
-    const resetPatch = Object.fromEntries(Object.keys(S.DEFAULT_ACTIVITY_OBJECTIVES).map((k) => [k, null]));
-    await saveSettings({ objectives: resetPatch });
-    syncStrideToNative(76).catch(() => {});
-    toast('Move goals reset');
-    renderActivityGoals();
-  };
-
-  const doSave = async () => {
-    const f = new FormData(form);
-    const dailyGoal = Math.max(500, Math.round(Number(f.get('dailyGoal')) || 7000));
-    const rawStretch = String(f.get('stretchGoal') || '').trim();
-    const parsedStretch = rawStretch === '' ? 0 : Math.round(Number(rawStretch) || 0);
-    const stretchVal = parsedStretch > dailyGoal ? parsedStretch : 0;
-    const weeklySteps = Math.max(1000, Math.round(Number(f.get('weeklySteps')) || dailyGoal * 7));
-    const activeDaysPerWeek = Math.max(1, Math.min(7, Math.round(Number(f.get('activeDaysPerWeek')) || 5)));
-    const showDistance = distToggle.checked;
-    const distanceUnit = f.get('distanceUnit') === 'mi' ? 'mi' : 'km';
-    const strideCm = Math.max(30, Math.min(150, Math.round(Number(f.get('strideCm')) || 76)));
-
-    try {
-      await saveSettings({
-        objectives: {
-          steps: {
-            goal: dailyGoal,
-            ideal: stretchVal,
-            weeklySteps,
-            activeDaysPerWeek,
-            showDistance,
-            distanceUnit,
-            strideCm,
-          },
-        },
-      });
-      syncStrideToNative(strideCm).catch(() => {});
-      toast('Move goals saved');
-      renderActivityGoals();
-    } catch (err) {
-      toast(`Could not save: ${err.message}`, 'error');
-    }
-  };
-  form.onsubmit = (ev) => {
-    ev.preventDefault();
-    doSave();
-  };
-  state.onSaveShortcut = doSave;
 }

@@ -140,10 +140,18 @@ test('trends change range and the best day record opens that day', async ({ page
   await expect(page).toHaveURL(new RegExp(`${href}$`));
 });
 
-test('Move goals saves to the server, and resets to the defaults', async ({ page, server }) => {
+test('Move objectives saves to the server, updates the hub summary, and resets to the defaults', async ({
+  page,
+  server,
+}) => {
   const objectives = async () =>
     (await (await fetch(`${server.baseURL}/api/v1/settings`)).json()).settings.objectives?.steps ?? null;
   await openRoute(page, 'settings/move');
+  await expect(page.locator('a.settings-choice-card[href="#/settings/move/objectives"]')).toContainText(
+    '7k/day · 49k/wk',
+  );
+  await page.locator('a.settings-choice-card[href="#/settings/move/objectives"]').click();
+  await expect(page).toHaveURL(/#\/settings\/move\/objectives$/);
   const form = page.locator('form#act-goals');
 
   // The switch's input is visually hidden: click its label, as a person would.
@@ -156,18 +164,24 @@ test('Move goals saves to the server, and resets to the defaults', async ({ page
   await form.locator('label.seg-opt', { hasText: /^4$/ }).click();
   await expect(form.locator('[name="activeDaysPerWeek"][value="4"]')).toBeChecked();
   await form.locator('button[type=submit]').click();
-  await expect(page.locator('#toasts')).toContainText('Move goals saved');
+  await expect(page.locator('#toasts')).toContainText('Objectives saved');
   await expect
     .poll(objectives)
     .toMatchObject({ goal: 8000, weeklySteps: 56000, activeDaysPerWeek: 4, showDistance: false });
   await expect(page.locator('#act-dist-options')).toBeHidden();
 
+  await page.locator('main a.btn[href="#/settings/move"]').click();
+  await expect(page.locator('a.settings-choice-card[href="#/settings/move/objectives"]')).toContainText(
+    '8k/day · 56k/wk',
+  );
+  await page.locator('a.settings-choice-card[href="#/settings/move/objectives"]').click();
+
   page.once('dialog', (dialog) => dialog.accept());
   await page.locator('#reset').click();
-  await expect(page.locator('#toasts')).toContainText('Move goals reset');
+  await expect(page.locator('#toasts')).toContainText('Objectives reset');
   await expect(form.locator('[name="dailyGoal"]')).toHaveValue('7000');
   await expect(page.locator('#act-dist-options')).toBeVisible();
-  // A reset removes the stored Move goals, so the defaults apply again.
+  // A reset removes the stored Move objectives, so the defaults apply again.
   await expect.poll(objectives).toBeNull();
 });
 
