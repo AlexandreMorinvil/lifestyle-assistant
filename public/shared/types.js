@@ -294,7 +294,7 @@
  * @property {boolean} [rerenderOnResize] Re-render when the window resizes (for SVG charts).
  * @property {(arg?: string) => unknown} render Draws the page.
  * @property {(arg?: string) => boolean} [canRerenderOnRemoteChange] Optional guard overriding `readOnly` dynamically.
- * @property {(arg?: string) => unknown} [rerenderOnRemoteChange] Optional custom re-render on remote data updates.
+ * @property {(arg?: string, meta?: Record<string, any> | null) => unknown} [rerenderOnRemoteChange] Optional custom re-render on remote data updates.
  */
 
 /**

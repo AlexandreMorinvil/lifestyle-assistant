@@ -25,6 +25,20 @@ import {
 import { openCountingSetupModal } from './setup-modal.js';
 
 /**
+ * Updates only the "Last reading" text inside Move Settings so live step ticks never collapse the Advanced options.
+ */
+export function patchMoveCountingLastReading() {
+  const el = document.getElementById('move-settings-last-reading');
+  if (!el) return false;
+  const ped = getPedometerState();
+  const todayMove = moveDay(todayKey());
+  const lastReadingIso = ped.status.lastSnapshotAt || todayMove?.coverage?.lastCapturedAt || null;
+  const lastReadingTime = formatLocalTimeHHMM(lastReadingIso);
+  el.textContent = lastReadingTime ? `Today at ${lastReadingTime}` : 'No readings yet today';
+  return true;
+}
+
+/**
  * Renders only the "Counting on this phone" section inside `#move-counting-settings`,
  * so live native state updates never wipe edits typed in the Goals form above.
  */
@@ -71,9 +85,8 @@ export function renderMoveCountingSection() {
         ? html`<span class="rem-badge rem-badge-warn">Paused</span>`
         : html`<span class="rem-badge rem-badge-muted">Off</span>`;
 
-  const hasSoftwareSupport =
-    caps.supportedModes.includes('accelerometer_standard') ||
-    caps.supportedModes.includes('accelerometer_energy_saving');
+  const hasSoftwareSupport = caps.supportedModes.some((m) => isSoftwareMode(m));
+  const sensitivityLevel = Math.max(1, Math.min(9, Math.round((st.sensitivityNormal ?? 50) / 10)));
 
   setHtml(
     host,
@@ -98,7 +111,7 @@ export function renderMoveCountingSection() {
               </div>
               <div class="move-settings-row">
                 <span class="muted small">Last reading</span>
-                <strong>${lastReadingTime ? `Today at ${lastReadingTime}` : 'No readings yet today'}</strong>
+                <strong id="move-settings-last-reading">${lastReadingTime ? `Today at ${lastReadingTime}` : 'No readings yet today'}</strong>
               </div>
               <div class="move-settings-row">
                 <span class="muted small">Counting phone</span>
@@ -154,8 +167,8 @@ export function renderMoveCountingSection() {
                   </label>
                   ${
                     hasSoftwareSupport
-                      ? html`<label>Accelerometer sensitivity (1–10)
-                          <input type="number" id="move-adv-sensitivity" min="1" max="10" step="1" value="${st.sensitivityNormal ?? 5}">
+                      ? html`<label>Accelerometer sensitivity (1–9)
+                          <input type="number" id="move-adv-sensitivity" min="1" max="9" step="1" value="${sensitivityLevel}">
                           <small class="muted">Higher values detect lighter steps (accelerometer modes only).</small>
                         </label>`
                       : ''
@@ -165,7 +178,7 @@ export function renderMoveCountingSection() {
                   ${
                     hasSoftwareSupport
                       ? html`<label class="rem-toggle">
-                          <input type="checkbox" role="switch" class="rem-switch-input" id="move-adv-sleep" ${st.sleepEnabled !== false ? 'checked' : ''}>
+                          <input type="checkbox" role="switch" class="rem-switch-input" id="move-adv-sleep" ${st.sleepEnabled ? 'checked' : ''}>
                           <span class="rem-switch" aria-hidden="true"></span>
                           <span>Pause accelerometer briefly when still (sensor sleep)</span>
                         </label>`
@@ -241,7 +254,7 @@ export function renderMoveCountingSection() {
       const prefs = {};
       if (modeEl?.value) prefs.mode = modeEl.value;
       if (sensEl) {
-        const s = Math.max(1, Math.min(10, Math.round(Number(sensEl.value) || 5)));
+        const s = Math.max(1, Math.min(9, Math.round(Number(sensEl.value) || 5))) * 10;
         prefs.sensitivityNormal = s;
         prefs.sensitivitySaving = s;
       }

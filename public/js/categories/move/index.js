@@ -7,11 +7,31 @@ import { entries, onMoveLiveUpdate } from '../../core/data.js';
 import { isValidDateKey, todayKey } from '../../core/dates.js';
 import { html } from '../../core/dom.js';
 import { state } from '../../core/state.js';
-import { renderActivityGoals, renderMoveCountingSection } from './goals.js';
+import { patchMoveCountingLastReading, renderActivityGoals, renderMoveCountingSection } from './goals.js';
 import { ACTIVITY_HEATMAP_LEGEND, renderActivityHeatmap } from './heatmap.js';
 import { patchActivityOverviewLive, renderActivityOverview } from './overview.js';
 import { computeMoveHomeStatus, onPedometerStateChange } from './pedometer-state.js';
 import { renderActivityTrends } from './trends.js';
+
+/**
+ * Handles remote sync updates on Move overview without tearing down the DOM when live patching suffices.
+ * @param {string | undefined} arg
+ * @param {Record<string, any> | null | undefined} meta
+ */
+function handleOverviewRemoteChange(arg, meta) {
+  const focusKey = isValidDateKey(arg) ? arg : null;
+  if (!meta || meta.settingsChanged || meta.moveSourceChanged || meta.conflictsChanged) {
+    renderActivityOverview(focusKey, { preserveWeek: true });
+    return;
+  }
+  // When `moveDaysChanged` or `changedPrecisionDates` fired, `onMoveLiveUpdate` already patched in place.
+  if (meta.moveDaysChanged || meta.changedPrecisionDates?.length) {
+    if (document.querySelector('.act-hero[data-view-date]')) return;
+  }
+  if (!patchActivityOverviewLive()) {
+    renderActivityOverview(focusKey, { preserveWeek: true });
+  }
+}
 
 /** @type {import('../../../shared/types.js').CategoryDefinition} */
 const move = {
@@ -36,7 +56,7 @@ const move = {
       dateInTitle: true,
       readOnly: true,
       canRerenderOnRemoteChange: () => !state.activeStampModal,
-      rerenderOnRemoteChange: (arg) => renderActivityOverview(isValidDateKey(arg) ? arg : null, { preserveWeek: true }),
+      rerenderOnRemoteChange: (arg, meta) => handleOverviewRemoteChange(arg, meta),
       render: (arg) => renderActivityOverview(arg),
     },
     {
@@ -58,7 +78,7 @@ const move = {
       pageTitle: 'Move',
       readOnly: true,
       canRerenderOnRemoteChange: () => !state.activeStampModal,
-      rerenderOnRemoteChange: (arg) => renderActivityOverview(isValidDateKey(arg) ? arg : null, { preserveWeek: true }),
+      rerenderOnRemoteChange: (arg, meta) => handleOverviewRemoteChange(arg, meta),
       render: (arg) => {
         const key = isValidDateKey(arg) && arg <= todayKey() ? arg : todayKey();
         renderActivityOverview(key, { openEditorFor: key });
@@ -139,7 +159,9 @@ const move = {
       } else if (cur.kind === 'app' && cur.view === 'home' && !state.activeStampModal) {
         refreshHome();
       } else if (cur.kind === 'category-settings' && cur.category.id === 'move') {
-        renderMoveCountingSection();
+        if (event.sourceChanged || !patchMoveCountingLastReading()) {
+          renderMoveCountingSection();
+        }
       }
     });
 

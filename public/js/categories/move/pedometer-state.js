@@ -13,8 +13,8 @@ const PROMPT_DISMISSED_KEY = 'moveCountingPromptDismissed';
 /** @type {Record<string, string>} */
 export const MODE_LABELS = {
   hardware: 'Hardware step counter',
-  accelerometer_standard: 'Accelerometer (Standard)',
-  accelerometer_energy_saving: 'Accelerometer (Energy saving)',
+  software_normal: 'Accelerometer (Standard)',
+  software_saving: 'Accelerometer (Energy saving)',
   none: 'Unavailable',
 };
 
@@ -25,7 +25,7 @@ export function formatTrackingMode(mode) {
 
 /** @param {string | null | undefined} mode */
 export function isSoftwareMode(mode) {
-  return mode === 'accelerometer_standard' || mode === 'accelerometer_energy_saving';
+  return mode === 'software_normal' || mode === 'software_saving';
 }
 
 /** @param {string | null | undefined} iso */
@@ -61,9 +61,9 @@ let cached = {
     todayDateKey: /** @type {string | null} */ (null),
     todayMeasuredSteps: 0,
     lastSnapshotAt: /** @type {string | null} */ (null),
-    sensitivityNormal: 5,
-    sensitivitySaving: 5,
-    sleepEnabled: true,
+    sensitivityNormal: 50,
+    sensitivitySaving: 50,
+    sleepEnabled: false,
     preferStepDetector: false,
     sensorWarning: /** @type {string | null} */ (null),
   },
@@ -106,16 +106,52 @@ export function onPedometerStateChange(fn) {
   return () => listeners.delete(fn);
 }
 
+function structuralSignature(s) {
+  return JSON.stringify({
+    supported: s.supported,
+    loaded: s.loaded,
+    capabilities: s.capabilities,
+    permissions: s.permissions,
+    enabled: s.status.enabled,
+    running: s.status.running,
+    paused: s.status.paused,
+    mode: s.status.mode,
+    countingEpoch: s.status.countingEpoch,
+    installationId: s.status.installationId,
+    sensitivityNormal: s.status.sensitivityNormal,
+    sensitivitySaving: s.status.sensitivitySaving,
+    sleepEnabled: s.status.sleepEnabled,
+    preferStepDetector: s.status.preferStepDetector,
+    sensorWarning: s.status.sensorWarning,
+  });
+}
+
 /**
- * Merges a native status update into cache (called from `trackingState` event or lifecycle actions).
+ * Merges a native status update into cache (called from `trackingState` event, step snapshots, or lifecycle actions).
+ * Only emits to `onPedometerStateChange` listeners when structural tracking state changes — high-frequency step
+ * reading updates (`todayDateKey`, `todayMeasuredSteps`, `lastSnapshotAt`) update the cache silently so live walking
+ * never triggers a full page teardown/rebuild.
  * @param {Record<string, any> | null | undefined} statusPatch
  */
 export function applyNativeTrackingStatus(statusPatch) {
   if (!statusPatch || typeof statusPatch !== 'object') return;
+  const prevSig = structuralSignature(cached);
+  const hasLifecycleField =
+    statusPatch.enabled != null ||
+    statusPatch.running != null ||
+    statusPatch.paused != null ||
+    typeof statusPatch.mode === 'string' ||
+    statusPatch.countingEpoch != null ||
+    typeof statusPatch.installationId === 'string' ||
+    statusPatch.sensitivityNormal != null ||
+    statusPatch.sensitivitySaving != null ||
+    statusPatch.sleepEnabled != null ||
+    statusPatch.preferStepDetector != null ||
+    statusPatch.sensorWarning !== undefined;
   cached = {
     ...cached,
     supported: Pedometer.isPedometerSupported(),
-    loaded: true,
+    loaded: cached.loaded || hasLifecycleField,
     status: {
       ...cached.status,
       supported: true,
@@ -154,13 +190,16 @@ export function applyNativeTrackingStatus(statusPatch) {
             : cached.status.sensorWarning,
     },
   };
-  AndroidPermissions.setCachedPermissionsStatus({
-    moveCountingEnabled: cached.status.enabled,
-  });
-  emit();
+  if (structuralSignature(cached) !== prevSig) {
+    AndroidPermissions.setCachedPermissionsStatus({
+      moveCountingEnabled: cached.status.enabled,
+    });
+    emit();
+  }
 }
 
 export async function refreshPedometerState() {
+  const prevSig = structuralSignature(cached);
   const supported = Pedometer.isPedometerSupported();
   if (!supported) {
     cached = {
@@ -168,7 +207,7 @@ export async function refreshPedometerState() {
       supported: false,
       loaded: true,
     };
-    emit();
+    if (structuralSignature(cached) !== prevSig) emit();
     return getPedometerState();
   }
   const [capabilities, status, permissions] = await Promise.all([
@@ -194,7 +233,7 @@ export async function refreshPedometerState() {
     ...(permissions.notifications === 'granted' ? { notificationsGranted: true } : {}),
     ...(permissions.batteryOptimizationIgnored ? { batteryOptimizationIgnored: true } : {}),
   });
-  emit();
+  if (structuralSignature(cached) !== prevSig) emit();
   return getPedometerState();
 }
 

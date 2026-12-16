@@ -251,3 +251,52 @@ test('older server lacking precision capability quarantines move.precisionPut an
   const json = await uploaded.json();
   assert.equal(json.hourly.steps[9], 220);
 });
+
+test('pushing own move.snapshot and move.precisionPut does not fire onRemoteChange or stale local precision cache', async () => {
+  const store = createSyncStore();
+  stores.push(store);
+  await store.init();
+
+  await store.commitMoveTransfer({ installationId: 'phone-a', deviceLabel: 'Phone A', expectedEpoch: 0 });
+  await store.syncNow();
+
+  const remoteEvents = [];
+  const remoteMoveEvents = [];
+  store.onRemoteChange((_doc, meta) => remoteEvents.push(meta));
+  store.onMoveChange((ev) => {
+    if (ev.reason === 'remote') remoteMoveEvents.push(ev);
+  });
+
+  await store.commitMoveSnapshot(
+    {
+      dateKey: '2026-07-05',
+      generation: 0,
+      sourceEpoch: 1,
+      seq: 1,
+      measuredSteps: 120,
+      coverage: { kind: 'complete', tz: 'UTC' },
+    },
+    { schedule: false },
+  );
+  await store.commitMovePrecision(
+    {
+      dateKey: '2026-07-05',
+      generation: 0,
+      buckets: [[540, 120, 60_000]],
+      coverage: { kind: 'complete', tz: 'UTC' },
+    },
+    { schedule: false },
+  );
+
+  assert.equal(await store.syncNow(), true);
+  assert.deepEqual(remoteEvents, [], 'echoed own step/precision mutations must not emit onRemoteChange');
+  assert.deepEqual(remoteMoveEvents, [], 'echoed own step/precision mutations must not emit remote onMoveChange');
+
+  // Local precision cache stays fresh (0 redundant GET /api/v1/precision/2026-07-05 requests)
+  net.precisionGets.length = 0;
+  const cached = await store.getDayPrecision('2026-07-05');
+  assert.equal(cached.status, 'ready');
+  assert.equal(cached.fromCache, true);
+  assert.equal(cached.data?.hourly.steps[9], 120);
+  assert.deepEqual(net.precisionGets, []);
+});

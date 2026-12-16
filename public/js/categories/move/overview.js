@@ -72,6 +72,7 @@ async function mountTimelineForDate(viewDate, { forceRefresh = false } = {}) {
 
   // Legacy total-only or blank days with zero measured sensor steps never need a precision HTTP request.
   if (measured === 0) {
+    slot.style.minHeight = '';
     setHtml(
       slot,
       html`<p class="small muted move-tl-empty" data-testid="move-timeline-empty">
@@ -82,7 +83,7 @@ async function mountTimelineForDate(viewDate, { forceRefresh = false } = {}) {
   }
 
   const seq = ++timelineMountSeq;
-  if (!slot.querySelector('[data-testid="move-timeline-chart"]')) {
+  if (!slot.querySelector('[data-testid="move-timeline-chart"]') && !slot.style.minHeight) {
     setHtml(slot, html`<p class="small muted move-tl-empty">Loading activity timeline…</p>`);
   }
 
@@ -111,10 +112,12 @@ async function mountTimelineForDate(viewDate, { forceRefresh = false } = {}) {
           timelineSelectedIndex = selectedIndex;
         },
       });
+      liveSlot.style.minHeight = '';
       return;
     }
   }
 
+  liveSlot.style.minHeight = '';
   if (res.status === 'offline-uncached') {
     setHtml(
       liveSlot,
@@ -265,10 +268,57 @@ function announceMoveStatus(message) {
   if (el) el.textContent = message;
 }
 
+function timelineSummaryMarkup(measured, daySteps) {
+  return measured > 0
+    ? html`<b>${Act.formatSteps(measured)}</b> measured · 1h / 15m / 1m`
+    : daySteps != null
+      ? 'Daily total only'
+      : 'No activity yet';
+}
+
+function buildWeekPaceState(viewedWeek, obj) {
+  const weeklyStretchTarget = obj.stretchGoal ? obj.stretchGoal * 7 : null;
+  const weeklyStretchMet = weeklyStretchTarget != null && viewedWeek.totalSteps >= weeklyStretchTarget;
+  const paceRatio = viewedWeek.expectedByNow > 0 ? viewedWeek.totalSteps / viewedWeek.expectedByNow : 0;
+  let paceBadgeHtml;
+  let weeklyBarColor = 'var(--act-3)';
+  if (weeklyStretchMet) {
+    paceBadgeHtml = html`<span class="pill pill-act-stretch">${ico('trophy')} Peak week reached!</span>`;
+    weeklyBarColor = 'var(--act-stretch)';
+  } else if (viewedWeek.weeklyGoalMet) {
+    paceBadgeHtml = html`<span class="pill pill-act-ok">${ico('trophy')} Weekly goal reached!</span>`;
+    weeklyBarColor = 'var(--act-3)';
+  } else if (viewedWeek.loggedDays === 0) {
+    paceBadgeHtml = html`<span class="pill pill-act-calm">No steps logged yet</span>`;
+  } else if (viewedWeek.isCurrentWeek) {
+    if (viewedWeek.paceDelta >= 500) {
+      paceBadgeHtml = html`<span class="pill pill-act-ok">+${Act.formatSteps(viewedWeek.paceDelta)} ahead of pace</span>`;
+      weeklyBarColor = 'var(--act-3)';
+    } else if (viewedWeek.paceDelta <= -500) {
+      const isCritical = paceRatio < 0.6;
+      paceBadgeHtml = html`<span class="pill ${isCritical ? 'pill-act-low' : 'pill-act-warn'}">${Act.formatSteps(Math.abs(viewedWeek.paceDelta))} behind pace</span>`;
+      weeklyBarColor = isCritical ? 'var(--act-1)' : 'var(--act-2)';
+    } else {
+      paceBadgeHtml = html`<span class="pill pill-act-ok">Right on pace</span>`;
+      weeklyBarColor = 'var(--act-3)';
+    }
+  } else {
+    const pastCls = viewedWeek.progress >= 0.6 ? 'pill-act-warn' : 'pill-act-low';
+    paceBadgeHtml = html`<span class="pill ${pastCls}">${Math.round(viewedWeek.progress * 100)}% of weekly goal</span>`;
+    weeklyBarColor =
+      viewedWeek.progress >= 0.6 ? 'var(--act-2)' : viewedWeek.progress >= 0.25 ? 'var(--act-1)' : 'var(--act-0)';
+  }
+  const pacePillsHtml = html`
+    ${paceBadgeHtml}
+    <span class="pill ${viewedWeek.activeDaysGoalMet ? 'pill-act-ok' : 'pill-act-calm'}">${ico('checkCircle')} ${viewedWeek.activeDays}/${obj.activeDaysPerWeek} active ${obj.activeDaysPerWeek === 1 ? 'day' : 'days'}</span>
+  `;
+  return { paceBadgeHtml, pacePillsHtml, weeklyBarColor };
+}
+
 /**
- * Patches visible today count, ring, progress bar, pills, week bar, week total, and open timeline in place when a
- * live step tick or precision update arrives — without rebuilding `#view`, stealing focus, resetting scroll, or
- * closing open dialogs.
+ * Patches visible today count, ring, progress bar, pills, week bar, week total, pace pills, card summaries,
+ * and open timeline in place when a live step tick or precision update arrives — without rebuilding `#view`,
+ * stealing focus, resetting scroll, or closing open dialogs.
  * @param {{ precisionChanged?: boolean, deferPrecisionRefresh?: boolean }} [options]
  */
 export function patchActivityOverviewLive({ precisionChanged = false, deferPrecisionRefresh = false } = {}) {
@@ -284,12 +334,8 @@ export function patchActivityOverviewLive({ precisionChanged = false, deferPreci
   const currentMonday = S.weekStart(today);
   const thisWeek = Act.weekSummary(e, currentMonday, state.settings, today);
   const records = Act.activityRecords(e, state.settings, viewDate);
-  const { dayStatus, dayGoalPct, dayBarPct, ringProgress, ringColor, measured, adjustment } = buildHeroMetrics(
-    daySteps,
-    obj,
-    isPastDay,
-    viewDate,
-  );
+  const { dayStatus, dayGoalPct, dayBarPct, goalMarkerPct, ringProgress, ringColor, mDay, measured, adjustment } =
+    buildHeroMetrics(daySteps, obj, isPastDay, viewDate);
 
   const countEl = hero.querySelector('.act-hero-count');
   if (countEl) countEl.textContent = daySteps == null ? '—' : Act.formatSteps(daySteps);
@@ -301,6 +347,11 @@ export function patchActivityOverviewLive({ precisionChanged = false, deferPreci
   if (fillEl) {
     fillEl.style.width = `${dayBarPct.toFixed(1)}%`;
     fillEl.classList.toggle('is-stretch', dayStatus === 'stretch');
+  }
+
+  const markerEl = /** @type {HTMLElement | null} */ (hero.querySelector('.act-hero-progress-marker'));
+  if (markerEl && goalMarkerPct != null) {
+    markerEl.style.left = `${goalMarkerPct.toFixed(1)}%`;
   }
 
   const msgEl = hero.querySelector('.act-hero-msg');
@@ -320,6 +371,13 @@ export function patchActivityOverviewLive({ precisionChanged = false, deferPreci
     const adjText = adjustmentNoteText(measured, adjustment);
     adjEl.textContent = adjText;
     adjEl.hidden = !adjText;
+  }
+
+  const remoteStatusSpan = hero.querySelector('[data-testid="move-remote-status"] span');
+  if (remoteStatusSpan) {
+    const lastCapturedAt = mDay?.coverage?.lastCapturedAt || (mDay && measured > 0 ? mDay.updatedAt : null);
+    const hhmm = formatLocalTimeHHMM(lastCapturedAt);
+    remoteStatusSpan.textContent = hhmm ? `Updated ${hhmm}` : 'Waiting for phone';
   }
 
   const ringBtn = document.getElementById('act-today-ring');
@@ -344,9 +402,24 @@ export function patchActivityOverviewLive({ precisionChanged = false, deferPreci
     );
   }
 
+  const timelineSummaryEl = document.querySelector('#move-timeline-card > .collapsible-head .collapsible-summary');
+  if (timelineSummaryEl) {
+    setHtml(timelineSummaryEl, html`${timelineSummaryMarkup(measured, daySteps)}`);
+  }
+
   const viewedMonday = state.activityWeekStart || currentMonday;
   const viewedWeek =
     viewedMonday === currentMonday ? thisWeek : Act.weekSummary(e, viewedMonday, state.settings, today);
+  const weekSummaryEl = document.querySelector(
+    '[data-collapsible="move.overview.week"] > .collapsible-head .collapsible-summary',
+  );
+  if (weekSummaryEl) {
+    setHtml(
+      weekSummaryEl,
+      html`<b>${Act.formatSteps(viewedWeek.totalSteps)}</b> / ${Act.formatSteps(obj.weeklySteps)} steps · ${viewedWeek.activeDays}/${obj.activeDaysPerWeek} active`,
+    );
+  }
+
   const weekTotalEl = document.querySelector('[data-testid="move-week-total"]');
   if (weekTotalEl) {
     setHtml(
@@ -359,11 +432,36 @@ export function patchActivityOverviewLive({ precisionChanged = false, deferPreci
     );
   }
 
+  const { pacePillsHtml, weeklyBarColor } = buildWeekPaceState(viewedWeek, obj);
+  const pacePillsEl = main.querySelector('.act-pace-pills');
+  if (pacePillsEl) setHtml(pacePillsEl, pacePillsHtml);
+  const weekBarFillEl = /** @type {HTMLElement | null} */ (main.querySelector('.act-pace-box .bar > div'));
+  if (weekBarFillEl) {
+    const pct = +(Math.max(0, Math.min(1, viewedWeek.progress)) * 100).toFixed(1);
+    weekBarFillEl.style.width = `${pct}%`;
+    weekBarFillEl.style.background = weeklyBarColor;
+  }
+
   const maxWeekVal = Math.max(
     obj.stretchGoal ? obj.stretchGoal * 1.1 : obj.dailyGoal * 1.15,
     obj.dailyGoal * 1.15,
     ...viewedWeek.days.map((d) => d.steps || 0),
   );
+  const goalLineBottomPct = Math.max(4, Math.min(96, (obj.dailyGoal / maxWeekVal) * 100));
+  const peakLineBottomPct = obj.stretchGoal ? Math.max(4, Math.min(96, (obj.stretchGoal / maxWeekVal) * 100)) : null;
+  const goalLabelBelow = peakLineBottomPct != null && peakLineBottomPct - goalLineBottomPct < 20;
+  const goalLineEl = /** @type {HTMLElement | null} */ (
+    main.querySelector('.act-week-goal-line:not(.act-week-peak-line)')
+  );
+  if (goalLineEl) {
+    goalLineEl.style.bottom = `calc(49px + (var(--track-h, 118px) - 4px) * ${(goalLineBottomPct / 100).toFixed(4)})`;
+    goalLineEl.classList.toggle('is-below', goalLabelBelow);
+  }
+  const peakLineEl = /** @type {HTMLElement | null} */ (main.querySelector('.act-week-peak-line'));
+  if (peakLineEl && peakLineBottomPct != null) {
+    peakLineEl.style.bottom = `calc(49px + (var(--track-h, 118px) - 4px) * ${(peakLineBottomPct / 100).toFixed(4)})`;
+  }
+
   for (const d of viewedWeek.days) {
     const col = main.querySelector(`[data-view-day="${d.key}"]`);
     if (!col) continue;
@@ -376,6 +474,21 @@ export function patchActivityOverviewLive({ precisionChanged = false, deferPreci
       barEl.style.height = `${hPct.toFixed(1)}%`;
       barEl.className = `act-day-bar${d.level != null ? ` act-level-${d.level}` : ''}`;
     }
+  }
+
+  const wStreak = Act.weeklyStreak(e, state.settings, viewDate);
+  const streakSummaryEl = document.querySelector(
+    '[data-collapsible="move.overview.streak"] > .collapsible-head .collapsible-summary',
+  );
+  if (streakSummaryEl) {
+    setHtml(
+      streakSummaryEl,
+      html`<b>${wStreak.current}</b> ${wStreak.current === 1 ? 'week' : 'weeks'} · best ${wStreak.best}`,
+    );
+  }
+  const streakNumEl = main.querySelector('.act-streak-num');
+  if (streakNumEl) {
+    streakNumEl.textContent = `${wStreak.current} ${wStreak.current === 1 ? 'week' : 'weeks'}`;
   }
 
   if (isCardOpen('move.overview.timeline') && (precisionChanged || (!isPastDay && !deferPrecisionRefresh))) {
@@ -450,37 +563,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   const goalLabelBelow = peakLineBottomPct != null && peakLineBottomPct - goalLineBottomPct < 20;
 
   // Weekly pace label & semantic bar color (Red → Amber → Green → Blue)
-  const weeklyStretchTarget = obj.stretchGoal ? obj.stretchGoal * 7 : null;
-  const weeklyStretchMet = weeklyStretchTarget != null && viewedWeek.totalSteps >= weeklyStretchTarget;
-  const paceRatio = viewedWeek.expectedByNow > 0 ? viewedWeek.totalSteps / viewedWeek.expectedByNow : 0;
-  let paceBadgeHtml;
-  let weeklyBarColor = 'var(--act-3)';
-  if (weeklyStretchMet) {
-    paceBadgeHtml = html`<span class="pill pill-act-stretch">${ico('trophy')} Peak week reached!</span>`;
-    weeklyBarColor = 'var(--act-stretch)';
-  } else if (viewedWeek.weeklyGoalMet) {
-    paceBadgeHtml = html`<span class="pill pill-act-ok">${ico('trophy')} Weekly goal reached!</span>`;
-    weeklyBarColor = 'var(--act-3)';
-  } else if (viewedWeek.loggedDays === 0) {
-    paceBadgeHtml = html`<span class="pill pill-act-calm">No steps logged yet</span>`;
-  } else if (viewedWeek.isCurrentWeek) {
-    if (viewedWeek.paceDelta >= 500) {
-      paceBadgeHtml = html`<span class="pill pill-act-ok">+${Act.formatSteps(viewedWeek.paceDelta)} ahead of pace</span>`;
-      weeklyBarColor = 'var(--act-3)';
-    } else if (viewedWeek.paceDelta <= -500) {
-      const isCritical = paceRatio < 0.6;
-      paceBadgeHtml = html`<span class="pill ${isCritical ? 'pill-act-low' : 'pill-act-warn'}">${Act.formatSteps(Math.abs(viewedWeek.paceDelta))} behind pace</span>`;
-      weeklyBarColor = isCritical ? 'var(--act-1)' : 'var(--act-2)';
-    } else {
-      paceBadgeHtml = html`<span class="pill pill-act-ok">Right on pace</span>`;
-      weeklyBarColor = 'var(--act-3)';
-    }
-  } else {
-    const pastCls = viewedWeek.progress >= 0.6 ? 'pill-act-warn' : 'pill-act-low';
-    paceBadgeHtml = html`<span class="pill ${pastCls}">${Math.round(viewedWeek.progress * 100)}% of weekly goal</span>`;
-    weeklyBarColor =
-      viewedWeek.progress >= 0.6 ? 'var(--act-2)' : viewedWeek.progress >= 0.25 ? 'var(--act-1)' : 'var(--act-0)';
-  }
+  const { pacePillsHtml, weeklyBarColor } = buildWeekPaceState(viewedWeek, obj);
 
   const prevMonday = S.addDays(viewedMonday, -7);
   const nextMonday = S.addDays(viewedMonday, 7);
@@ -490,12 +573,15 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
   const actWeekSummary = html`<b>${Act.formatSteps(viewedWeek.totalSteps)}</b> / ${Act.formatSteps(obj.weeklySteps)} steps · ${viewedWeek.activeDays}/${obj.activeDaysPerWeek} active`;
   const actStreakSummary = html`<b>${wStreak.current}</b> ${wStreak.current === 1 ? 'week' : 'weeks'} · best ${wStreak.best}`;
   const timelineTitleText = isPastDay ? 'Activity breakdown' : 'Activity today';
-  const timelineSummaryHtml =
-    measured > 0
-      ? html`<b>${Act.formatSteps(measured)}</b> measured · 1h / 15m / 1m`
-      : daySteps != null
-        ? 'Daily total only'
-        : 'No activity yet';
+  const timelineSummaryHtml = timelineSummaryMarkup(measured, daySteps);
+
+  const existingSlot = document.getElementById('move-timeline-slot');
+  const preservedTimelineHeight =
+    existingSlot &&
+    existingSlot.dataset.dateKey === viewDate &&
+    existingSlot.querySelector('[data-testid="move-timeline-chart"]')
+      ? existingSlot.offsetHeight
+      : 0;
 
   setHtml(
     main,
@@ -579,7 +665,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
     titleHtml: html`${ico('chart')} ${timelineTitleText}`,
     label: timelineTitleText,
     summaryHtml: timelineSummaryHtml,
-    bodyHtml: html`<div id="move-timeline-slot" class="move-tl-slot" data-date-key="${viewDate}"></div>`,
+    bodyHtml: html`<div id="move-timeline-slot" class="move-tl-slot" data-date-key="${viewDate}"${preservedTimelineHeight > 0 ? html` style="min-height:${preservedTimelineHeight}px"` : ''}></div>`,
   })}
 
   ${collapsibleCard({
@@ -603,8 +689,7 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
             ${obj.showDistance && viewedWeek.totalSteps > 0 ? html`<span class="small muted">· ~${Act.formatDistance(viewedWeek.totalSteps, obj)}</span>` : ''}
           </div>
           <div class="act-pace-pills">
-            ${paceBadgeHtml}
-            <span class="pill ${viewedWeek.activeDaysGoalMet ? 'pill-act-ok' : 'pill-act-calm'}">${ico('checkCircle')} ${viewedWeek.activeDays}/${obj.activeDaysPerWeek} active ${obj.activeDaysPerWeek === 1 ? 'day' : 'days'}</span>
+            ${pacePillsHtml}
           </div>
         </div>
         ${progressBar(viewedWeek.progress, weeklyBarColor)}

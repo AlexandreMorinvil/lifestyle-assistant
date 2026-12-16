@@ -188,15 +188,18 @@ export async function drainPendingPedometerSnapshots() {
   }
   drainingPedometer = true;
   try {
-    const touchedDates = new Set();
     do {
       drainPedometerAgain = false;
-      const res = await Pedometer.handoffPendingSnapshots(store, { deferPrecisionRefresh: true });
-      for (const d of res?.changedDates || []) touchedDates.add(d);
+      const touchedDates = new Set();
+      do {
+        drainPedometerAgain = false;
+        const res = await Pedometer.handoffPendingSnapshots(store, { deferPrecisionRefresh: true });
+        for (const d of res?.changedDates || []) touchedDates.add(d);
+      } while (drainPedometerAgain);
+      if (touchedDates.size > 0) {
+        await syncNativePrecisionForDates([...touchedDates]);
+      }
     } while (drainPedometerAgain);
-    if (touchedDates.size > 0) {
-      await syncNativePrecisionForDates([...touchedDates]);
-    }
   } catch {
     // Unacknowledged snapshots remain safely in native SQLite and replay idempotently on next resume.
   } finally {
