@@ -324,8 +324,12 @@ export function createSyncStore() {
   }
   let lastError = null;
 
-  let syncing = false;
-  let syncAgain = false;
+  /** @type {Promise<boolean> | null} */
+  let inFlightSync = null;
+  let inFlightGen = -1;
+  /** @type {Promise<boolean> | null} */
+  let queuedSync = null;
+  let queuedForceFullPull = false;
   let inFlightIds = new Set();
   let connectionGen = 0;
   let syncTimer = null;
@@ -440,25 +444,7 @@ export function createSyncStore() {
     rebuildViewDoc();
   }
 
-  async function syncNow({ forceFullPull = false } = {}) {
-    if (!db) return false;
-    const cfg = getConnectionConfig();
-    if (resolveBaseUrl(cfg) === null) {
-      setStatus('unconfigured', 'Set your server URL in Data → Server connection');
-      return false;
-    }
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setStatus('offline');
-      return false;
-    }
-    if (syncing) {
-      syncAgain = true;
-      return false;
-    }
-
-    const myGen = connectionGen;
-    syncing = true;
-    clearTimeout(retryTimer);
+  async function executeSync(cfg, myGen, forceFullPull) {
     setStatus('syncing');
 
     let nextForceFullPull = forceFullPull;
@@ -717,14 +703,59 @@ export function createSyncStore() {
         scheduleRetry();
       }
       return false;
-    } finally {
-      inFlightIds = new Set();
-      syncing = false;
-      if (syncAgain && myGen === connectionGen) {
-        syncAgain = false;
-        scheduleSync(50);
-      }
     }
+  }
+
+  /** @returns {Promise<boolean>} */
+  async function syncNow({ forceFullPull = false } = {}) {
+    if (!db) return false;
+    const cfg = getConnectionConfig();
+    if (resolveBaseUrl(cfg) === null) {
+      setStatus('unconfigured', 'Set your server URL in Data → Server connection');
+      return false;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setStatus('offline');
+      return false;
+    }
+    if (inFlightSync && inFlightGen === connectionGen) {
+      if (forceFullPull) queuedForceFullPull = true;
+      if (!queuedSync) {
+        const expectedGen = connectionGen;
+        queuedSync = inFlightSync.then(() => {
+          const nextForce = queuedForceFullPull;
+          queuedSync = null;
+          queuedForceFullPull = false;
+          if (expectedGen !== connectionGen) return false;
+          return syncNow({ forceFullPull: nextForce });
+        });
+      }
+      const pending = queuedSync;
+      return pending;
+    }
+
+    const myGen = connectionGen;
+    clearTimeout(syncTimer);
+    clearTimeout(retryTimer);
+    let resolveRun;
+    const runPromise = new Promise((resolve) => {
+      resolveRun = resolve;
+    });
+    inFlightSync = runPromise;
+    inFlightGen = myGen;
+
+    let ok = false;
+    try {
+      ok = await executeSync(cfg, myGen, forceFullPull);
+    } finally {
+      if (inFlightSync === runPromise) {
+        inFlightIds = new Set();
+        inFlightSync = null;
+        inFlightGen = -1;
+      }
+      resolveRun(ok);
+    }
+    return ok;
   }
 
   function stopLiveEvents() {
@@ -1313,7 +1344,8 @@ export function createSyncStore() {
     stopLiveEvents();
     clearTimeout(syncTimer);
     clearTimeout(retryTimer);
-    syncAgain = false;
+    queuedSync = null;
+    queuedForceFullPull = false;
 
     if (serverChanged && db) {
       connectionGen += 1;
@@ -1395,6 +1427,8 @@ export function createSyncStore() {
     },
     destroy() {
       connectionGen += 1;
+      queuedSync = null;
+      queuedForceFullPull = false;
       stopLiveEvents();
       clearTimeout(syncTimer);
       clearTimeout(retryTimer);

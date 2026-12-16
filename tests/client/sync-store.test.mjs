@@ -17,6 +17,8 @@ const net = {
   /** Number of upcoming /api/v1/sync responses to lose after the server handled the request. */
   dropSyncResponses: 0,
   syncRequests: 0,
+  /** Optional gate Promise to hold the next /api/v1/sync request in flight until resolved. */
+  holdNextSync: /** @type {Promise<void> | null} */ (null),
 };
 
 /** @type {Map<string, string>} */
@@ -34,11 +36,18 @@ beforeEach(async () => {
     setItem: (k, v) => void storage.set(k, String(v)),
     removeItem: (k) => void storage.delete(k),
   });
-  Object.assign(net, { offline: false, dropSyncResponses: 0, syncRequests: 0 });
+  Object.assign(net, { offline: false, dropSyncResponses: 0, syncRequests: 0, holdNextSync: null });
   globalThis.fetch = async (input, init) => {
     if (net.offline) throw new TypeError('fetch failed');
     const isSync = String(input).endsWith('/api/v1/sync');
-    if (isSync) net.syncRequests += 1;
+    if (isSync) {
+      net.syncRequests += 1;
+      if (net.holdNextSync) {
+        const gate = net.holdNextSync;
+        net.holdNextSync = null;
+        await gate;
+      }
+    }
     const res = await realFetch(input, init);
     if (isSync && net.dropSyncResponses > 0) {
       net.dropSyncResponses -= 1;
@@ -401,4 +410,32 @@ test('Sleep Guard replays an unanswered PATCH without doubling minutes or replac
   await replaySleepEvent(store, { id: 'lost-response', endedAtMs: Date.parse(edit), targetKey, fields });
   await store.syncNow();
   assert.deepEqual(await serverEntry(targetKey), { ...fields, sleepNote: 'Later' });
+});
+
+test('concurrent syncNow() calls coalesce into a single follow-up sync and resolve true after flushing', async () => {
+  const store = await openStore();
+  const requestsBefore = net.syncRequests;
+
+  let releaseFirstSync;
+  net.holdNextSync = new Promise((resolve) => {
+    releaseFirstSync = resolve;
+  });
+
+  const first = store.syncNow();
+  await waitFor(() => net.syncRequests === requestsBefore + 1, 'first sync request did not start');
+
+  // Queue an edit and invoke syncNow() twice while the first request is still in flight.
+  await store.commitEntries({ '2026-06-05': { steps: 4200 } });
+  const second = store.syncNow();
+  const third = store.syncNow();
+
+  releaseFirstSync();
+  assert.deepEqual(await Promise.all([first, second, third]), [true, true, true]);
+  assert.equal(store.getStatus().pendingCount, 0);
+  assert.deepEqual(await serverEntry('2026-06-05'), { steps: 4200 });
+  assert.equal(
+    net.syncRequests,
+    requestsBefore + 2,
+    'concurrent callers coalesce into one follow-up sync after the in-flight pass',
+  );
 });
