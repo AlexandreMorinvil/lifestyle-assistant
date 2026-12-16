@@ -326,9 +326,19 @@ test('manual-only browser user sees zero opt-in prompts, counting controls, or W
   await expect(page.locator('main')).not.toContainText('Start walk');
   await expect(page.locator('#act-today-btn')).toHaveText(/Log steps/);
 
-  // Move settings shows Goals first, no Health Connect copy, and read-only note in browser.
+  // Move settings hub separates Objectives and Automatic counting, with no Health Connect copy and a read-only note in browser.
   await openRoute(page, 'settings/move');
+  await expect(page.locator('a.settings-choice-card[href="#/settings/move/objectives"]')).toContainText('Objectives');
+  await expect(page.locator('a.settings-choice-card[href="#/settings/move/counting"]')).toContainText(
+    'Automatic counting',
+  );
+  await expect(page.locator('main')).not.toContainText('Health Connect');
+
+  await page.locator('a.settings-choice-card[href="#/settings/move/objectives"]').click();
   await expect(page.locator('form#act-goals')).toBeVisible();
+
+  await page.locator('main a.btn[href="#/settings/move"]').click();
+  await page.locator('a.settings-choice-card[href="#/settings/move/counting"]').click();
   await expect(page.locator('main')).not.toContainText('Health Connect');
   await expect(page.locator('#move-counting-settings')).toContainText('without location permissions');
 });
@@ -353,8 +363,10 @@ test('eligible Android phone shows dismissible opt-in prompt and Later leaves se
   await expect(page.locator('#sync-pill .sync-label')).toHaveText('Synced');
   await expect(page.locator('#move-optin-prompt')).toHaveCount(0);
 
-  // Still available in Move settings, and Permissions hub shows Move as Off (0 warnings).
+  // Still available in Move settings → Automatic counting, and Permissions hub shows Move as Off (0 warnings).
   await openRoute(page, 'settings/move');
+  await expect(page.locator('#move-counting-hub-badge')).toHaveText('Off');
+  await page.locator('a.settings-choice-card[href="#/settings/move/counting"]').click();
   await expect(page.locator('#move-settings-enable')).toBeVisible();
 
   await openRoute(page, 'settings/android/permissions');
@@ -570,7 +582,7 @@ test('Move Settings shows collapsed Advanced options, dark mode, mobile viewport
 
   await installFakeAndroidPedometer(page, server.baseURL, { withSleepPlugin: true });
   await page.setViewportSize({ width: 375, height: 667 });
-  await openRoute(page, 'settings/move');
+  await openRoute(page, 'settings/move/counting');
 
   // Switch to dark mode and verify zero XSS execution and literal text rendering.
   await page.locator('#theme').click();

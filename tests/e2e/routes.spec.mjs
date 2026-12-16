@@ -14,6 +14,8 @@ const ROUTES = [
   'move/overview',
   'move/trends',
   'settings/move',
+  'settings/move/objectives',
+  'settings/move/counting',
   'settings',
   'settings/backend',
   'settings/android',

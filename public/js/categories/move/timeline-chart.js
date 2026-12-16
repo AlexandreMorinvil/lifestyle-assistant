@@ -385,8 +385,9 @@ export function timelineSvgHtml(geom, { ariaLabel }) {
  *   isToday?: boolean,
  *   resolution?: '60m' | '15m' | '1m',
  *   selectedIndex?: number | null,
+ *   boutsOpen?: boolean,
  *   offlineStale?: boolean,
- *   onStateChange?: (next: { resolution: '60m' | '15m' | '1m', selectedIndex: number | null }) => void,
+ *   onStateChange?: (next: { resolution: '60m' | '15m' | '1m', selectedIndex: number | null, boutsOpen: boolean }) => void,
  * }} options
  */
 export function renderTimelinePanel(
@@ -399,6 +400,7 @@ export function renderTimelinePanel(
     isToday = false,
     resolution = '60m',
     selectedIndex = null,
+    boutsOpen = false,
     offlineStale = false,
     onStateChange = undefined,
   },
@@ -422,6 +424,12 @@ export function renderTimelinePanel(
   });
 
   const bouts = diag.hasMinuteDetail ? extractWalkingBouts(precision.buckets) : [];
+  const boutsBodyId = `move-bouts-body-${dateKey}`;
+  const boutsOverflow = bouts.length > 5;
+  const prevBoutsEl = /** @type {HTMLElement | null} */ (container.querySelector('.move-bouts'));
+  const prevBoutsList = /** @type {HTMLElement | null} */ (container.querySelector('.move-bouts-list'));
+  const prevBoutsScrollTop =
+    boutsOpen && prevBoutsEl?.dataset.dateKey === dateKey && prevBoutsList ? prevBoutsList.scrollTop : 0;
   const selectedDesc = geom.selectedBin ? describeTimelineBin(geom.selectedBin) : '';
   const adj = diag.adjustment;
   const adjSign = adj > 0 ? '+' : '−';
@@ -504,39 +512,74 @@ export function renderTimelinePanel(
       }
       ${
         bouts.length > 0
-          ? html`<div class="move-bouts" data-testid="move-detected-intervals">
-              <h4 class="move-bouts-title">Detected walking intervals</h4>
-              <ul class="move-bouts-list">
-                ${bouts.map((b) => {
-                  const range = `${formatMinuteOfDay(b.startMinute)}–${formatMinuteOfDay(b.endMinute + 1)}`;
-                  const durText =
-                    b.durationMs > 0
-                      ? formatActiveDuration(b.durationMs)
-                      : `${Math.max(1, b.endMinute - b.startMinute + 1)} min`;
-                  return html`<li>
-                    <button
-                      type="button"
-                      class="move-bout-row"
-                      data-bout-minute="${b.startMinute}"
-                      title="Highlight ${range} on timeline"
-                    >
-                      <span class="move-bout-time">${range}</span>
-                      <span class="move-bout-stats">
-                        <b>${Act.formatSteps(b.steps)} steps</b>
-                        <span class="small muted">· ${durText}</span>
-                      </span>
-                    </button>
-                  </li>`;
-                })}
-              </ul>
+          ? html`<div
+              class="move-bouts${boutsOpen ? '' : ' is-collapsed'}"
+              data-testid="move-detected-intervals"
+              data-date-key="${dateKey}"
+            >
+              <button
+                type="button"
+                class="move-bouts-toggle"
+                aria-expanded="${boutsOpen}"
+                aria-controls="${boutsBodyId}"
+                data-testid="move-detected-intervals-toggle"
+              >
+                <span class="move-bouts-title">
+                  Detected walking intervals
+                  <span class="move-bouts-count">${bouts.length}</span>
+                </span>
+                <span class="move-bouts-chevron" aria-hidden="true">${ico('chevronDown')}</span>
+              </button>
+              <div
+                id="${boutsBodyId}"
+                class="move-bouts-body"
+                data-testid="move-detected-intervals-body"
+                ${boutsOpen ? '' : 'hidden'}
+              >
+                <ul
+                  class="move-bouts-list${boutsOverflow ? ' has-overflow' : ''}"
+                  data-testid="move-detected-intervals-list"
+                >
+                  ${bouts.map((b) => {
+                    const range = `${formatMinuteOfDay(b.startMinute)}–${formatMinuteOfDay(b.endMinute + 1)}`;
+                    const durText =
+                      b.durationMs > 0
+                        ? formatActiveDuration(b.durationMs)
+                        : `${Math.max(1, b.endMinute - b.startMinute + 1)} min`;
+                    return html`<li>
+                      <button
+                        type="button"
+                        class="move-bout-row"
+                        data-bout-minute="${b.startMinute}"
+                        title="Highlight ${range} on timeline"
+                      >
+                        <span class="move-bout-time">${range}</span>
+                        <span class="move-bout-stats">
+                          <b>${Act.formatSteps(b.steps)} steps</b>
+                          <span class="small muted">· ${durText}</span>
+                        </span>
+                      </button>
+                    </li>`;
+                  })}
+                </ul>
+              </div>
             </div>`
           : ''
       }
     `,
   );
 
+  let isBoutsOpen = Boolean(boutsOpen);
+  const boutsEl = /** @type {HTMLElement | null} */ (container.querySelector('.move-bouts'));
+  const boutsToggle = /** @type {HTMLButtonElement | null} */ (container.querySelector('.move-bouts-toggle'));
+  const boutsBody = /** @type {HTMLElement | null} */ (container.querySelector('.move-bouts-body'));
+  const boutsList = /** @type {HTMLElement | null} */ (container.querySelector('.move-bouts-list'));
+  if (isBoutsOpen && prevBoutsScrollTop > 0 && boutsList) {
+    boutsList.scrollTop = prevBoutsScrollTop;
+  }
+
   const rerender = (nextRes, nextSel) => {
-    onStateChange?.({ resolution: nextRes, selectedIndex: nextSel });
+    onStateChange?.({ resolution: nextRes, selectedIndex: nextSel, boutsOpen: isBoutsOpen });
     renderTimelinePanel(container, {
       dateKey,
       precision,
@@ -545,10 +588,21 @@ export function renderTimelinePanel(
       isToday,
       resolution: nextRes,
       selectedIndex: nextSel,
+      boutsOpen: isBoutsOpen,
       offlineStale,
       onStateChange,
     });
   };
+
+  if (boutsEl && boutsToggle && boutsBody) {
+    boutsToggle.onclick = () => {
+      isBoutsOpen = !isBoutsOpen;
+      boutsEl.classList.toggle('is-collapsed', !isBoutsOpen);
+      boutsBody.hidden = !isBoutsOpen;
+      boutsToggle.setAttribute('aria-expanded', String(isBoutsOpen));
+      onStateChange?.({ resolution: activeRes, selectedIndex: geom.selectedIndex, boutsOpen: isBoutsOpen });
+    };
+  }
 
   container.querySelectorAll('[data-tl-res]').forEach((el) => {
     const btn = /** @type {HTMLButtonElement} */ (el);

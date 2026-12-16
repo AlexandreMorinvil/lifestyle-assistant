@@ -176,13 +176,34 @@ test('Phase C timeline: collapsed by default, opens at 1h, switches 15m/1m, keyb
   await chartWrap.press('ArrowRight');
   await expect(page.locator('[data-testid="move-timeline-readout"]')).toContainText('08:00 · 100 steps');
 
-  // Detected walking intervals are shown (2 bouts) and clicking one highlights its interval
+  // Detected walking intervals start collapsed by default; clicking the toggle expands them (2 bouts)
+  const boutsSection = page.locator('[data-testid="move-detected-intervals"]');
+  const boutsToggle = page.locator('[data-testid="move-detected-intervals-toggle"]');
+  const boutsBody = page.locator('[data-testid="move-detected-intervals-body"]');
   const bouts = page.locator('[data-testid="move-detected-intervals"] .move-bout-row');
+  await expect(boutsSection).toHaveClass(/is-collapsed/);
+  await expect(boutsToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(boutsToggle).toContainText('2');
+  await expect(boutsBody).toBeHidden();
+
+  await boutsToggle.click();
+  await expect(boutsSection).not.toHaveClass(/is-collapsed/);
+  await expect(boutsToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(boutsBody).toBeVisible();
   await expect(bouts).toHaveCount(2);
   await expect(bouts.nth(0)).toContainText('08:00–08:05');
   await expect(bouts.nth(0)).toContainText('500 steps');
   await expect(bouts.nth(1)).toContainText('09:00–09:05');
   await expect(bouts.nth(1)).toContainText('1,000 steps');
+
+  // Clicking a bout highlights its interval on the timeline and keeps the subsection expanded
+  await bouts.nth(1).click();
+  await expect(page.locator('[data-testid="move-timeline-readout"]')).toContainText('09:00 · 200 steps');
+  await expect(page.locator('[data-testid="move-detected-intervals-body"]')).toBeVisible();
+
+  // Clicking the toggle again collapses the subsection
+  await page.locator('[data-testid="move-detected-intervals-toggle"]').click();
+  await expect(page.locator('[data-testid="move-detected-intervals-body"]')).toBeHidden();
 
   // Navigate to legacy total-only day (YESTERDAY): shows exact total-only copy with NO chart and zero wasted HTTP requests
   precisionRequests.length = 0;
@@ -244,4 +265,91 @@ test('Phase C timeline dark mode + mobile viewport + Calendar & Trends navigatio
   // Navigate to Trends and verify Week/Month calendar & charts remain intact
   await openRoute(page, 'move/trends');
   await expect(page.locator('.act-cal-grid')).toBeVisible();
+});
+
+test('Detected walking intervals: collapsed by default, shows 5 rows when expanded, and scrolls for the rest', async ({
+  page,
+  server,
+}) => {
+  // Seed 8 distinct walking intervals (spaced 30 minutes apart starting at 08:00)
+  const buckets = [];
+  for (let i = 0; i < 8; i += 1) {
+    const baseMin = 480 + i * 30;
+    buckets.push([baseMin, 100, 55_000], [baseMin + 1, 100, 55_000]);
+  }
+  await seedMoveState(server.baseURL, {
+    mutations: [
+      {
+        id: 'seed-many-bouts-snap',
+        type: 'move.snapshot',
+        dateKey: TODAY,
+        generation: 0,
+        sourceEpoch: 1,
+        seq: 1,
+        measuredSteps: 1600,
+        coverage: { kind: 'complete', tz: 'UTC' },
+        clientUpdatedAt: `${TODAY}T14:00:00.000Z`,
+      },
+    ],
+    precisions: [
+      {
+        dateKey: TODAY,
+        generation: 0,
+        buckets,
+        coverage: { kind: 'complete', tz: 'UTC' },
+      },
+    ],
+  });
+
+  await openRoute(page, 'move/overview');
+  await page.locator('#move-timeline-card .collapse-chevron-btn').click();
+  await expect(page.locator('[data-testid="move-timeline-chart"]')).toBeVisible();
+
+  const toggle = page.locator('[data-testid="move-detected-intervals-toggle"]');
+  const body = page.locator('[data-testid="move-detected-intervals-body"]');
+  const list = page.locator('[data-testid="move-detected-intervals-list"]');
+
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toContainText('8');
+  await expect(body).toBeHidden();
+
+  // Expand and verify height is capped to ~5 rows while overflowing vertically
+  await toggle.click();
+  await expect(body).toBeVisible();
+  await expect(list.locator('.move-bout-row')).toHaveCount(8);
+
+  const metrics = await list.evaluate((el) => ({
+    clientHeight: el.clientHeight,
+    scrollHeight: el.scrollHeight,
+    overflowY: window.getComputedStyle(el).overflowY,
+    rowHeight: el.querySelector('.move-bout-row')?.getBoundingClientRect().height || 0,
+  }));
+  expect(metrics.overflowY).toBe('auto');
+  expect(metrics.rowHeight).toBeGreaterThanOrEqual(44);
+  expect(metrics.clientHeight).toBeLessThanOrEqual(250);
+  expect(metrics.clientHeight).toBeGreaterThanOrEqual(220);
+  expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight + 100);
+
+  // Scroll to the last interval, click it, and verify readout updates while preserving expanded state & scroll position
+  const lastRow = list.locator('.move-bout-row').nth(7);
+  await lastRow.scrollIntoViewIfNeeded();
+  const scrollBeforeClick = await list.evaluate((el) => el.scrollTop);
+  expect(scrollBeforeClick).toBeGreaterThan(0);
+
+  await lastRow.click();
+  await expect(page.locator('[data-testid="move-timeline-readout"]')).toContainText('11:00–12:00');
+  await expect(page.locator('[data-testid="move-detected-intervals-body"]')).toBeVisible();
+  const scrollAfterClick = await page
+    .locator('[data-testid="move-detected-intervals-list"]')
+    .evaluate((el) => el.scrollTop);
+  expect(scrollAfterClick).toBe(scrollBeforeClick);
+
+  // Navigating away and returning resets the subsection back to collapsed
+  await openRoute(page, 'move/trends');
+  await openRoute(page, 'move/overview');
+  await expect(page.locator('[data-testid="move-detected-intervals-toggle"]')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(page.locator('[data-testid="move-detected-intervals-body"]')).toBeHidden();
 });

@@ -335,7 +335,7 @@
   font-size: 0.86rem;
 }
 .move-counting-settings {
-  margin-top: 18px;
+  margin-top: 12px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1137,13 +1137,85 @@ a.act-record-row:hover {
   gap: 8px;
   margin-top: 2px;
 }
+.move-bouts.is-collapsed {
+  gap: 0;
+}
+.move-bouts-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease;
+}
+.move-bouts-toggle:hover {
+  border-color: var(--move-accent);
+  background: color-mix(in srgb, var(--move-accent) 6%, var(--bg));
+}
+.move-bouts-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .move-bouts-title {
   margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 0.86rem;
   font-weight: 700;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
+}
+.move-bouts-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--move-accent) 14%, transparent);
+  color: var(--move-accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.move-bouts-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.move-bouts-chevron .ico {
+  width: 1.05em;
+  height: 1.05em;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform: rotate(180deg);
+}
+.move-bouts.is-collapsed .move-bouts-chevron .ico {
+  transform: rotate(0deg);
+}
+.move-bouts-body[hidden] {
+  display: none !important;
 }
 .move-bouts-list {
   list-style: none;
@@ -1152,6 +1224,17 @@ a.act-record-row:hover {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  /* Cap visible height to 5 interval rows (5 × 44px + 4 × 6px = 244px); scroll for the rest */
+  max-height: 246px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.move-bouts-list.has-overflow {
+  padding-right: 4px;
+}
+.move-bouts-list > li {
+  flex-shrink: 0;
 }
 .move-bout-row {
   width: 100%;

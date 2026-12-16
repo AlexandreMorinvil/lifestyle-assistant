@@ -94,7 +94,7 @@ test('the settings hub links to every settings page with its status', async ({ p
   await expect(groups.nth(0).locator('a.btn')).toHaveAttribute('href', '#/settings/sleep/reminders');
   await expect(groups.nth(1).locator('h3')).toHaveText('Move');
   await expect(groups.nth(1).locator('.card-head-title .rem-badge')).toHaveText('3 permissions');
-  await expect(groups.nth(1).locator('a.btn')).toHaveAttribute('href', '#/settings/move');
+  await expect(groups.nth(1).locator('a.btn')).toHaveAttribute('href', '#/settings/move/counting');
   await expect(page.locator('.perm-footnote')).toBeVisible();
 
   await page.locator('main a.btn[href="#/settings/android"]').click();
@@ -108,7 +108,13 @@ test('the settings routes pick the Sleep and Move pages, including the old #/set
   await page.goto('/#/settings/sleep/objectives');
   await expect(page.locator('form#goals')).toBeVisible();
   await page.goto('/#/settings/activity');
+  await expect(page.locator('main h1')).toContainText('Move settings');
+  await expect(page.locator('a.settings-choice-card[href="#/settings/move/objectives"]')).toBeVisible();
+  await expect(page.locator('a.settings-choice-card[href="#/settings/move/counting"]')).toBeVisible();
+  await page.goto('/#/settings/move/objectives');
   await expect(page.locator('form#act-goals')).toBeVisible();
+  await page.goto('/#/settings/move/counting');
+  await expect(page.locator('#move-counting-settings')).toBeVisible();
   await page.goto('/#/settings/unknown');
   await expect(page.locator('main h1')).toHaveText('Settings');
 });
