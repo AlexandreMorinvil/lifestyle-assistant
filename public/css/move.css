@@ -1002,6 +1002,10 @@ a.act-record-row:hover {
   align-items: center;
   gap: 6px;
 }
+.move-tl-meta .pill {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .move-tl-res-group {
   display: inline-flex;
   align-items: center;
@@ -1259,6 +1263,7 @@ a.act-record-row:hover {
     --track-h: 92px;
   }
   .move-tl-bar-head {
+    flex-direction: column;
     align-items: flex-start;
   }
   .move-tl-res-btn {

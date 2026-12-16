@@ -628,6 +628,11 @@ test('live step detection updates Move Overview in place without collapsing Acti
   await page.locator('#move-timeline-card .collapse-chevron-btn').click();
   await expect(page.locator('[data-testid="move-timeline-chart"]')).toBeVisible();
   await expect(page.locator('[data-testid="move-timeline-measured"]')).toContainText('100 measured');
+  // Let the collapsible card's 0.18s expand padding transition finish before capturing the baseline Y position.
+  await page.evaluate(async () => {
+    const card = document.getElementById('move-timeline-card');
+    await Promise.all(card.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {})));
+  });
   const initialWeekSteps = Number(
     (await page.locator('[data-testid="move-week-total"] strong').textContent()).replace(/,/g, ''),
   );
