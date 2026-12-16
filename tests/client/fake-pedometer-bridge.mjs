@@ -23,7 +23,7 @@ export function createFakePedometerPlugin(options = {}) {
     hasStepDetector: options.hasStepDetector ?? true,
     hasAccelerometer: options.hasAccelerometer ?? true,
     recommendedMode: options.recommendedMode ?? 'hardware',
-    supportedModes: options.supportedModes ?? ['hardware', 'accelerometer_standard', 'accelerometer_energy_saving'],
+    supportedModes: options.supportedModes ?? ['hardware', 'software_normal', 'software_saving'],
   };
 
   const permissions = {

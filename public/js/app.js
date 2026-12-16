@@ -41,9 +41,9 @@ store.onStatus((info) => {
   }
 });
 
-store.onRemoteChange(() => {
+store.onRemoteChange((_doc, meta) => {
   refreshStateFromStore();
-  if (!rerenderForRemoteChange()) {
+  if (!rerenderForRemoteChange(meta)) {
     toast('Updated from another device');
   }
 });

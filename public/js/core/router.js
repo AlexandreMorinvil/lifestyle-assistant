@@ -273,9 +273,10 @@ function renderResolved(resolved) {
 /**
  * Re-renders the current page if it is safe to refresh on a remote data update, preserving scroll position.
  * Returns true if the update was handled silently (re-rendered or ignored), false if the caller should show a toast.
+ * @param {Record<string, any> | null} [meta]
  * @returns {boolean}
  */
-export function rerenderForRemoteChange() {
+export function rerenderForRemoteChange(meta = null) {
   const cur = currentRoute();
   // The backend page shows none of the synced data, and re-rendering it would wipe a half-typed URL or token.
   if (cur.kind === 'app' && cur.view === 'settings' && cur.arg === 'backend') return true;
@@ -286,9 +287,9 @@ export function rerenderForRemoteChange() {
       : Boolean(cur.route.readOnly);
     if (!canRerender) return false;
     const y = window.scrollY;
-    if (cur.route.rerenderOnRemoteChange) cur.route.rerenderOnRemoteChange(cur.arg);
+    if (cur.route.rerenderOnRemoteChange) cur.route.rerenderOnRemoteChange(cur.arg, meta);
     else cur.route.render(cur.arg);
-    window.scrollTo(0, y);
+    if (window.scrollY !== y) window.scrollTo(0, y);
     return true;
   }
 

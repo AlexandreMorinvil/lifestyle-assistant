@@ -1,4 +1,4 @@
-/* global window */
+/* global document, MutationObserver, window */
 // End-to-end tests for Release 1 automatic daily step counting (Move UI, opt-in setup, live patching,
 // corrections + unseen steps = 5,080, clear vs zero, conflicts, Move Settings, Android Permissions,
 // dark mode, mobile viewport, and hostile input escaping) using a fake Capacitor Pedometer bridge.
@@ -19,7 +19,7 @@ async function installFakeAndroidPedometer(page, serverUrl, options = {}) {
         hasStepDetector: opts.hasStepDetector ?? true,
         hasAccelerometer: opts.hasAccelerometer ?? true,
         recommendedMode: opts.recommendedMode ?? 'hardware',
-        supportedModes: opts.supportedModes ?? ['hardware', 'accelerometer_standard', 'accelerometer_energy_saving'],
+        supportedModes: opts.supportedModes ?? ['hardware', 'software_normal', 'software_saving'],
       };
       const permissions = {
         activityRecognition: opts.activityRecognition ?? 'granted',
@@ -35,9 +35,9 @@ async function installFakeAndroidPedometer(page, serverUrl, options = {}) {
       let installationId = opts.installationId ?? 'e2e-phone-1';
       let todayDateKey = opts.todayDateKey ?? '2026-06-30';
       let strideCm = 76;
-      let sensitivityNormal = 5;
-      let sensitivitySaving = 5;
-      let sleepEnabled = true;
+      let sensitivityNormal = 50;
+      let sensitivitySaving = 50;
+      let sleepEnabled = false;
       let preferStepDetector = false;
       let lastSnapshotAt = null;
       let nextSeq = 0;
@@ -57,7 +57,7 @@ async function installFakeAndroidPedometer(page, serverUrl, options = {}) {
       const dayState = (k) => {
         let d = days.get(k);
         if (!d) {
-          d = { generation: 0, measuredSteps: 0, activeDurationMs: 0 };
+          d = { generation: 0, measuredSteps: 0, activeDurationMs: 0, buckets: new Map() };
           days.set(k, d);
         }
         return d;
@@ -185,6 +185,39 @@ async function installFakeAndroidPedometer(page, serverUrl, options = {}) {
           pendingAction = null;
           return { action: a };
         },
+        async getDayPrecision({ dateKey }) {
+          const d = days.get(dateKey);
+          if (!d || d.buckets.size === 0) return { ok: false };
+          const buckets = [...d.buckets.entries()]
+            .sort((a, b) => a[0] - b[0])
+            .map(([minute, rec]) => [minute, rec.steps, rec.durationMs]);
+          const hourlySteps = new Array(24).fill(0);
+          const hourlyDur = new Array(24).fill(0);
+          for (const [m, s, dur] of buckets) {
+            const h = Math.floor(m / 60);
+            hourlySteps[h] += s;
+            hourlyDur[h] += dur;
+          }
+          return {
+            ok: true,
+            dateKey,
+            generation: d.generation,
+            sourceEpoch: countingEpoch || 1,
+            buckets,
+            hourly: { steps: hourlySteps, activeDurationMs: hourlyDur },
+            coverage: { kind: 'complete', tz: 'UTC', lastCapturedAt: lastSnapshotAt || undefined },
+            clientUpdatedAt: lastSnapshotAt || undefined,
+          };
+        },
+        async listPrecisionDates({ limit = 30 } = {}) {
+          const list = [...days.entries()]
+            .filter(([, d]) => d.buckets.size > 0)
+            .map(([k]) => k)
+            .sort()
+            .reverse()
+            .slice(0, limit);
+          return { dates: list };
+        },
         addListener(name, cb) {
           let set = listeners.get(name);
           if (!set) {
@@ -242,11 +275,18 @@ async function installFakeAndroidPedometer(page, serverUrl, options = {}) {
           dateKey = todayDateKey,
           stepsDelta,
           deliverLive = true,
+          minuteOfDay = 605,
+          durationDeltaMs = 5_000,
           clientUpdatedAt = '2026-06-30T20:05:00.000Z',
         }) {
           todayDateKey = dateKey;
           const d = dayState(dateKey);
           d.measuredSteps += stepsDelta;
+          const prevBucket = d.buckets.get(minuteOfDay) || { steps: 0, durationMs: 0 };
+          d.buckets.set(minuteOfDay, {
+            steps: prevBucket.steps + stepsDelta,
+            durationMs: Math.min(60_000, prevBucket.durationMs + durationDeltaMs),
+          });
           nextSeq += 1;
           lastSnapshotAt = clientUpdatedAt;
           const snap = {
@@ -543,18 +583,134 @@ test('Move Settings shows collapsed Advanced options, dark mode, mobile viewport
   await expect(adv).not.toHaveAttribute('open', '');
   await adv.locator('summary').click();
   await expect(adv).toHaveAttribute('open', '');
-  await page.locator('#move-adv-mode').selectOption('accelerometer_energy_saving');
+  await expect(page.locator('#move-adv-mode option')).toHaveText([
+    'Hardware step counter (recommended)',
+    'Accelerometer (Standard)',
+    'Accelerometer (Energy saving)',
+  ]);
+  await page.locator('#move-adv-mode').selectOption('software_saving');
   await page.locator('#move-adv-sensitivity').fill('8');
   await page.locator('label.rem-toggle', { has: page.locator('#move-adv-prefer-detector') }).click();
   await page.locator('#move-adv-save').click();
   await expect(page.locator('#toasts')).toContainText('Sensor options saved');
   const prefs = await page.evaluate(() => window.__fakePedometer.getSavedPrefs());
   expect(prefs.at(-1)).toMatchObject({
-    mode: 'accelerometer_energy_saving',
-    sensitivityNormal: 8,
+    mode: 'software_saving',
+    sensitivityNormal: 80,
+    sensitivitySaving: 80,
     preferStepDetector: true,
   });
   await page.locator('#move-advanced-details summary').click();
   await expect(page.locator('#move-adv-sensitivity')).toHaveValue('8');
   await expect(page.locator('#move-adv-prefer-detector')).toBeChecked();
+});
+
+test('live step detection updates Move Overview in place without collapsing Activity today or shaking This week', async ({
+  page,
+  server,
+}) => {
+  const precisionGets = [];
+  page.on('request', (req) => {
+    if (req.method() === 'GET' && req.url().includes('/api/v1/precision/')) {
+      precisionGets.push(req.url());
+    }
+  });
+
+  await installFakeAndroidPedometer(page, server.baseURL, { enabled: true, running: true, countingEpoch: 1 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRoute(page, 'move/overview');
+
+  // Seed initial steps and expand Activity today so the timeline sits directly above This week.
+  await page.evaluate(() => window.__fakePedometer.emitSteps({ stepsDelta: 100, minuteOfDay: 600 }));
+  await expect(page.locator('.act-hero-count')).toHaveText('100');
+  await expect.poll(() => server.entry(TODAY)).toEqual({ steps: 100 });
+
+  await page.locator('#move-timeline-card .collapse-chevron-btn').click();
+  await expect(page.locator('[data-testid="move-timeline-chart"]')).toBeVisible();
+  await expect(page.locator('[data-testid="move-timeline-measured"]')).toContainText('100 measured');
+  const initialWeekSteps = Number(
+    (await page.locator('[data-testid="move-week-total"] strong').textContent()).replace(/,/g, ''),
+  );
+  precisionGets.length = 0;
+
+  // Instrument DOM stability and vertical position of the This week card across rapid live steps.
+  await page.evaluate(() => {
+    const timelineCard = document.getElementById('move-timeline-card');
+    const timelineSlot = document.getElementById('move-timeline-slot');
+    const weekCard = document.querySelector('.act-week-card');
+    const mainEl = document.querySelector('main');
+    const initialWeekTop = weekCard.getBoundingClientRect().top;
+    const state = {
+      timelineCard,
+      timelineSlot,
+      weekCard,
+      initialWeekTop,
+      maxWeekTopDelta: 0,
+      sawLoadingPlaceholder: false,
+      weekCardDisconnected: false,
+      timelineCardDisconnected: false,
+    };
+    const sample = () => {
+      if (!state.weekCard.isConnected) state.weekCardDisconnected = true;
+      if (!state.timelineCard.isConnected) state.timelineCardDisconnected = true;
+      const curWeek = document.querySelector('.act-week-card');
+      if (curWeek) {
+        const delta = Math.abs(curWeek.getBoundingClientRect().top - state.initialWeekTop);
+        if (delta > state.maxWeekTopDelta) state.maxWeekTopDelta = delta;
+      }
+      if (document.getElementById('move-timeline-slot')?.textContent?.includes('Loading activity timeline')) {
+        state.sawLoadingPlaceholder = true;
+      }
+    };
+    const observer = new MutationObserver(sample);
+    observer.observe(mainEl, { childList: true, subtree: true, characterData: true });
+    window.__moveShakeProbe = { state, observer, sample };
+  });
+
+  // Walk 6 steps in sequence while letting sync round-trips complete between steps.
+  for (let i = 1; i <= 6; i += 1) {
+    await page.evaluate(
+      (idx) =>
+        window.__fakePedometer.emitSteps({
+          stepsDelta: 1,
+          minuteOfDay: 600,
+          durationDeltaMs: 1_000,
+          clientUpdatedAt: `2026-06-30T20:05:0${idx}.000Z`,
+        }),
+      i,
+    );
+    await expect(page.locator('.act-hero-count')).toHaveText(String(100 + i));
+    await expect.poll(() => server.entry(TODAY)).toEqual({ steps: 100 + i });
+    await page.waitForTimeout(180);
+  }
+
+  await expect(page.locator('[data-testid="move-timeline-measured"]')).toContainText('106 measured');
+  await expect(page.locator('[data-testid="move-week-total"] strong')).toHaveText(
+    (initialWeekSteps + 6).toLocaleString('en-US'),
+  );
+  await expect(page.locator('#toasts')).not.toContainText('Updated from another device');
+
+  const probe = await page.evaluate(() => {
+    window.__moveShakeProbe.sample();
+    window.__moveShakeProbe.observer.disconnect();
+    const s = window.__moveShakeProbe.state;
+    return {
+      sameTimelineCard: document.getElementById('move-timeline-card') === s.timelineCard,
+      sameTimelineSlot: document.getElementById('move-timeline-slot') === s.timelineSlot,
+      sameWeekCard: document.querySelector('.act-week-card') === s.weekCard,
+      weekCardDisconnected: s.weekCardDisconnected,
+      timelineCardDisconnected: s.timelineCardDisconnected,
+      sawLoadingPlaceholder: s.sawLoadingPlaceholder,
+      maxWeekTopDelta: s.maxWeekTopDelta,
+    };
+  });
+
+  expect(probe.sameTimelineCard).toBe(true);
+  expect(probe.sameTimelineSlot).toBe(true);
+  expect(probe.sameWeekCard).toBe(true);
+  expect(probe.weekCardDisconnected).toBe(false);
+  expect(probe.timelineCardDisconnected).toBe(false);
+  expect(probe.sawLoadingPlaceholder).toBe(false);
+  expect(probe.maxWeekTopDelta).toBeLessThanOrEqual(2);
+  expect(precisionGets).toEqual([]);
 });

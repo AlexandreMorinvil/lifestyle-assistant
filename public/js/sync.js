@@ -38,6 +38,27 @@ function stripLocalFields(mutation) {
   return wire;
 }
 
+function moveDaySemanticKey(day) {
+  if (!day) return null;
+  return JSON.stringify([
+    day.generation ?? 0,
+    day.sourceEpoch ?? 0,
+    day.lastSeq ?? 0,
+    day.priorMeasured ?? 0,
+    day.currentMeasured ?? 0,
+    day.adjustment ?? 0,
+    Boolean(day.hasExplicitValue),
+    day.editRev ?? 0,
+    day.coverage ?? null,
+    Boolean(day.clearedAt),
+  ]);
+}
+
+function moveSourceSemanticKey(src) {
+  if (!src) return null;
+  return JSON.stringify([src.installationId ?? null, src.countingEpoch ?? 0, src.deviceLabel ?? null]);
+}
+
 export function isMoveMutation(mutation) {
   const t = mutation?.type;
   return (
@@ -442,6 +463,11 @@ export function createSyncStore() {
 
     let nextForceFullPull = forceFullPull;
     let pass = 0;
+    let anyRemoteEntriesChanged = false;
+    let anyRemoteSettingsChanged = false;
+    let anyRemoteMoveSourceChanged = false;
+    const remoteMoveDayDates = new Set();
+    const remotePrecisionDates = new Set();
 
     try {
       while (pass < 2) {
@@ -503,9 +529,34 @@ export function createSyncStore() {
         const syncedAt = new Date().toISOString();
         const moveSource = res.moveSource !== undefined ? res.moveSource : undefined;
 
+        const appliedPrecisionDates = new Set();
+        for (const id of appliedIds) {
+          const orig = sendableById.get(id);
+          if (orig?.type === 'move.precisionPut' && orig.dateKey) {
+            appliedPrecisionDates.add(orig.dateKey);
+          }
+        }
+
+        const rawChangedPrecisionDates = Array.isArray(res.changes?.changedPrecisionDates)
+          ? res.changes.changedPrecisionDates
+          : [];
+        const incomingMoveDaysByKey = new Map(
+          (res.changes?.moveDays || []).filter((d) => d && d.dateKey).map((d) => [d.dateKey, d]),
+        );
+        // Echoed `changedPrecisionDates` from our own accepted `move.precisionPut` must not stale our fresh local cache
+        // unless another device also altered that date's Move state.
+        const stalePrecisionDates = rawChangedPrecisionDates.filter((dateKey) => {
+          if (!appliedPrecisionDates.has(dateKey)) return true;
+          const incomingDay = incomingMoveDaysByKey.get(dateKey);
+          if (incomingDay && moveDaySemanticKey(incomingDay) !== moveDaySemanticKey(viewDoc.moveDays[dateKey])) {
+            return true;
+          }
+          return false;
+        });
+
         await db.applySyncResult({
           appliedMutationIds: doneIds,
-          changes: res.changes,
+          changes: res.changes ? { ...res.changes, changedPrecisionDates: stalePrecisionDates } : res.changes,
           serverRev: res.serverRev,
           syncedAt,
           moveSource,
@@ -513,6 +564,7 @@ export function createSyncStore() {
           conflicts: newConflicts,
         });
 
+        const prevViewDoc = viewDoc;
         const doneSet = new Set(doneIds);
         outbox = outbox.filter((m) => !doneSet.has(m.id));
         if (newConflicts.length) {
@@ -525,10 +577,6 @@ export function createSyncStore() {
         const entryChanges = res.changes?.entries || [];
         const settingChanges = res.changes?.settings || [];
         const moveDayChanges = res.changes?.moveDays || [];
-        const changedPrecisionDates = Array.isArray(res.changes?.changedPrecisionDates)
-          ? res.changes.changedPrecisionDates
-          : [];
-        const prevSourceJson = JSON.stringify(baseDoc.moveSource || emptyMoveSource());
 
         for (const e of entryChanges) {
           if (e.deletedAt || !e.data || Object.keys(e.data).length === 0) {
@@ -546,8 +594,6 @@ export function createSyncStore() {
         if (moveSource !== undefined) {
           baseDoc.moveSource = moveSource || emptyMoveSource();
         }
-        const moveSourceChanged =
-          moveSource !== undefined && JSON.stringify(baseDoc.moveSource || emptyMoveSource()) !== prevSourceJson;
 
         serverCapabilities = nextCapabilities;
         lastSyncedRev = res.serverRev;
@@ -569,6 +615,43 @@ export function createSyncStore() {
 
         rebuildViewDoc();
 
+        if (
+          entryChanges.some(
+            (e) =>
+              JSON.stringify(prevViewDoc.entries[e.dateKey] ?? null) !==
+              JSON.stringify(viewDoc.entries[e.dateKey] ?? null),
+          )
+        ) {
+          anyRemoteEntriesChanged = true;
+        }
+        if (
+          settingChanges.some(
+            (s) =>
+              JSON.stringify(prevViewDoc.settings[s.section] ?? null) !==
+              JSON.stringify(viewDoc.settings[s.section] ?? null),
+          )
+        ) {
+          anyRemoteSettingsChanged = true;
+        }
+        for (const d of moveDayChanges) {
+          if (
+            d &&
+            d.dateKey &&
+            moveDaySemanticKey(prevViewDoc.moveDays[d.dateKey]) !== moveDaySemanticKey(viewDoc.moveDays[d.dateKey])
+          ) {
+            remoteMoveDayDates.add(d.dateKey);
+          }
+        }
+        for (const d of stalePrecisionDates) {
+          remotePrecisionDates.add(d);
+        }
+        if (
+          moveSource !== undefined &&
+          moveSourceSemanticKey(prevViewDoc.moveSource) !== moveSourceSemanticKey(viewDoc.moveSource)
+        ) {
+          anyRemoteMoveSourceChanged = true;
+        }
+
         if (pass === 1 && (shouldBackfillMove || newlyUnblockedMove)) {
           nextForceFullPull = shouldBackfillMove;
           continue;
@@ -582,24 +665,25 @@ export function createSyncStore() {
             : null;
         setStatus('synced', errMsg);
 
+        const remoteMoveDatesList = [...remoteMoveDayDates];
+        const remotePrecisionDatesList = [...remotePrecisionDates];
         const receivedRemoteData =
-          (entryChanges.length > 0 ||
-            settingChanges.length > 0 ||
-            moveDayChanges.length > 0 ||
-            changedPrecisionDates.length > 0 ||
-            moveSourceChanged) &&
-          (res.serverRev > previousRev || sendable.length === 0 || pullSinceRev === 0);
+          anyRemoteEntriesChanged ||
+          anyRemoteSettingsChanged ||
+          remoteMoveDatesList.length > 0 ||
+          remotePrecisionDatesList.length > 0 ||
+          anyRemoteMoveSourceChanged;
 
         if (
-          moveDayChanges.length > 0 ||
-          changedPrecisionDates.length > 0 ||
-          moveSourceChanged ||
+          remoteMoveDatesList.length > 0 ||
+          remotePrecisionDatesList.length > 0 ||
+          anyRemoteMoveSourceChanged ||
           newConflicts.length > 0
         ) {
           emitMoveChange({
-            changedDates: moveDayChanges.map((d) => d.dateKey),
-            changedPrecisionDates,
-            sourceChanged: moveSourceChanged,
+            changedDates: remoteMoveDatesList,
+            changedPrecisionDates: remotePrecisionDatesList,
+            sourceChanged: anyRemoteMoveSourceChanged,
             conflictsChanged: newConflicts.length > 0,
             reason: newConflicts.length > 0 ? 'conflict' : 'remote',
           });
@@ -607,11 +691,11 @@ export function createSyncStore() {
 
         if (receivedRemoteData || fatalRejected.length > 0 || newConflicts.length > 0) {
           emitRemoteChange({
-            entriesChanged: entryChanges.length > 0,
-            settingsChanged: settingChanges.length > 0,
-            moveDaysChanged: moveDayChanges.length > 0,
-            changedPrecisionDates,
-            moveSourceChanged,
+            entriesChanged: anyRemoteEntriesChanged,
+            settingsChanged: anyRemoteSettingsChanged,
+            moveDaysChanged: remoteMoveDatesList.length > 0,
+            changedPrecisionDates: remotePrecisionDatesList,
+            moveSourceChanged: anyRemoteMoveSourceChanged,
             conflictsChanged: newConflicts.length > 0,
           });
         }
