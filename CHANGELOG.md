@@ -29,6 +29,12 @@ All notable changes to this project are listed here. The format follows
   (`precision_cache`), Android native precision export & bounded history backfill, collapsible **Activity today** /
   **Activity breakdown** SVG timeline (`1h`, `15m`, `1m`) with keyboard navigation, accessible interval readouts,
   detected walking intervals, and explicit manual adjustment / partial coverage / total-only messaging.
+- Body category: weight and body composition from a SAMPO BF-Z2401BL scale (Android app or Web Bluetooth) or entered by
+  hand, with trends, goals, a comparison report, history with tags, CSV export and import of Weighline backups. Readings
+  sync and are backed up like the rest of the data. It is a self-contained module that supports more scales through
+  drivers: see `docs/body.md`. On Android it asks for the Nearby devices permission at the first measurement (Android 11
+  and older: location, which they require to find any Bluetooth device).
+- Categories can store several records per day, one field each (`fieldPrefixes`), so records from different devices merge.
 
 ### Changed
 

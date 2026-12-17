@@ -1,7 +1,7 @@
 /* Base: design tokens (colours per theme and category), element defaults, utilities, the top bar and page layout.
  *
- * The app loads five stylesheets, in this order (public/index.html): base.css, components.css, pages.css,
- * sleep.css, move.css. Their order is the cascade order: between rules of equal specificity, a later file wins.
+ * The app loads six stylesheets, in this order (public/index.html): base.css, components.css, pages.css,
+ * sleep.css, move.css, body.css. Their order is the cascade order: between rules of equal specificity, a later file wins.
  * Each file follows the JavaScript it styles: components.css for public/js/ui, pages.css for public/js/views and
  * one file per category. A rule shared by a category and ui/ or views/ goes in components.css. */
 

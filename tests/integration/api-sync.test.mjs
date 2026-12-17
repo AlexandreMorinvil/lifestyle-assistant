@@ -1,6 +1,50 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestServer } from '../helpers/server.mjs';
+import { jsonRequest, startTestServer } from '../helpers/server.mjs';
+
+test('Body readings added on the same day by two offline devices are both kept, and delete on their own', async () => {
+  const srv = await startTestServer();
+  try {
+    const dateKey = '2026-12-07';
+    const sync = async (/** @type {string} */ id, /** @type {Record<string, unknown>} */ mutation) => {
+      const res = await fetch(
+        `${srv.baseUrl}/api/v1/sync`,
+        jsonRequest('POST', { clientId: id, lastSyncedRev: 0, mutations: [{ id, dateKey, ...mutation }] }),
+      );
+      return (await res.json()).changes.entries[0];
+    };
+    const a = { at: 1, grams: 70000, source: 'scale', values: {} };
+    const b = { at: 2, grams: 70400, source: 'manual', values: { bodyFat: 15 } };
+    const patch = (/** @type {Record<string, unknown>} */ fields, /** @type {string} */ time) => ({
+      type: 'entry.patch',
+      fields,
+      clientUpdatedAt: `${dateKey}T${time}:00.000Z`,
+    });
+    await sync('tablet', patch({ bodyReading_a: a, steps: 100 }, '07:00'));
+    assert.deepEqual((await sync('phone', patch({ bodyReading_b: b }, '06:59'))).data, {
+      bodyReading_a: a,
+      bodyReading_b: b,
+      steps: 100,
+    });
+
+    // A late edit made before the deletion does not bring the reading back.
+    await sync('delete', patch({ bodyReading_a: null }, '09:00'));
+    assert.deepEqual((await sync('late', patch({ bodyReading_a: a }, '08:00'))).data, { bodyReading_b: b, steps: 100 });
+
+    // Clearing the category removes its readings only.
+    const cleared = await sync('clear', {
+      type: 'entry.delete',
+      category: 'body',
+      clientUpdatedAt: `${dateKey}T10:00:00.000Z`,
+    });
+    assert.deepEqual(cleared.data, { steps: 100 });
+    const again = await fetch(`${srv.baseUrl}/api/v1/entries/${dateKey}?category=body`, { method: 'DELETE' });
+    assert.equal(again.status, 200);
+    assert.equal((await again.json()).changed, false);
+  } finally {
+    await srv.cleanup();
+  }
+});
 
 test('Multi-device offline sync merges tablet + desktop edits cleanly and deduplicates retries', async () => {
   const srv = await startTestServer();

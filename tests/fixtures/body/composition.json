@@ -1,0 +1,29 @@
+{
+  "source": "Synthetic SDK scenario. No measured person or captured bytes. Regression targets from research arithmetic.",
+  "hex": "33 cc 41 00 00 00 81 00 00 00 1b 58 1b 58 02 01 03 00 00 00 00 00 2a 04 a0 00 45 3e c0 00 45 41 00 00 43 82 a0 00 45 25 c0 00 45 28 a0 00 45 25 c0 00 45 28 00 00 43 5c a0 00 45 0c c0 00 45 0f 1c",
+  "z": [270, 310, 265, 305, 230, 270, 225, 265, 22, 26],
+  "kg": 70,
+  "cm": 175,
+  "profile": {
+    "sex": 1,
+    "age": 35,
+    "activity": 3,
+    "algorithm": 2,
+    "version": "bodyFatScaleAlg_2.2.2",
+    "region": "external"
+  },
+  "expected": {
+    "bhBMI": 22.857143,
+    "bhBodyFatKg": 9.980947,
+    "bhBodyFatRate": 14.258496,
+    "bhMuscleKg": 56.005791,
+    "bhWaterKg": 44.082974,
+    "bhBMR": 1666,
+    "bhAMR": 2582,
+    "bhBodyType": 5,
+    "bhBodyScore": 92,
+    "bhSMI": 8.370459,
+    "bhBodyFatLeftArmStandardRatio": 67.78418,
+    "bhBodyFatRateLeftArm": 10.160029
+  }
+}

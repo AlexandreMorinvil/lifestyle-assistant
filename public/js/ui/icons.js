@@ -68,6 +68,14 @@ export const ICONS = {
   grid: '<rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  body: '<circle cx="12" cy="4.5" r="2"/><path d="M4 9c5.5 1.8 10.5 1.8 16 0"/><path d="M9.5 10.2V14L8 21"/><path d="M14.5 10.2V14L16 21"/>',
+  scale:
+    '<rect width="18" height="18" x="3" y="3" rx="3.5"/><path d="M7 9.5c3.2-2 6.8-2 10 0"/><path d="m12 13 1.8-4.3"/>',
+  droplet: '<path d="M12 2.5C9.5 7 5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 14.5 7 12 2.5Z"/>',
+  ruler:
+    '<path d="M2.5 15 15 2.5l6.5 6.5L9 21.5Z"/><path d="m6 11.5 2.5 2.5"/><path d="m9.5 8 2.5 2.5"/><path d="m13 4.5 2.5 2.5"/>',
+  trash:
+    '<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
   play: '<polygon points="6 4 20 12 6 20 6 4"/>',
 };
 /** @param {string} name */

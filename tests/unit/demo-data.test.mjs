@@ -5,6 +5,8 @@ import path from 'node:path';
 import { DEMO_DEFAULTS, generateDemoDocument, mulberry32 } from '../../scripts/seed-demo.mjs';
 import { isValidDateKey } from '../../public/shared/dates.js';
 import * as S from '../../public/shared/stats.js';
+import { readingField, readingsFrom } from '../../public/js/categories/body/model/readings.js';
+import { normalizeSettings } from '../../public/js/categories/body/model/settings.js';
 
 const FIXTURE = path.resolve(import.meta.dirname, '..', 'fixtures', 'demo.json');
 const ALLOWED_FIELDS = new Set([...S.SLEEP_FIELDS, 'steps']);
@@ -29,7 +31,8 @@ test('the demo document is deterministic and matches tests/fixtures/demo.json', 
 
 test('the demo document is fictional, well-formed and ends the night before the reference date', () => {
   const doc = generateDemoDocument();
-  assert.deepEqual(doc.settings, { profile: { name: 'Alex' } });
+  assert.deepEqual(doc.settings.profile, { name: 'Alex' });
+  assert.deepEqual({ ...doc.settings.body, scaleId: null }, normalizeSettings(doc.settings.body));
 
   const keys = Object.keys(doc.entries);
   assert.ok(keys.every(isValidDateKey));
@@ -39,12 +42,17 @@ test('the demo document is fictional, well-formed and ends the night before the 
   assert.ok(keys.length > 110 && keys.length <= DEMO_DEFAULTS.days + 1, `${keys.length} days`);
 
   for (const [key, entry] of Object.entries(doc.entries)) {
-    for (const field of Object.keys(entry)) assert.ok(ALLOWED_FIELDS.has(field), `${key}: unexpected ${field}`);
+    for (const field of Object.keys(entry))
+      assert.ok(ALLOWED_FIELDS.has(field) || field.startsWith(readingField('demo-')), `${key}: unexpected ${field}`);
     for (const t of ['bedtime', 'wake', 'outOfBed']) {
       if (entry[t] != null) assert.ok(S.toMinutes(entry[t]) != null, `${key}.${t} = ${entry[t]}`);
     }
     if (entry.steps != null) assert.ok(Number.isInteger(entry.steps) && entry.steps > 0);
   }
+
+  const body = readingsFrom(doc.entries);
+  assert.equal(body.length, 30);
+  assert.ok(body[0].grams < body[29].grams && body.every((r) => r.model && r.values.bodyFat > 10));
 
   // Realistic averages, so the dashboards look like real use.
   const settings = S.mergeSettings(doc.settings);

@@ -59,7 +59,7 @@ const shortDate = (k) => fromKey(k).toLocaleDateString(undefined, { month: 'shor
  * @property {'line' | 'bar' | 'area'} [type] Default `line`.
  * @property {(number | null)[]} values One value per key.
  * @property {boolean} [dashed]
- * @property {boolean} [dots]
+ * @property {boolean} [dots] Default: only while the days are far enough apart.
  * @property {boolean} [connectGaps]
  * @property {(v: number, i: number) => string} [colorAt] Colour of one bar or dot.
  */
@@ -209,7 +209,7 @@ export function timeChart(
         },
         svg,
       );
-      if (s.dots !== false && (n <= 120 || band >= 7)) {
+      if (s.dots ?? (n <= 120 || band >= 7)) {
         const dotR = large ? 3.5 : 2.6;
         s.values.forEach((v, i) => {
           if (v != null)

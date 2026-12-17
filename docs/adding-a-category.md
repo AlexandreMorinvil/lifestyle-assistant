@@ -1,6 +1,6 @@
 # Adding a category
 
-Each tracking category (Sleep, Move, and future ones such as Mood, Work or Habits) is a self-contained module behind
+Each tracking category (Sleep, Move, Body, and future ones such as Mood, Work or Habits) is a self-contained module behind
 the `CategoryDefinition` contract in [`public/shared/types.js`](../public/shared/types.js). Adding a new category does
 **not** require edits to the router, sidebar, home page, theme helper, Data CSV export, settings hub, `index.html`, or
 the server.
@@ -40,7 +40,7 @@ export const MOOD_CATEGORY = Object.freeze({
   }),
 });
 
-export const SHARED_CATEGORIES = Object.freeze([SLEEP_CATEGORY, MOVE_CATEGORY, MOOD_CATEGORY]);
+export const SHARED_CATEGORIES = Object.freeze([SLEEP_CATEGORY, MOVE_CATEGORY, BODY_CATEGORY, MOOD_CATEGORY]);
 ```
 
 This single registration automatically enables:
@@ -122,9 +122,10 @@ export default mood;
 ```js
 import sleep from './sleep/index.js';
 import move from './move/index.js';
+import body from './body/index.js';
 import mood from './mood/index.js';
 
-export const categories = Object.freeze([sleep, move, mood]);
+export const categories = Object.freeze([sleep, move, body, mood]);
 ```
 
 Everything wires up automatically:
@@ -154,6 +155,9 @@ Entries are stored as one flat JSON object per calendar day (`YYYY-MM-DD`), shar
 
 - **Field names must be camelCase and specific** (`moodScore`, not `score`). `tests/unit/categories.test.mjs` fails if
   two categories claim the same field (active or legacy) or the same default objective key.
+- **Several records per day** get one field each, so that records added on different devices merge instead of replacing
+  each other. Declare the prefix in `fieldPrefixes` (Body uses `bodyReading_<id>`, see [body.md](body.md)) and leave
+  those fields out of `fields`. Per-category delete clears every field that starts with the prefix.
 - **Preserve unknown fields.** When writing a day's entry, merge only the fields owned by your category (like
   `mergeNightLog` and `mergeActivityLog` do) so fields from other or removed categories stay untouched.
 - **Never change the meaning of an existing field.** If a field's unit or semantics must change, introduce a new field

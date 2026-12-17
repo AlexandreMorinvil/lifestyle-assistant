@@ -1,4 +1,4 @@
-// Generates a fictional but realistic data set: sleep and steps for "Alex", ending on a fixed reference date.
+// Generates a fictional but realistic data set: sleep, steps and body readings for "Alex", ending on a fixed reference date.
 // The same seed and options always give the same document, so tests, screenshots and demos are reproducible.
 //
 // Usage:
@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { encodeReading, readingField, roundValues } from '../public/js/categories/body/model/readings.js';
+import { scales } from '../public/js/categories/body/scales/registry.js';
 
 export const DEMO_DEFAULTS = Object.freeze({ seed: 42, endDate: '2026-06-30', days: 120 });
 
@@ -48,6 +50,51 @@ function hhmm(minutes) {
 
 const SLEEP_NOTES = ['Woke up thirsty', 'Neighbour’s dog barking', 'Thunderstorm', 'Too warm', 'Late coffee'];
 const SCREEN_NOTES = ['Reading on the tablet', 'Checked messages', 'Watched a video'];
+
+/** The demo person's Body settings. */
+const DEMO_BODY = Object.freeze({
+  birthDate: '1991-03-14',
+  sex: 1,
+  heightCm: 174,
+  weightUnit: 'kg',
+  goalGrams: 68_000,
+  goalBodyFat: 13,
+});
+
+/**
+ * Body readings every fourth morning, losing about 5 kg, as if measured with the first supported scale. They use their
+ * own random sequence, so the sleep and step data stay the same.
+ * @param {string[]} days Date keys, oldest first.
+ * @param {number} seed
+ * @returns {[dateKey: string, field: string, reading: Record<string, unknown>][]}
+ */
+function bodyReadings(days, seed) {
+  const rand = mulberry32(seed + 1);
+  const [scale] = scales;
+  const mornings = days.filter((_, i) => i % 4 === 0);
+  return mornings.map((dateKey, i) => {
+    const progress = i / Math.max(1, mornings.length - 1);
+    const grams = Math.round((75_600 - 5_000 * progress + (rand() - 0.5) * 700) / 100) * 100;
+    const inputs = [270, 310, 265, 305, 230, 270, 225, 265, 22, 26].map((z) => z * (1 + (rand() - 0.5) * 0.008));
+    const { sex, heightCm } = DEMO_BODY;
+    const estimate = scale.composition?.estimate(inputs, { grams, heightCm, sex, age: 35 });
+    const id = `demo-${String(i + 1).padStart(2, '0')}`;
+    const reading = encodeReading({
+      id,
+      at: Date.parse(`${dateKey}T07:00:00Z`) + Math.floor(rand() * 45) * 60_000,
+      grams,
+      heightCm,
+      source: 'scale',
+      scale: scale.id,
+      display: { value: (grams / 1000).toFixed(2), unit: 'kg' },
+      values: roundValues(estimate?.values ?? {}),
+      model: estimate?.model,
+      note: '',
+      tags: ['After waking'],
+    });
+    return [dateKey, readingField(id), reading];
+  });
+}
 
 /**
  * Builds the demo document.
@@ -119,10 +166,13 @@ export function generateDemoDocument({ seed, endDate, days } = {}) {
     entry(key).steps = Math.max(300, Math.round((base + between(-2_500, 2_500)) / 10) * 10);
   }
 
+  const bodyDays = Array.from({ length: opts.days }, (_, i) => addDays(lastMorning, i + 1 - opts.days));
+  for (const [key, field, reading] of bodyReadings(bodyDays, opts.seed)) entry(key)[field] = reading;
+
   const sorted = Object.fromEntries(Object.entries(entries).sort(([a], [b]) => a.localeCompare(b)));
   return {
     version: 1,
-    settings: { profile: { name: 'Alex' } },
+    settings: { profile: { name: 'Alex' }, body: { ...DEMO_BODY } },
     entries: sorted,
   };
 }

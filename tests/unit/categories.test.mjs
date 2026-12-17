@@ -7,6 +7,7 @@ import path from 'node:path';
 import {
   DEFAULT_OBJECTIVES,
   SHARED_CATEGORIES,
+  categoryFieldsIn,
   categoryManagedFields,
   combineDefaultObjectives,
   getSharedCategory,
@@ -26,7 +27,10 @@ test('every shared category has a unique slug id and valid camelCase field names
     assert.match(cat.id, SLUG, `category id '${cat.id}' must be a lowercase slug`);
     assert.ok(!ids.has(cat.id), `duplicate category id '${cat.id}'`);
     ids.add(cat.id);
-    assert.ok(cat.fields.length > 0, `category '${cat.id}' must own at least one field`);
+    assert.ok(
+      cat.fields.length + (cat.fieldPrefixes?.length ?? 0) > 0,
+      `category '${cat.id}' must own at least one field or field prefix`,
+    );
     const own = new Set();
     for (const f of [...cat.fields, ...cat.legacyFields]) {
       assert.match(f, CAMEL_CASE, `field '${f}' in '${cat.id}' must be camelCase`);
@@ -47,6 +51,27 @@ test('no entry field (active or legacy) belongs to two categories', () => {
       owner.set(f, cat.id);
     }
   }
+});
+
+test('a field prefix is camelCase, ends with an underscore and matches no other field or prefix', () => {
+  const prefixes = SHARED_CATEGORIES.flatMap((cat) => cat.fieldPrefixes ?? []);
+  const fields = SHARED_CATEGORIES.flatMap((cat) => [...cat.fields, ...cat.legacyFields]);
+  assert.ok(prefixes.length > 0);
+  for (const [i, prefix] of prefixes.entries()) {
+    assert.match(prefix, /^[a-z][a-zA-Z0-9]*_$/);
+    assert.deepEqual(
+      [...fields, ...prefixes.filter((_, j) => j !== i)].filter((f) => f.startsWith(prefix)),
+      [],
+    );
+  }
+});
+
+test('categoryFieldsIn adds the fields of the entry that match a prefix of the category', () => {
+  const entry = { steps: 5, bodyReading_a: {}, bodyReading_b: {}, bodyOther: 1 };
+  assert.deepEqual(categoryFieldsIn('body', entry), ['bodyReading_a', 'bodyReading_b']);
+  assert.deepEqual(categoryFieldsIn('body', null), []);
+  assert.deepEqual(categoryFieldsIn('move', entry), ['steps']);
+  assert.equal(categoryFieldsIn('unknown', entry), null);
 });
 
 test('no default objective key belongs to two categories', () => {

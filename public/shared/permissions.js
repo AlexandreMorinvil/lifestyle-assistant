@@ -136,6 +136,28 @@ export const ANDROID_PERMISSION_GROUPS = Object.freeze([
       }),
     ]),
   }),
+  Object.freeze({
+    id: 'body',
+    title: 'Body',
+    icon: 'body',
+    description: 'Used only while you measure with a Bluetooth scale. Asked the first time you take a measurement.',
+    settingsHref: '#/settings/body',
+    settingsLabel: 'Body settings',
+    activeKey: 'nearbyDevicesGranted',
+    permissions: Object.freeze([
+      Object.freeze({
+        id: 'nearbyDevices',
+        label: 'Nearby devices',
+        description:
+          'Finds your scale over Bluetooth. Android 11 and older ask for location instead; the app never reads your location.',
+        statusKey: 'nearbyDevicesGranted',
+        action: 'nearbyDevices',
+        actionLabelWhenDenied: 'Allow',
+        actionLabelWhenGranted: null,
+        optional: true,
+      }),
+    ]),
+  }),
 ]);
 
 /**

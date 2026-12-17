@@ -1,0 +1,147 @@
+[
+  {
+    "id": "W2.15",
+    "hex": "33 cc 11 00 00 03 80 00 00 00 00 00 02 02 03 00 9b",
+    "expected": {
+      "status": "zero"
+    }
+  },
+  {
+    "id": "W2.36",
+    "hex": "33 cc 11 00 00 03 80 00 01 90 03 72 02 02 03 00 a1",
+    "expected": {
+      "status": "unstable",
+      "grams": 4000,
+      "display": "8.82",
+      "unit": "lb",
+      "div": 3
+    }
+  },
+  {
+    "id": "W2.44",
+    "hex": "33 cc 11 00 00 03 80 00 01 91 03 74 02 02 03 00 a4",
+    "expected": {
+      "status": "unstable",
+      "grams": 4010,
+      "display": "8.84",
+      "unit": "lb",
+      "div": 3
+    }
+  },
+  {
+    "id": "W2.88",
+    "hex": "33 cc 11 00 00 03 80 00 01 92 03 76 02 02 03 00 a7",
+    "expected": {
+      "status": "unstable",
+      "grams": 4020,
+      "display": "8.86",
+      "unit": "lb",
+      "div": 3
+    }
+  },
+  {
+    "id": "synthetic-lock",
+    "hex": "33 cc 11 00 00 03 80 00 04 d2 04 d2 02 01 03 80 c6",
+    "expected": {
+      "status": "stable",
+      "grams": 12340,
+      "display": "12.34",
+      "unit": "kg",
+      "div": 3
+    }
+  },
+  {
+    "id": "synthetic-over",
+    "hex": "33 cc 11 00 00 03 80 00 04 d2 04 d2 02 01 03 c0 06",
+    "expected": {
+      "status": "overload"
+    }
+  },
+  {
+    "id": "synthetic-result",
+    "hex": "33 cc 17 00 00 03 81 00 00 00 04 d2 04 d2 02 01 03 00 00 00 00 00 4d",
+    "expected": {
+      "status": "result-unverified",
+      "grams": 12340,
+      "display": "12.34",
+      "unit": "kg",
+      "div": 3
+    }
+  },
+  {
+    "id": "synthetic-history",
+    "hex": "33 cc 17 00 00 03 81 00 00 00 04 d2 04 d2 02 01 03 00 00 00 00 01 4e",
+    "expected": {
+      "status": "history"
+    }
+  },
+  {
+    "id": "synthetic-end",
+    "hex": "33 cc 17 00 00 03 81 00 00 00 04 d2 04 d2 02 01 03 80 00 00 00 00 cd",
+    "expected": {
+      "status": "terminal"
+    }
+  },
+  {
+    "id": "synthetic-tlv",
+    "hex": "33 cc 1a 00 00 03 81 00 00 00 04 d2 04 d2 02 01 03 00 00 00 00 00 03 03 00 56",
+    "expected": {
+      "status": "result-unverified",
+      "grams": 12340,
+      "display": "12.34",
+      "unit": "kg",
+      "div": 3
+    }
+  },
+  {
+    "id": "synthetic-error",
+    "hex": "33 cc 17 00 00 03 81 00 00 00 04 d2 04 d2 02 01 03 40 00 00 00 00 8d",
+    "expected": {
+      "status": "flagged-result"
+    }
+  },
+  {
+    "id": "W3.30",
+    "hex": "33 cc 11 00 00 03 80 00 00 c7 01 b6 02 02 03 00 19",
+    "expected": {
+      "status": "unstable",
+      "grams": 1990,
+      "display": "4.38",
+      "unit": "lb",
+      "div": 3
+    }
+  },
+  {
+    "id": "W4.28",
+    "hex": "33 cc 11 00 00 03 80 00 00 cb 01 c0 02 02 03 00 27",
+    "expected": {
+      "status": "unstable",
+      "grams": 2030,
+      "display": "4.48",
+      "unit": "lb",
+      "div": 3
+    }
+  },
+  {
+    "id": "W5.49",
+    "hex": "33 cc 11 00 00 03 80 00 02 5b 05 32 02 02 03 00 2f",
+    "expected": {
+      "status": "unstable",
+      "grams": 6030,
+      "display": "13.30",
+      "unit": "lb",
+      "div": 3
+    }
+  },
+  {
+    "id": "W6.18",
+    "hex": "33 cc 11 00 00 03 80 00 01 8f 03 70 02 02 03 00 9e",
+    "expected": {
+      "status": "unstable",
+      "grams": 3990,
+      "display": "8.80",
+      "unit": "lb",
+      "div": 3
+    }
+  }
+]

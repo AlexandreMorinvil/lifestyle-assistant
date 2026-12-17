@@ -1,0 +1,96 @@
+// @ts-check
+// Body report (#/body/report/<reading id>): one reading in depth, optionally compared with an older one.
+import { html, main, setHtml } from '../../core/dom.js';
+import { ico } from '../../ui/icons.js';
+import { actionButtons, bindActions } from './actions.js';
+import { fmtMoment } from './format.js';
+import { measurementList } from './measurements.js';
+import { provenance } from './provenance.js';
+import { editReading } from './reading-dialogs.js';
+import { goalsHtml, highlightsHtml, rangesHtml, segmentMapsHtml, targetsHtml } from './report-sections.js';
+import { bodySettings, readings } from './store.js';
+
+/** @import { Reading } from './types.js' */
+
+/** The older reading compared with, for the report it was chosen in. */
+const view = { readingId: '', compareId: '' };
+
+/**
+ * @param {readonly Reading[]} list
+ * @param {string | undefined} selectedId
+ */
+const readingOptions = (list, selectedId) =>
+  list.map((r) => html`<option value="${r.id}" ${r.id === selectedId ? 'selected' : ''}>${fmtMoment(r.at)}</option>`);
+
+const aboutHtml = html`
+  <details class="body-section">
+    <summary>About this report</summary>
+    <p>Your scale passes a tiny electrical current through your body, a method called bioelectrical impedance analysis (BIA). Lifestyle Assistant combines that with your weight, height, age and sex to estimate your body composition. Use the results to follow trends. They have no clinical validation and are not medical advice.</p>
+    <p>The recomp score (0–100) combines leanness (up to 72 points, from body fat and the fat mass index) with muscle for your height (up to 28 points, from the fat-free mass index).</p>
+    <p>On the body maps, a percentage compares a body part with a typical value for your build. Values marked Approximate use fixed proportions, so they cannot show left–right balance.</p>
+    <p>Changes in percentages are in percentage points (pp).</p>
+  </details>`;
+
+/** @param {string} [arg] Reading id. The latest reading without one. */
+export function renderReport(arg) {
+  const settings = bodySettings();
+  const all = readings();
+  const reading = all.find((r) => r.id === arg) ?? all[0];
+  const rerender = () => renderReport(arg);
+  const head = html`<div class="page-head body-page-head"><h1>${ico('body')} Body report</h1>${actionButtons()}</div>`;
+
+  if (!reading) {
+    setHtml(
+      main,
+      html`${head}<section class="card"><p class="muted center">Your report appears here after your first reading.</p></section>`,
+    );
+    bindActions(main, rerender);
+    return;
+  }
+
+  const history = all.slice(all.indexOf(reading));
+  const older = history.slice(1);
+  if (view.readingId !== reading.id) Object.assign(view, { readingId: reading.id, compareId: '' });
+  const compareWith = older.find((r) => r.id === view.compareId) ?? null;
+  const context = { reading, compareWith, history, all, settings };
+
+  setHtml(
+    main,
+    html`
+    ${head}
+    <div class="body-report-tools">
+      <label>Reading<select id="body-report-reading">${readingOptions(all, reading.id)}</select></label>
+      ${older.length ? html`<label>Compare with<select id="body-report-compare"><option value="">None</option>${readingOptions(older, compareWith?.id)}</select></label>` : ''}
+      <button type="button" class="btn" id="body-report-edit">${ico('edit')} Edit</button>
+    </div>
+    ${highlightsHtml(context)}
+    <p class="muted small">${provenance(reading)}</p>
+    ${reading.model ? aboutHtml : ''}
+    ${goalsHtml(context)}
+    ${rangesHtml(context)}
+    ${segmentMapsHtml(context)}
+    ${targetsHtml(context)}
+    ${reading.note ? html`<section class="card"><h3>Note</h3><p>${reading.note}</p></section>` : ''}
+    <section class="card" data-testid="body-all-measurements">
+      <h3>All measurements</h3>
+      <p class="muted small">Choose one to see its trend.</p>
+      ${measurementList(reading, settings, { compareWith })}
+    </section>`,
+  );
+  bindActions(main, rerender);
+
+  const readingSelect = /** @type {HTMLSelectElement} */ (document.getElementById('body-report-reading'));
+  readingSelect.onchange = () => {
+    location.hash = `#/body/report/${readingSelect.value}`;
+  };
+  const compareSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('body-report-compare'));
+  if (compareSelect) {
+    compareSelect.onchange = () => {
+      view.compareId = compareSelect.value;
+      rerender();
+      document.getElementById('body-report-compare')?.focus();
+    };
+  }
+  /** @type {HTMLElement} */ (document.getElementById('body-report-edit')).onclick = () =>
+    editReading(reading, rerender);
+}
