@@ -2,12 +2,13 @@
 // Client category registry: lists every tracking category in display order.
 import sleep from './sleep/index.js';
 import move from './move/index.js';
+import body from './body/index.js';
 
 /** @import { CategoryDefinition } from '../../shared/types.js' */
 
 /** Every active category in display order. Add new categories here and in `public/shared/categories.js`. */
 /** @type {readonly CategoryDefinition[]} */
-export const categories = Object.freeze([sleep, move]);
+export const categories = Object.freeze([sleep, move, body]);
 
 /** @type {Map<string, CategoryDefinition>} */
 const BY_ID = new Map(categories.map((c) => [c.id, c]));

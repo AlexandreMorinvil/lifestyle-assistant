@@ -48,8 +48,21 @@ export const MOVE_CATEGORY = Object.freeze({
   }),
 });
 
+/**
+ * Body keeps one entry field per measurement (`bodyReading_<id>`), so several measurements on one day, also from
+ * different devices, sync and merge independently.
+ * @type {SharedCategory}
+ */
+export const BODY_CATEGORY = Object.freeze({
+  id: 'body',
+  fields: Object.freeze([]),
+  fieldPrefixes: Object.freeze(['bodyReading_']),
+  legacyFields: Object.freeze([]),
+  defaultObjectives: Object.freeze({}),
+});
+
 /** Every active category in display order. Add new categories here and in `public/js/categories/registry.js`. */
-export const SHARED_CATEGORIES = Object.freeze([SLEEP_CATEGORY, MOVE_CATEGORY]);
+export const SHARED_CATEGORIES = Object.freeze([SLEEP_CATEGORY, MOVE_CATEGORY, BODY_CATEGORY]);
 
 /**
  * Looks up a shared category definition by its canonical id.
@@ -71,6 +84,21 @@ export function categoryManagedFields(categoryId, categories = SHARED_CATEGORIES
   const cat = getSharedCategory(categoryId, categories);
   if (!cat) return null;
   return [...cat.fields, ...cat.legacyFields];
+}
+
+/**
+ * The fields to clear when deleting a category from one entry: its managed fields, plus the fields present in `entry`
+ * that start with one of the category's `fieldPrefixes`. Null if `categoryId` is unknown.
+ * @param {string} categoryId
+ * @param {Record<string, unknown> | null | undefined} entry
+ * @param {readonly SharedCategory[]} [categories]
+ * @returns {string[] | null}
+ */
+export function categoryFieldsIn(categoryId, entry, categories = SHARED_CATEGORIES) {
+  const managed = categoryManagedFields(categoryId, categories);
+  if (!managed) return null;
+  const prefixes = getSharedCategory(categoryId, categories)?.fieldPrefixes ?? [];
+  return [...managed, ...Object.keys(entry ?? {}).filter((f) => prefixes.some((p) => f.startsWith(p)))];
 }
 
 /**

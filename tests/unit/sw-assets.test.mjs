@@ -48,6 +48,7 @@ test('index.html links every stylesheet in public/css, in the documented order',
     './css/pages.css',
     './css/sleep.css',
     './css/move.css',
+    './css/body.css',
   ]);
   assert.deepEqual([...stylesheets].sort(), [...linked].sort(), 'link each new stylesheet in public/index.html');
 });

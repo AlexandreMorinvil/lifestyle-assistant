@@ -1,6 +1,6 @@
 // @ts-check
 import { isValidDateKey } from '../../../public/shared/dates.js';
-import { categoryManagedFields } from '../../../public/shared/categories.js';
+import { categoryFieldsIn } from '../../../public/shared/categories.js';
 import {
   applyLegacyStepWrite,
   applyMoveClear as reduceMoveClear,
@@ -564,8 +564,10 @@ export function createRepository(db) {
    * @returns {{ changed: boolean, entry: StoredEntry | null }}
    */
   function deleteEntryCategory(dateKey, categoryId = 'sleep', clientUpdatedAt, { force = false, rev = null } = {}) {
-    const fields = categoryManagedFields(categoryId);
+    const existing = getEntry(dateKey);
+    const fields = categoryFieldsIn(categoryId, existing?.data);
     if (!fields) throw new ValidationError(`Unknown category: ${categoryId}`);
+    if (!fields.length) return { changed: false, entry: existing };
     return deleteEntryFields(dateKey, fields, clientUpdatedAt, { force, rev });
   }
 

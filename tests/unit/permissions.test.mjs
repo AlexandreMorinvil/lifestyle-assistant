@@ -248,6 +248,12 @@ test('AndroidPermissions merges SleepReminder and Pedometer status without clobb
               calls.push('sleep.openBatterySettings');
             },
           },
+          Body: {
+            getPermissionStatus: async () => ({ granted: calls.includes('body.requestPermission') }),
+            requestPermission: async () => {
+              calls.push('body.requestPermission');
+            },
+          },
           Pedometer: {
             getPermissionsStatus: async () => ({
               activityRecognition: arStatus,
@@ -281,6 +287,13 @@ test('AndroidPermissions merges SleepReminder and Pedometer status without clobb
     const afterAr = await AndroidPermissions.triggerAndroidPermissionAction('activityRecognition');
     assert.equal(afterAr.activityRecognitionGranted, true);
     assert.deepEqual(calls, ['pedometer.requestActivityPermission']);
+
+    // Body's permission is optional: it never counts as missing.
+    assert.equal(afterAr.nearbyDevicesGranted, false);
+    const body = P.getPermissionGroup('body');
+    assert.equal(P.evaluatePermissionGroup(body, afterAr).missingCount, 0);
+    const afterScale = await AndroidPermissions.triggerAndroidPermissionAction('nearbyDevices');
+    assert.equal(afterScale.nearbyDevicesGranted, true);
   } finally {
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;

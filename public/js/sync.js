@@ -1,5 +1,5 @@
 // Offline-first store + bidirectional sync engine (outbox push, delta pull, Move reconciliation, live SSE).
-import { categoryManagedFields } from '../shared/categories.js';
+import { categoryFieldsIn } from '../shared/categories.js';
 import {
   applyLegacyStepWrite,
   applyMoveClear,
@@ -209,7 +209,7 @@ function applyMutationToDoc(doc, mutation) {
     const cur = { ...(doc.entries[mutation.dateKey] || {}) };
     const fields = Array.isArray(mutation.fields)
       ? mutation.fields
-      : categoryManagedFields(mutation.category ?? 'sleep') || [];
+      : categoryFieldsIn(mutation.category ?? 'sleep', cur) || [];
     for (const f of fields) delete cur[f];
     if (Object.keys(cur).length) doc.entries[mutation.dateKey] = cur;
     else delete doc.entries[mutation.dateKey];

@@ -1,8 +1,9 @@
 // Centralized Android permissions bridge & live status cache (safe no-op in regular browsers).
-// Merges live status from SleepReminderPlugin and PedometerPlugin without overwriting shared grants,
+// Merges live status from SleepReminderPlugin, PedometerPlugin and BodyPlugin without overwriting shared grants,
 // and keeps feature settings synchronized with Settings -> Android -> Permissions.
 import * as Reminders from './reminders.js';
 import * as Pedometer from './pedometer-bridge.js';
+import * as BodyBridge from './body-bridge.js';
 
 let cachedStatus = null;
 const listeners = new Set();
@@ -18,7 +19,9 @@ function emitStatus(status) {
 }
 
 export function isAndroidPermissionsSupported() {
-  return Reminders.isAndroidRemindersSupported() || Pedometer.isPedometerSupported();
+  return (
+    Reminders.isAndroidRemindersSupported() || Pedometer.isPedometerSupported() || BodyBridge.isBodyPluginSupported()
+  );
 }
 
 export function getCachedPermissionsStatus() {
@@ -39,23 +42,25 @@ export function onAndroidPermissionsChange(listener) {
 }
 
 /**
- * Fetches live permission status from all Android native plugins (SleepReminder + Pedometer),
+ * Fetches live permission status from all Android native plugins (SleepReminder + Pedometer + Body),
  * merges shared grants without clobbering, and updates the shared cache.
  */
 export async function getAndroidPermissionsStatus() {
   if (!isAndroidPermissionsSupported()) return null;
 
-  const [sleepStatus, pedPerms, pedStatus] = await Promise.all([
+  const [sleepStatus, pedPerms, pedStatus, scaleStatus] = await Promise.all([
     Reminders.isAndroidRemindersSupported() ? Reminders.getAndroidReminderStatus().catch(() => null) : null,
     Pedometer.isPedometerSupported() ? Pedometer.getPermissionsStatus().catch(() => null) : null,
     Pedometer.isPedometerSupported() ? Pedometer.getStatus().catch(() => null) : null,
+    BodyBridge.getScalePermissionStatus(),
   ]);
 
-  if (!sleepStatus && !pedPerms && !pedStatus) return cachedStatus;
+  if (!sleepStatus && !pedPerms && !pedStatus && !scaleStatus) return cachedStatus;
 
   const merged = {
     ...(cachedStatus || {}),
     ...(sleepStatus || {}),
+    ...(scaleStatus || {}),
   };
 
   if (pedPerms?.supported) {
@@ -84,6 +89,10 @@ export async function getAndroidPermissionsStatus() {
  */
 export async function triggerAndroidPermissionAction(action) {
   if (!isAndroidPermissionsSupported()) return null;
+  if (action === 'nearbyDevices') {
+    await BodyBridge.requestScalePermission();
+    return getAndroidPermissionsStatus();
+  }
   if (action === 'activityRecognition') {
     if (Pedometer.isPedometerSupported()) {
       const res = await Pedometer.requestActivityPermission();

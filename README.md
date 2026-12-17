@@ -27,6 +27,13 @@ Daily step tracking: a weekly overview with daily and stretch goals, weekly pace
 daily step counting on Android (zero location permissions) with manual corrections, offline recovery, and phone
 transfer.
 
+### Body
+
+Weight and body composition, measured with a Bluetooth scale (SAMPO BF-Z2401BL) in the Android app or a browser with Web
+Bluetooth, or entered by hand: trends of more than 60 measurements, weight and body fat goals, a report that compares two
+readings with range bars and body maps, history with tags and notes, CSV export and import from Weighline. The module is
+self-contained and made to support more scales: see [docs/body.md](docs/body.md).
+
 ### Across the app
 
 - **Offline-first sync:** every client keeps its data in IndexedDB and queues changes while offline. Changes sync
@@ -40,8 +47,7 @@ transfer.
   snapshot backups (last 30 kept).
 - **Optional Bearer-token auth** on the API.
 
-Features that existed in earlier versions (workouts, work and focus, mood, habits, body measurements,
-gamification) are **not implemented** at the moment. Their former design is documented in
+Features that existed in earlier versions (workouts, work and focus, mood, habits, gamification) are **not implemented** at the moment. Their former design is documented in
 [docs/roadmap.md](docs/roadmap.md).
 
 ## Architecture
@@ -228,10 +234,10 @@ in the installed Chrome with `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.
 
 | Folder | What it tests | Runner |
 | --- | --- | --- |
-| `tests/unit/` | Pure logic: scoring and statistics, insights, assisted fill, reminders, activity, dates, charts, demo data. Also the client's module structure (no import cycles, layered imports) and its HTML rules (markup only through `html` and `setHtml()`). The server logger, and that `docs/openapi.yaml`, the README settings table and `.env.example` match the code | `node:test` |
+| `tests/unit/` | Pure logic: scoring and statistics, insights, assisted fill, reminders, activity, dates, charts, demo data, and the Body module (`body/`: scale packets, measurements, scores, import and export). Also the client's module structure (no import cycles, layered imports) and its HTML rules (markup only through `html` and `setHtml()`). The server logger, and that `docs/openapi.yaml`, the README settings table and `.env.example` match the code | `node:test` |
 | `tests/integration/` | Server, SQLite and HTTP: storage, schema and legacy migrations, routing (404, 405), housekeeping, request logging, sync, auth, SSE, imports, security headers, CORS, static files, body limits, backups | `node:test` |
 | `tests/client/` | The browser-side store (`public/js/db.js`, `sync.js`) against a real server, with IndexedDB from fake-indexeddb; the page title of every route; day headings, the `html` template and the shared HTML helpers of `public/js/ui/` | `node:test` |
-| `tests/e2e/` | The app in Chromium: every route, logging, guided fill, offline sync, two devices, export/import, theme, steps, sidebar, collapsible cards, bedtime stamp, Sleep statistics and expanded charts, past days, history search, objectives, Move overview, steps dialog, calendar and trends, goals, home, profile, settings and backend connection, CSV export, names and notes containing markup | Playwright |
+| `tests/e2e/` | The app in Chromium: every route, logging, guided fill, offline sync, two devices, export/import, theme, steps, sidebar, collapsible cards, bedtime stamp, Sleep statistics and expanded charts, past days, history search, objectives, Move overview, steps dialog, calendar and trends, goals, home, profile, settings and backend connection, CSV export, names and notes containing markup, Body with a simulated scale | Playwright |
 | `tools/tests/` | The spreadsheet importer, with synthetic workbooks | `unittest` |
 
 Shared helpers live in `tests/helpers/` (`startTestServer()` starts the app on a random port with its own temporary
@@ -258,7 +264,7 @@ src/server/            HTTP server, route table and router, config, logger, sync
   handlers/            One module per API area: health, sync, events, entries, settings, export/import
   storage/             SQLite: schema migrations, repository, backups, migrations from the Habit Tracker era
 public/                Web client (served as is, also packaged into the Android app)
-  css/                 Stylesheets: base (tokens, layout), components (ui/ widgets), pages (views/), sleep, move
+  css/                 Stylesheets: base (tokens, layout), components (ui/ widgets), pages (views/), sleep, move, body
   js/                  app.js (startup), IndexedDB store, sync engine, API client, charts, Android bridges
     startup/           Startup wiring split out of app.js: the Android app integration
     core/              Shared state, data helpers, dates, UI preferences and the hash router
@@ -267,6 +273,7 @@ public/                Web client (served as is, also packaged into the Android 
     categories/        Category registry (registry.js) plus one self-contained folder per category
       sleep/           The Sleep category definition and pages: dashboard, log, guided fill, stats, history, settings
       move/            The Move category definition and pages: overview, steps dialog, calendar and trends, goals
+      body/            The Body module: pages, model/ (pure logic) and scales/ (one folder per scale). See docs/body.md
     views/             The other pages: home, profile, data, and settings (hub, backend connection, Android)
   shared/              Pure domain logic and category metadata (categories.js) shared by client, server and tests
 tests/                 unit, integration, client (node:test) and e2e (Playwright) tests
@@ -275,7 +282,7 @@ scripts/               Demo data, version sync, release notes, database backup a
 mobile/                Capacitor Android project
   scripts/             Android build-and-install scripts (Windows)
 tools/                 Spreadsheet importer and its Python tests
-docs/                  Deployment guide, OpenAPI spec and roadmap (index: docs/README.md)
+docs/                  Deployment guide, OpenAPI spec, module guides and roadmap (index: docs/README.md)
 .github/               CI and deployment workflows, Dependabot, pull request and issue templates
 ```
 

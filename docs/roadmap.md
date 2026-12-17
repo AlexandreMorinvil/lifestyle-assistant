@@ -3,8 +3,8 @@
 The app was once cut down to **sleep tracking only** to keep it simple. This file lists everything that was
 removed, so it can be brought back later, one feature at a time.
 
-> **Status:** daily **steps** have since come back as the **Move** category (see section 1). Everything else
-> below is still *not implemented*.
+> **Status:** daily **steps** have since come back as the **Move** category (section 1), and **body measurements** as
+> the **Body** category (section 6). Everything else below is still *not implemented*.
 
 > **Full previous version:** git commit `3202ae9` ("Document passwordless sudoers rule for CI deploy") holds the
 > whole app with every feature below. Get any old file with
@@ -65,6 +65,11 @@ directly.
 - **Idea for later:** compare mood and energy with the previous night's sleep (see `compareBy` in `stats.js`).
 
 ### 6. Body measurements
+
+> **Restored:** weight and body composition are tracked in the **Body** category (see [body.md](body.md)), from a
+> Bluetooth scale or by hand, with trends, goals and a detailed report. It stores its own readings
+> (`bodyReading_<id>`) and does not read the old per-day fields below. Estimating the date a goal will be reached is not
+> back yet. The original design is kept below for reference.
 
 - **Fields:** `weight`, `bodyFat` (%), `bodyWater` (%), `muscle` (%), `bone`, `bmr` (kcal), `bmi`.
 - **Profile:** `heightCm` (used for automatic BMI), `weightUnit` (`lb` | `kg`).
