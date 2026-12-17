@@ -3,8 +3,10 @@
 // Without readings it keeps the same sections, with dashes and empty bars in place of the values.
 import { longDate, todayKey } from '../../core/dates.js';
 import { html, main, setHtml } from '../../core/dom.js';
+import { isCardOpen, setCardOpen } from '../../core/prefs.js';
 import { state } from '../../core/state.js';
 import { segmentedControl } from '../../ui/forms.js';
+import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
 import { openChartModal } from '../../ui/modal.js';
 import { progressBar } from '../../ui/progress.js';
@@ -23,6 +25,7 @@ import { RANGES, drawTrend, trendData } from './trend-chart.js';
 /** @import { BodySettings, Reading } from './types.js' */
 
 const EXPANDED_ID = 'body.trend';
+const TRENDS = 'body.overview.trends';
 const RECENT = 5;
 
 /** What the trend card shows, kept while the app is open. */
@@ -121,12 +124,13 @@ function trendCardHtml(all, settings, { data, lines }) {
   );
   const stat = (/** @type {string} */ name, /** @type {string} */ value) =>
     html`<div><span class="muted small">${name}</span><b>${value}</b></div>`;
-  return html`
-    <section class="card" id="body-trend">
-      <div class="card-head">
-        <h3>${ico('chart')} Trends</h3>
-        <button type="button" class="btn btn-sm" id="body-trend-expand">${ico('maximize')} Expand</button>
-      </div>
+  return collapsibleCard({
+    id: TRENDS,
+    cardId: 'body-trend',
+    label: 'Trends',
+    titleHtml: html`${ico('chart')} Trends`,
+    headExtraHtml: html`<button type="button" class="btn btn-sm" id="body-trend-expand">${ico('maximize')} Expand</button>`,
+    bodyHtml: html`
       <div class="body-trend-controls">
         <select id="body-metric" aria-label="Measurement">
           ${options.map((k) => {
@@ -145,7 +149,8 @@ function trendCardHtml(all, settings, { data, lines }) {
         ${stat('Change', summary.change === null ? '—' : fmtSigned(summary.change, digits))}
         ${unit ? html`<span class="muted small">in ${unit}</span>` : ''}
       </div>
-    </section>`;
+    `,
+  });
 }
 
 /**
@@ -153,9 +158,12 @@ function trendCardHtml(all, settings, { data, lines }) {
  * @param {BodySettings} settings
  */
 function recentHtml(all, settings) {
-  return html`
-    <section class="card">
-      <div class="card-head"><h3>${ico('history')} Recent readings</h3><a href="#/body/history">View all</a></div>
+  return collapsibleCard({
+    id: 'body.overview.recent',
+    label: 'Recent readings',
+    titleHtml: html`${ico('history')} Recent readings`,
+    headExtraHtml: html`<a href="#/body/history">View all</a>`,
+    bodyHtml: html`
       ${all.length ? '' : html`<p class="muted">No readings yet.</p>`}
       <div class="body-recent">${all.slice(0, RECENT).map(
         (r, i) => html`
@@ -164,8 +172,8 @@ function recentHtml(all, settings) {
           <strong>${fmtWeight(r.grams, settings)}</strong>
           ${changePill(r, all[i + 1], 'weight', settings)}
         </button>`,
-      )}</div>
-    </section>`;
+      )}</div>`,
+  });
 }
 
 /** @param {string} [arg] Metric to show, from the address. */
@@ -173,6 +181,8 @@ export function renderOverview(arg) {
   const wasShown = document.getElementById('body-trend') !== null;
   const metric = isMetric(arg) ? arg : 'weight';
   const metricChanged = metric !== view.metric;
+  const followMetric = isMetric(arg) && (!wasShown || metricChanged);
+  if (followMetric && !isCardOpen(TRENDS)) setCardOpen(TRENDS, true);
   view.metric = metric;
 
   const settings = bodySettings();
@@ -186,13 +196,25 @@ export function renderOverview(arg) {
     html`
     ${heroHtml(latest, previous, settings)}
     ${keyNumbersHtml(latest, previous, all, settings)}
-    <div class="body-columns">${trendCardHtml(all, settings, context)}${recentHtml(all, settings)}</div>`,
+    <div class="grid body-columns">${trendCardHtml(all, settings, context)}${recentHtml(all, settings)}</div>`,
   );
   bindActions(main, rerender);
 
   const draw = (/** @type {HTMLElement} */ el, /** @type {number} */ height) =>
     drawTrend(el, { data: context.data, metric, settings, height, lines: context.shown });
-  draw(/** @type {HTMLElement} */ (document.getElementById('body-trend-chart')), 260);
+  const drawInline = () => draw(/** @type {HTMLElement} */ (document.getElementById('body-trend-chart')), 260);
+  wireCollapsibles(main, { [TRENDS]: drawInline });
+  if (isCardOpen(TRENDS)) drawInline();
+
+  // Clicking the current metric again doesn't change the hash or trigger a route render.
+  const currentTile = main.querySelector(`a[data-kpi][href="${trendHref(metric)}"]`);
+  currentTile?.addEventListener('click', (event) => {
+    if (isCardOpen(TRENDS) || location.hash !== trendHref(metric)) return;
+    event.preventDefault();
+    setCardOpen(TRENDS, true);
+    rerender();
+    document.getElementById('body-trend')?.scrollIntoView({ block: 'nearest' });
+  });
 
   const setRange = (/** @type {string} */ range) => {
     view.range = range;
@@ -234,7 +256,7 @@ export function renderOverview(arg) {
   });
 
   // A link to a metric goes to its chart. The router scrolls to the top after rendering, so wait for that.
-  if (isMetric(arg) && (!wasShown || metricChanged)) {
+  if (followMetric) {
     requestAnimationFrame(() => document.getElementById('body-trend')?.scrollIntoView({ block: 'nearest' }));
   }
 }

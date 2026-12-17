@@ -2,6 +2,7 @@
 // Body report (#/body/report/<reading id>): one reading in depth, optionally compared with an older one.
 // Without readings it shows the same sections, empty.
 import { html, main, setHtml } from '../../core/dom.js';
+import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
 import { actionButtons, bindActions } from './actions.js';
 import { fmtMoment } from './format.js';
@@ -61,13 +62,27 @@ export function renderReport(arg) {
     ${rangesHtml(context)}
     ${segmentMapsHtml(context)}
     ${targetsHtml(context)}
-    ${reading?.note ? html`<section class="card"><h3>Note</h3><p>${reading.note}</p></section>` : ''}
-    <section class="card" data-testid="body-all-measurements">
-      <h3>All measurements</h3>
-      <p class="muted small">Choose one to see its trend.</p>
-      ${measurementList(reading, settings, { compareWith })}
-    </section>`,
+    ${
+      reading?.note
+        ? collapsibleCard({
+            id: 'body.report.note',
+            titleHtml: 'Note',
+            label: 'Note',
+            bodyHtml: html`<p>${reading.note}</p>`,
+          })
+        : ''
+    }
+    ${collapsibleCard({
+      id: 'body.report.measurements',
+      label: 'All measurements',
+      titleHtml: 'All measurements',
+      bodyHtml: html`<div data-testid="body-all-measurements">
+        <p class="muted small">Choose one to see its trend.</p>
+        ${measurementList(reading, settings, { compareWith })}
+      </div>`,
+    })}`,
   );
+  wireCollapsibles();
   bindActions(main, rerender);
 
   const readingSelect = /** @type {HTMLSelectElement} */ (document.getElementById('body-report-reading'));

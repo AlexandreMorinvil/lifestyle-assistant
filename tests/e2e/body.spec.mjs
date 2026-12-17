@@ -405,6 +405,38 @@ test('the empty Body summary has an edge-to-edge header and dated grid @smoke', 
   await expect(chart.locator('.axis').first()).toBeVisible();
 });
 
+test('Body cards remember their state and measurement links reveal Trends @smoke', async ({ page }) => {
+  await openRoute(page, 'body/overview');
+  const trends = page.locator('#body-trend');
+  await trends.getByRole('button', { name: 'Collapse Trends' }).click();
+  await expect(page.locator('#body-trend-chart')).toBeHidden();
+  await expect(page.locator('.body-recent')).toBeVisible();
+  await openRoute(page, 'body/history');
+  await page.getByRole('button', { name: 'Collapse Readings' }).click();
+  await expect(page.locator('#body-month')).toBeHidden();
+  await openRoute(page, 'body/report');
+  const measurements = page.getByTestId('body-all-measurements');
+  await expect(page.getByRole('button', { name: 'Expand All measurements' })).toBeVisible();
+  await expect(measurements).toBeHidden();
+  await page.getByRole('button', { name: 'Expand All measurements' }).click();
+  await page.getByRole('heading', { name: 'Muscle balance' }).click();
+  await expect(page.locator('[data-map=muscle]')).toBeHidden();
+  await expect(page.locator('[data-map=fat]')).toBeVisible();
+  await page.reload();
+  await expect(measurements).toBeVisible();
+  await measurements.locator('[data-metric=weight]').click();
+  await expect(page.locator('#body-trend-chart svg')).toBeVisible();
+  await trends.getByRole('button', { name: 'Collapse Trends' }).click();
+  await openRoute(page, 'body/overview');
+  await trends.getByRole('button', { name: 'Expand Trends' }).click();
+  await expect(page.locator('#body-trend-chart svg')).toBeVisible();
+  await page.locator('[data-kpi=bmi]').click();
+  await expect(page.locator('#body-metric')).toHaveValue('bmi');
+  await trends.getByRole('button', { name: 'Collapse Trends' }).click();
+  await page.locator('[data-kpi=bmi]').click();
+  await expect(page.locator('#body-trend-chart svg')).toBeVisible();
+});
+
 test('without readings, every page keeps its sections, empty', async ({ page, server }) => {
   await replaceEntries(server, {});
   await saveSettings(server, { goalGrams: 68_000, goalBodyFat: 13 });
@@ -455,6 +487,6 @@ test('without readings, every page keeps its sections, empty', async ({ page, se
   await expect(page.locator('[data-goal=weight]')).toContainText('2.00 kg to lose');
   await expect(page.locator('[data-goal=bodyFat]')).toContainText('Not in this reading');
   await expect(page.locator('.body-rail')).toHaveCount(8);
-  await expect(page.locator('.card.is-empty[data-map]')).toHaveCount(2);
+  await expect(page.locator('.body-map.is-empty[data-map]')).toHaveCount(2);
   await expect(page.locator('#body-report-edit')).toBeEnabled();
 });
