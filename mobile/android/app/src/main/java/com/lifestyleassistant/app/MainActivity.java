@@ -9,6 +9,7 @@ import android.view.View;
 import androidx.activity.EdgeToEdge;
 
 import com.getcapacitor.BridgeActivity;
+import com.lifestyleassistant.app.body.BodyPlugin;
 import com.lifestyleassistant.app.pedometer.PedometerAlarmScheduler;
 import com.lifestyleassistant.app.pedometer.PedometerPlugin;
 import com.lifestyleassistant.app.pedometer.PedometerPrefs;
@@ -21,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SleepReminderPlugin.class);
         registerPlugin(PedometerPlugin.class);
+        registerPlugin(BodyPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         SleepReminderScheduler.ensureNotificationChannels(this);

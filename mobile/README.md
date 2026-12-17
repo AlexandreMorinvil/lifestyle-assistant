@@ -120,7 +120,7 @@ The minimum device version is Android 8.0 (API 26). The Android sources live und
 
 | Component | Responsibility |
 | --- | --- |
-| MainActivity | Hosts the WebView, registers `SleepReminderPlugin` and `PedometerPlugin`, and forwards notification tap actions. |
+| MainActivity | Hosts the WebView, registers `SleepReminderPlugin`, `PedometerPlugin` and `BodyPlugin`, and forwards notification tap actions. |
 | SleepReminderPlugin | Receives the schedule, recent entries and connection settings. Reports permission and alarm status, runs test reminders and hands pending events to the WebView. |
 | SleepReminderStore | Keeps those settings, alarm times, logged nights, morning wakes and pending events in private SharedPreferences. |
 | ReminderTimes | Converts the local clocks from `public/shared/reminders.js` into alarm instants in the current time zone. Before noon the night key is yesterday. |
@@ -134,6 +134,9 @@ The minimum device version is Android 8.0 (API 26). The Android sources live und
 | `pedometer.PedometerPlugin` | Opt-in automatic daily step counting bridge (`com.lifestyleassistant.app.pedometer`): sensor capability detection, lifecycle controls, durable SQLite snapshot handoff, day-clear and epoch-transfer mirroring. |
 | `pedometer.StepTrackingService` | Health foreground service (`foregroundServiceType="health"`, zero location permissions) supporting hardware step counter (zero CPU WakeLock) and software accelerometer fallbacks, strictly gated on explicit user opt-in. |
 | `pedometer.PedometerDbHelper` | Local SQLite database (`pedometer.db`) storing hourly/minute buckets and durable pending-handoff snapshots until the WebView commits them to IndexedDB. |
+| `body.BodyPlugin` | Bridge of the Body category: starts and stops scale sessions, asks for the Bluetooth permission and saves exported files. Sessions end when the app leaves the foreground. |
+| `body.ScaleSession` | One Bluetooth session: finds the scale, connects, subscribes and passes its packets to the WebView. It never sends a command. |
+| `body.ScaleProfile` | What identifies a scale and what to listen to. Sent by the web client's scale driver, so a similar scale needs no Java (see [docs/body.md](../docs/body.md)). |
 
 The WebView resolves objectives, modes and lead times once, then sends four wall clocks on configuration or data
 changes. Wind-down and bedtime alarms skip logged nights. The bedtime alarm stays quiet when the screen is off.
@@ -151,8 +154,11 @@ occurrence. Guard windows include their start and exclude their end.
 - Foreground service and special-use foreground service permissions allow screen monitoring during the guard
   window. A logged morning wake stops monitoring.
 - Physical activity (`ACTIVITY_RECOGNITION`) and health foreground service (`FOREGROUND_SERVICE_HEALTH`) are used
-  only when the user explicitly opts in to automatic daily step counting in Move. Zero location permissions are
-  declared or requested.
+  only when the user explicitly opts in to automatic daily step counting in Move, which never uses location.
+- Nearby devices (`BLUETOOTH_SCAN`, declared `neverForLocation`, and `BLUETOOTH_CONNECT`) are asked the first time the
+  user measures with a Bluetooth scale in Body. Android 11 and older ask for location instead, because they require it
+  to find any Bluetooth device; those permissions are limited to these versions (`maxSdkVersion="30"`). The app never
+  reads the location.
 
 ### Sleep Guard writes and offline recovery
 
