@@ -42,6 +42,9 @@ data (`scripts/seed-demo.mjs`) also uses its model.
 - Both sync like the rest of the app, and are part of its JSON backups and server backups.
 - Weight is stored in grams. A reading keeps the height it was measured with, so a later change of height never
   changes old results.
+- Every reading can say which device it comes from. One measured over Bluetooth stores the id of its scale (`scale`);
+  for one typed in or imported, the person can enter a name (`device`). `deviceName()` in `scales/registry.js` gives the
+  name to show for both.
 - A measurement that is missing stays absent. It is never stored as zero.
 - The raw electrical values of the scale are used once to estimate the body composition, and are never stored.
 

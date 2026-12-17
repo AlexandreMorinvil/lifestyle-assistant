@@ -14,6 +14,7 @@ import {
   roundValues,
   series,
   summarize,
+  usedDevices,
   usedTags,
   validateReading,
   valueAt,
@@ -28,6 +29,8 @@ import {
 } from '../../../public/js/categories/body/model/scores.js';
 import { normalizeSettings, validateSettings } from '../../../public/js/categories/body/model/settings.js';
 import { trendLinesFor } from '../../../public/js/categories/body/model/trend-lines.js';
+import { provenance } from '../../../public/js/categories/body/provenance.js';
+import { deviceName } from '../../../public/js/categories/body/scales/registry.js';
 
 const kg = normalizeSettings({ weightUnit: 'kg', sex: 1 });
 /** @returns {import('../../../public/js/categories/body/types.js').Reading} */
@@ -44,7 +47,13 @@ const reading = (patch = {}) => ({
 });
 
 test('a reading survives being stored, without empty fields', () => {
-  const full = reading({ values: { bodyFat: 20.1 }, note: 'Hi', tags: ['Before bed'], scale: 'x' });
+  const full = reading({
+    values: { bodyFat: 20.1 },
+    note: 'Hi',
+    tags: ['Before bed'],
+    scale: 'x',
+    device: 'InBody 570',
+  });
   for (const r of [reading(), full]) {
     const stored = JSON.parse(JSON.stringify(encodeReading(r)));
     assert.equal(stored.id, undefined);
@@ -109,10 +118,28 @@ test('invalid readings are refused', () => {
     { tags: [1] },
     { tags: ['a'.repeat(33)] },
     { tags: Array.from({ length: 11 }, (_, i) => String(i)) },
+    { device: '' },
+    { device: ' InBody' },
+    { device: 'a'.repeat(61) },
     { model: { revision: 1 } },
     { display: { value: 'heavy', unit: 'kg' } },
   ])
     assert.throws(() => validateReading(/** @type {any} */ (reading(bad))), undefined, JSON.stringify(bad));
+});
+
+test('the device is the one typed in, or the scale that measured the reading', () => {
+  const measured = reading({ source: 'scale', scale: 'sampo-bf-z2401bl' });
+  const typed = reading({ device: 'InBody 570' });
+  assert.equal(deviceName(measured), 'SAMPO BF-Z2401BL');
+  assert.equal(deviceName(typed), 'InBody 570');
+  assert.equal(deviceName(reading()), null);
+  assert.match(provenance(measured), /^Weight measured with SAMPO BF-Z2401BL\./);
+  assert.match(provenance(typed), /^Measured with InBody 570\. Entered manually\./);
+  assert.match(provenance(reading()), /^Entered manually\./);
+  assert.deepEqual(usedDevices([measured, typed, reading({ device: 'Gym scale' }), typed]), [
+    'InBody 570',
+    'Gym scale',
+  ]);
 });
 
 test('units: pounds round-trip and only weight follows the unit', () => {

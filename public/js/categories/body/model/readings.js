@@ -15,6 +15,7 @@ const SOURCES = ['scale', 'manual', 'report'];
 export const MAX_TAGS = 10;
 export const MAX_TAG_LENGTH = 32;
 export const MAX_NOTE_LENGTH = 500;
+export const MAX_DEVICE_LENGTH = 60;
 
 /**
  * The entry field that stores a reading.
@@ -107,15 +108,21 @@ export const readingsFrom = (entries) =>
     ),
   );
 
+/**
+ * One line of text without spaces around it.
+ * @param {unknown} text
+ * @param {number} maxLength
+ */
+const validLabel = (text, maxLength) =>
+  typeof text === 'string' && text !== '' && text.trim() === text && text.length <= maxLength && !/\p{Cc}/u.test(text);
+
 /** @param {unknown} tags */
 function validTags(tags) {
   return (
     Array.isArray(tags) &&
     tags.length <= MAX_TAGS &&
     new Set(tags).size === tags.length &&
-    tags.every(
-      (t) => typeof t === 'string' && t !== '' && t.trim() === t && t.length <= MAX_TAG_LENGTH && !/\p{Cc}/u.test(t),
-    )
+    tags.every((t) => validLabel(t, MAX_TAG_LENGTH))
   );
 }
 
@@ -149,6 +156,7 @@ export function validateReading(r, { allowUnknownValues = false } = {}) {
     typeof r.note === 'string' &&
     r.note.length <= MAX_NOTE_LENGTH &&
     validTags(r.tags) &&
+    (r.device === undefined || validLabel(r.device, MAX_DEVICE_LENGTH)) &&
     (r.model === undefined || validModel(r.model)) &&
     (r.display === undefined || validDisplay(r.display)) &&
     Boolean(r.values) &&
@@ -227,3 +235,9 @@ export function summarize(points) {
  * @param {readonly Reading[]} readings
  */
 export const usedTags = (readings) => [...new Set(readings.flatMap((r) => r.tags))];
+
+/**
+ * Every device typed in, most recently used first.
+ * @param {readonly Reading[]} readings
+ */
+export const usedDevices = (readings) => [...new Set(readings.flatMap((r) => r.device ?? []))];

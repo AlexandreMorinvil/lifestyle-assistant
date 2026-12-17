@@ -6,7 +6,7 @@ import { state } from '../../core/state.js';
 import { ico } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
 import { closeDialog, openDialog } from './dialog.js';
-import { detailsFields, numberField, readDetails } from './fields.js';
+import { detailsFields, deviceField, numberField, readDetails, readDevice } from './fields.js';
 import { saveTextFile } from './files.js';
 import { fmt, fmtMoment } from './format.js';
 import { measurementList } from './measurements.js';
@@ -182,13 +182,14 @@ function reviewImport(file) {
       }
       ${
         file.kind === 'report' && first
-          ? html`<p class="muted">${fmtMoment(first.at)} · ${first.heightCm} cm. The values come from the file and are not verified.</p>${measurementList(first, settings, { links: false })}`
+          ? html`<p class="muted">${fmtMoment(first.at)} · ${first.heightCm} cm. The values come from the file and are not verified.</p>${deviceField(readings())}${measurementList(first, settings, { links: false })}`
           : ''
       }`,
     submitLabel: 'Import',
     onSubmit: async (form) => {
-      const useDetails = new FormData(form).has('details');
-      await saveImported(found);
+      const data = new FormData(form);
+      const useDetails = data.has('details');
+      await saveImported(found.map((r) => ({ ...r, ...readDevice(data) })));
       if (useDetails) await saveBodySettings(file.settings);
       closeDialog();
       toast(`Imported ${countLabel(found.length)}`);

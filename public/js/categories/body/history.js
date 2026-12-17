@@ -47,7 +47,7 @@ export function renderHistory() {
         found.length
           ? html`
       <div class="body-rows">
-        <div class="body-row is-head" aria-hidden="true"><span>Date</span><span>Weight</span><span>Body fat</span><span>BMI</span><span>Source</span></div>
+        <div class="body-row is-head" aria-hidden="true"><span>Date</span><span>Weight</span><span>Body fat</span><span>BMI</span><span>Device</span></div>
         ${found.slice(start, start + PAGE_SIZE).map(
           (r) => html`
         <button type="button" class="body-row" data-reading="${r.id}">

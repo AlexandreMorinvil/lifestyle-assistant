@@ -253,6 +253,75 @@ test('readings can be added, edited, moved to another day and deleted by hand', 
   expect((await server.entry('2026-06-29')).steps).toBeGreaterThan(0);
 });
 
+test('the device is typed in by hand, suggested the next time, and fixed for a Bluetooth reading', async ({
+  page,
+  server,
+}) => {
+  await openRoute(page, 'body/history');
+  const d = dialog(page);
+  const rows = page.locator('button.body-row');
+  await expect(rows.first()).toContainText('SAMPO BF-Z2401BL');
+  await page.locator('[data-body-add]').click();
+  await d.locator('[name=weight]').fill('70.2');
+  await d.locator('[name=device]').fill(' InBody  570 ');
+  await d.getByRole('button', { name: 'Save reading' }).click();
+  await expect(rows.first()).toContainText('InBody 570');
+  await expect.poll(() => serverReadings(server, TODAY)).toMatchObject([{ source: 'manual', device: 'InBody 570' }]);
+
+  // Phones show the device too.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(rows.first().getByText('InBody 570')).toBeVisible();
+
+  await rows.first().click();
+  await expect(d).toContainText('Measured with InBody 570. Entered manually.');
+  await d.locator('[data-edit]').click();
+  await expect(d.locator('[name=device]')).toHaveValue('InBody 570');
+  await expect(d.locator('#body-devices option')).toHaveCount(2);
+  await d.locator('[name=device]').fill('');
+  await d.getByRole('button', { name: 'Save changes' }).click();
+  await expect(rows.first()).toContainText('Manual');
+  await expect.poll(async () => 'device' in (await serverReadings(server, TODAY))[0]).toBe(false);
+});
+
+test('a weight-only reading of the scale keeps its scale when it is edited', async ({ page, server }) => {
+  const reading = {
+    at: Date.UTC(2026, 5, 30, 18),
+    grams: 70_000,
+    heightCm: 175,
+    source: 'scale',
+    scale: 'sampo-bf-z2401bl',
+    values: {},
+  };
+  const res = await fetch(`${server.baseURL}/api/v1/entries/${TODAY}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { bodyReading_w: reading }, clientUpdatedAt: '2026-06-30T19:00:00.000Z' }),
+  });
+  expect(res.ok).toBe(true);
+  await openRoute(page, 'body/history');
+  await page.locator('button.body-row').first().click();
+  const d = dialog(page);
+  await d.locator('[data-edit]').click();
+  await expect(d.locator('[name=device]')).toHaveValue('SAMPO BF-Z2401BL');
+  await expect(d.locator('[name=device]')).toHaveAttribute('readonly', '');
+  await d.locator('[name=note]').fill('Evening');
+  await d.getByRole('button', { name: 'Save changes' }).click();
+  await expect.poll(() => serverReadings(server, TODAY)).toEqual([{ ...reading, note: 'Evening' }]);
+});
+
+test('an imported body report can say which device made it', async ({ page, server }, info) => {
+  await openRoute(page, 'settings/body');
+  const file = info.outputPath('report.json');
+  const report = { kg: 70, cm: 175, measuredAt: '2025-01-01T08:00:00Z', bodyInfo: { bhBodyFatRate: 15 } };
+  fs.writeFileSync(file, JSON.stringify(report));
+  await page.locator('#body-import').setInputFiles(file);
+  await dialog(page).locator('[name=device]').fill('InBody 570');
+  await dialog(page).getByRole('button', { name: 'Import' }).click();
+  await expect
+    .poll(() => serverReadings(server, '2025-01-01'))
+    .toMatchObject([{ source: 'report', device: 'InBody 570' }]);
+});
+
 test('values measured by the scale cannot be edited, only the note and tags', async ({ page, server }) => {
   await openRoute(page, 'body/report');
   await page.locator('#body-report-edit').click();

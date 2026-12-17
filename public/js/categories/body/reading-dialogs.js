@@ -4,7 +4,7 @@ import { html } from '../../core/dom.js';
 import { ico } from '../../ui/icons.js';
 import { toast } from '../../ui/toast.js';
 import { closeDialog, openDialog } from './dialog.js';
-import { bindTagPicker, numberField, readTags, tagPicker } from './fields.js';
+import { bindTagPicker, deviceField, numberField, readDevice, readTags, tagPicker } from './fields.js';
 import { fmt, fmtMoment, fmtWeight, tagsHtml } from './format.js';
 import { measurementList } from './measurements.js';
 import { SECTIONS, VALUE_METRICS, fromGrams, toGrams } from './model/metrics.js';
@@ -122,6 +122,7 @@ function openReadingForm(reading, onChange) {
         <label>Date and time
           <input type="datetime-local" name="at" value="${shownTime}" max="${localInputValue(Date.now())}" required>
         </label>
+        ${deviceField(readings(), reading)}
       </div>
       ${tagPicker(readings(), reading?.tags)}
       ${noteField(reading?.note ?? '')}
@@ -163,7 +164,7 @@ function openReadingForm(reading, onChange) {
         heightCm: Number(field('heightCm')) || null,
         source: sameWeight ? reading.source : 'manual',
         ...(sameWeight && reading.display ? { display: reading.display } : {}),
-        ...(sameWeight && reading.scale ? { scale: reading.scale } : {}),
+        ...(sameWeight && reading.scale ? { scale: reading.scale } : readDevice(data)),
         values: { ...Object.fromEntries(hidden), ...values },
         note: field('note'),
         tags: readTags(f),

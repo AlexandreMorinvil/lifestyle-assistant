@@ -36,6 +36,9 @@ All notable changes to this project are listed here. The format follows
   and older: location, which they require to find any Bluetooth device).
 - Body pages show all of their sections before there is any data, with dashes and empty bars where the values will be,
   and a message in place of empty lists. The report does the same for what a reading lacks, such as body composition after a weight-only reading.
+- Body readings say which device they come from: filled in by itself for a Bluetooth scale, and an optional Device field
+  for readings entered by hand or imported from a body report. It shows in the history, the reading details, the report
+  and the CSV export.
 - Categories can store several records per day, one field each (`fieldPrefixes`), so records from different devices merge.
 
 ### Changed
