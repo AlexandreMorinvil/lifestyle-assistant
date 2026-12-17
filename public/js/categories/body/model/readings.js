@@ -163,13 +163,14 @@ export function validateReading(r, { allowUnknownValues = false } = {}) {
 export const bmiOf = ({ grams, heightCm }) => (heightCm ? (grams * 10) / heightCm ** 2 : null);
 
 /**
- * The value of a metric in a reading, stored or computed, or null when the reading does not have it.
- * @param {Reading} reading
+ * The value of a metric in a reading, stored or computed, or null when the reading does not have it or is missing.
+ * @param {Reading | null | undefined} reading
  * @param {string} key
  * @param {Pick<BodySettings, 'weightUnit' | 'sex'>} settings
  * @returns {number | null}
  */
 export function valueAt(reading, key, settings) {
+  if (!reading) return null;
   if (key === 'weight') return fromGrams(reading.grams, settings.weightUnit);
   if (key === 'bmi') return bmiOf(reading);
   if (key === 'recomp') return recompDetails(reading, settings.sex)?.score ?? null;

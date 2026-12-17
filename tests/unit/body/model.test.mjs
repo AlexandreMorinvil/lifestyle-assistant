@@ -153,6 +153,7 @@ test('recomp score, zones and goals for a known body composition', () => {
   const ffmi = Number(valueAt(before, 'ffmi', kg));
   assert.ok(Math.abs(fmi + ffmi - Number(valueAt(before, 'bmi', kg))) < 1e-9);
   assert.equal(valueAt(before, 'recomp', { ...kg, sex: null }), null);
+  assert.equal(valueAt(null, 'weight', kg), null);
   assert.equal(zoneFor('fmi', fmi, null), null);
   assert.equal(recompDetails(before, 1)?.score, 54);
   assert.equal(zoneFor('fmi', fmi, 1)?.label, 'Soft');

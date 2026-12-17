@@ -44,20 +44,27 @@ export const fmtWeight = (grams, { weightUnit }, digits = 2) =>
   `${fmt(fromGrams(grams, weightUnit), digits)} ${weightUnit}`;
 
 /**
- * The value of a metric with its unit in small text.
- * @param {Reading} reading
+ * A number, or a faint dash in its place when it is missing.
+ * @param {number | null | undefined} x
+ * @param {number} [digits]
+ */
+export const numberHtml = (x, digits) => (x == null ? html`<span class="body-none">—</span>` : html`${fmt(x, digits)}`);
+
+/**
+ * The value of a metric with its unit in small text. Without a value or a reading, a dash with the unit.
+ * @param {Reading | null | undefined} reading
  * @param {string} key
  * @param {BodySettings} settings
  */
 export function valueHtml(reading, key, settings) {
   const unit = metricUnit(key, settings);
-  return html`${fmt(valueAt(reading, key, settings), METRICS[key].digits)}${unit ? html` <small>${unit}</small>` : ''}`;
+  return html`${numberHtml(valueAt(reading, key, settings), METRICS[key].digits)}${unit ? html` <small>${unit}</small>` : ''}`;
 }
 
 /**
  * The change of a metric since an older reading, as text. Percentages change by percentage points (pp). Empty when
  * either reading lacks the value, and for codes.
- * @param {Reading} reading
+ * @param {Reading | null | undefined} reading
  * @param {Reading | null | undefined} previous
  * @param {string} key
  * @param {BodySettings} settings

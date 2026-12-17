@@ -22,6 +22,16 @@ async function saveSettings(server, body) {
   expect(res.ok).toBe(true);
 }
 
+/** Replaces every entry on the server. */
+async function replaceEntries(server, entries) {
+  const res = await fetch(`${server.baseURL}/api/v1/import`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'replace', document: { entries } }),
+  });
+  expect(res.ok).toBe(true);
+}
+
 /** Installs a fake Android plugin, driven from the test with `scale.state()`, `scale.weight()` and `scale.result()`. */
 async function installNativeScale(page) {
   await page.addInitScript(
@@ -380,4 +390,58 @@ test('a reading from another device appears without a reload', async ({ page, op
   await dialog(other).locator('[name=weight]').fill('69.9');
   await dialog(other).getByRole('button', { name: 'Save reading' }).click();
   await expect(page.getByTestId('body-latest-weight')).toHaveText('69.90 kg', { timeout: 10_000 });
+});
+
+test('without readings, every page keeps its sections, empty', async ({ page, server }) => {
+  await replaceEntries(server, {});
+  await saveSettings(server, { goalGrams: 68_000, goalBodyFat: 13 });
+  await openRoute(page, 'body/overview');
+  const view = page.locator('main');
+  await expect(page.getByTestId('body-latest-weight')).toHaveText('— kg');
+  await expect(view).toContainText('No readings yet. Step on your scale, or add one by hand.');
+  await expect(page.locator('[data-kpi]')).toHaveCount(4);
+  await expect(page.locator('[data-kpi=bodyFat]')).toContainText('No readings yet');
+  await expect(page.locator('[data-kpi=goal]')).toContainText('68.00 kg');
+  await expect(page.locator('.body-recent .is-placeholder')).toHaveCount(5);
+  const chart = page.locator('#body-trend-chart');
+  await expect(chart.locator('.chart-empty')).toHaveText('No data for this period yet');
+  await expect(chart.locator('.gridline')).toHaveCount(6);
+  // The controls work without data too.
+  await page.locator('#body-trend [data-r="all"]').click();
+  await page.locator('#body-metric').selectOption('bodyFat');
+  await expect(page).toHaveURL(/#\/body\/overview\/bodyFat$/);
+  await page.locator('#body-trend-expand').click();
+  await expect(page.locator('#chart-modal-canvas .chart-empty')).toBeAttached();
+  await page.keyboard.press('Escape');
+
+  await openRoute(page, 'body/history');
+  await expect(page.getByTestId('body-history-count')).toHaveText('0 readings');
+  await expect(page.locator('.body-row.is-head')).toBeVisible();
+  await expect(page.locator('.body-row.is-placeholder')).toHaveCount(6);
+
+  await openRoute(page, 'body/report');
+  await expect(page.locator('#body-report-reading')).toBeDisabled();
+  await expect(page.locator('#body-report-edit')).toBeDisabled();
+  await expect(page.locator('.body-highlight')).toHaveCount(2);
+  await expect(page.locator('[data-goal]')).toHaveCount(2);
+  await expect(page.locator('[data-goal=weight]')).toContainText('No readings yet');
+  await expect(page.locator('.body-rail')).toHaveCount(8);
+  await expect(page.locator('.body-rail > span')).toHaveCount(0);
+  await expect(page.locator('.body-map .body-region')).toHaveCount(10);
+  await expect(view.getByRole('heading', { name: 'Reported targets' }).first()).toBeVisible();
+  // The same measurements as a full result of the scale, and the ones it does not give.
+  expect(await page.getByTestId('body-all-measurements').locator('[data-metric]').count()).toBeGreaterThan(64);
+  expect(await view.textContent()).not.toMatch(/NaN|undefined|null/);
+
+  // The first reading fills the report in, and what it lacks stays empty.
+  await page.locator('[data-body-add]').click();
+  await dialog(page).locator('[name=weight]').fill('70');
+  await dialog(page).getByRole('button', { name: 'Save reading' }).click();
+  await expect(page.locator('.body-highlight[data-tone=weight]')).toContainText('70.00 kg');
+  await expect(page.locator('.body-highlight[data-tone=bodyFat]')).toContainText('Not in this reading');
+  await expect(page.locator('[data-goal=weight]')).toContainText('2.00 kg to lose');
+  await expect(page.locator('[data-goal=bodyFat]')).toContainText('Not in this reading');
+  await expect(page.locator('.body-rail')).toHaveCount(8);
+  await expect(page.locator('.card.is-empty[data-map]')).toHaveCount(2);
+  await expect(page.locator('#body-report-edit')).toBeEnabled();
 });

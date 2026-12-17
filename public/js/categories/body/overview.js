@@ -1,5 +1,6 @@
 // @ts-check
 // Body overview (#/body/overview/<metric>): latest weight, key numbers, the trend of any metric and recent readings.
+// Without readings it keeps the same sections, with dashes and empty bars in place of the values.
 import { longDate, todayKey } from '../../core/dates.js';
 import { html, main, setHtml } from '../../core/dom.js';
 import { state } from '../../core/state.js';
@@ -8,9 +9,10 @@ import { ico } from '../../ui/icons.js';
 import { openChartModal } from '../../ui/modal.js';
 import { progressBar } from '../../ui/progress.js';
 import { actionButtons, bindActions } from './actions.js';
-import { changePill, changeText, fmt, fmtDay, fmtSigned, fmtTime, fmtWeight, valueHtml } from './format.js';
+import { changePill, changeText, fmt, fmtDay, fmtSigned, fmtTime, fmtWeight, numberHtml, valueHtml } from './format.js';
 import { stance } from './illustrations.js';
 import { trendHref } from './measurements.js';
+import { placeholderRows } from './placeholders.js';
 import { METRICS, isMetric, metricUnit } from './model/metrics.js';
 import { summarize, valueAt } from './model/readings.js';
 import { weightGoal } from './model/scores.js';
@@ -44,13 +46,12 @@ function heroHtml(latest, previous, settings) {
       <div>
         <h1>Body</h1>
         <p class="muted">${longDate(todayKey())}</p>
-        ${
-          latest
-            ? html`
         <p class="body-hero-weight" data-testid="body-latest-weight">${valueHtml(latest, 'weight', settings)}</p>
-        <p class="muted">${fmtDay(latest.at)} · ${fmtTime(latest.at)}${change ? ` · ${change} since the reading before` : ''}</p>`
-            : html`<p class="body-hero-empty">No readings yet. Step on your scale, or add one by hand.</p>`
-        }
+        <p class="muted">${
+          latest
+            ? `${fmtDay(latest.at)} · ${fmtTime(latest.at)}${change ? ` · ${change} since the reading before` : ''}`
+            : 'No readings yet. Step on your scale, or add one by hand.'
+        }</p>
         ${actionButtons({ ghost: true })}
       </div>
       ${stance('body-hero')}
@@ -58,7 +59,7 @@ function heroHtml(latest, previous, settings) {
 }
 
 /**
- * @param {Reading} latest
+ * @param {Reading | undefined} latest
  * @param {Reading | undefined} previous
  * @param {readonly Reading[]} all
  * @param {BodySettings} settings
@@ -70,10 +71,17 @@ function keyNumbersHtml(latest, previous, all, settings) {
       <a class="card body-kpi" href="${trendHref(key)}" data-kpi="${key}">
         <span class="muted">${ico(icon)} ${METRICS[key].label}</span>
         <strong>${valueHtml(latest, key, settings)}</strong>
-        ${known ? changePill(latest, previous, key, settings) || html`<small class="muted">Latest reading</small>` : html`<small class="muted">${missing}</small>`}
+        ${known ? changePill(latest, previous, key, settings) || html`<small class="muted">Latest reading</small>` : html`<small class="muted">${latest ? missing : 'No readings yet'}</small>`}
       </a>`;
   };
-  const goal = weightGoal(all, latest, settings);
+  const { goalGrams } = settings;
+  const goal = latest ? weightGoal(all, latest, settings) : null;
+  let goalText = goalGrams == null ? 'Set a goal' : 'No readings yet';
+  if (goal) {
+    goalText = goal.reached
+      ? 'Goal reached'
+      : `${fmtWeight(Math.abs(goal.leftGrams), settings)} to ${goal.leftGrams > 0 ? 'lose' : 'gain'}`;
+  }
   return html`
     <section class="grid cards4">
       ${card('bodyFat', 'droplet', 'Not in the latest reading')}
@@ -81,12 +89,9 @@ function keyNumbersHtml(latest, previous, all, settings) {
       ${card('recomp', 'activity', 'Needs your sex, height and body fat')}
       <a class="card body-kpi" href="#/settings/body" data-kpi="goal">
         <span class="muted">${ico('target')} Goal weight</span>
-        <strong>${goal ? fmtWeight(goal.goalGrams, settings) : '—'}</strong>
-        ${
-          goal
-            ? html`${progressBar((goal.percent ?? 0) / 100)}<small class="muted">${goal.reached ? 'Goal reached' : `${fmtWeight(Math.abs(goal.leftGrams), settings)} to ${goal.leftGrams > 0 ? 'lose' : 'gain'}`}</small>`
-            : html`<small class="muted">Set a goal</small>`
-        }
+        <strong>${goalGrams == null ? numberHtml(null) : fmtWeight(goalGrams, settings)}</strong>
+        ${progressBar((goal?.percent ?? 0) / 100)}
+        <small class="muted">${goalText}</small>
       </a>
     </section>`;
 }
@@ -152,7 +157,8 @@ function recentHtml(all, settings) {
   return html`
     <section class="card">
       <div class="card-head"><h3>${ico('history')} Recent readings</h3><a href="#/body/history">View all</a></div>
-      <div class="body-recent">${all.slice(0, RECENT).map(
+      ${all.length ? '' : html`<p class="muted small">Your latest readings will be listed here.</p>`}
+      <div class="body-recent">${all.length ? '' : placeholderRows(RECENT, 3)}${all.slice(0, RECENT).map(
         (r, i) => html`
         <button type="button" data-reading="${r.id}">
           <span>${fmtDay(r.at)}<small class="muted">${fmtTime(r.at)}</small></span>
@@ -180,11 +186,10 @@ export function renderOverview(arg) {
     main,
     html`
     ${heroHtml(latest, previous, settings)}
-    ${latest ? keyNumbersHtml(latest, previous, all, settings) : ''}
-    ${latest ? html`<div class="body-columns">${trendCardHtml(all, settings, context)}${recentHtml(all, settings)}</div>` : ''}`,
+    ${keyNumbersHtml(latest, previous, all, settings)}
+    <div class="body-columns">${trendCardHtml(all, settings, context)}${recentHtml(all, settings)}</div>`,
   );
   bindActions(main, rerender);
-  if (!latest) return;
 
   const draw = (/** @type {HTMLElement} */ el, /** @type {number} */ height) =>
     drawTrend(el, { data: context.data, metric, settings, height, lines: context.shown });

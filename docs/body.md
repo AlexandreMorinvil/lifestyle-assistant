@@ -45,6 +45,12 @@ data (`scripts/seed-demo.mjs`) also uses its model.
 - A measurement that is missing stays absent. It is never stored as zero.
 - The raw electrical values of the scale are used once to estimate the body composition, and are never stored.
 
+## Pages without data
+
+Every section is drawn by the same code with or without readings, so an empty page has the shape it will have later.
+`valueAt()` and `valueHtml()` accept a missing reading and give a dash, and `placeholders.js` draws the grey rows of
+empty lists. A new section should do the same instead of hiding itself, and must never show made-up values.
+
 ## Adding a scale
 
 1. Create `scales/<id>/index.js` that exports a `ScaleDriver`:

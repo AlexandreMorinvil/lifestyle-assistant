@@ -61,6 +61,19 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* A missing value, and the rows that keep the place of a list. They do not move, so nothing seems to be loading. */
+.body-none {
+  opacity: 0.45;
+}
+.is-placeholder i {
+  display: block;
+  width: 70%;
+  max-width: 110px;
+  height: 10px;
+  margin: 7px 0;
+  border-radius: 99px;
+  background: var(--border);
+}
 .body-tags {
   display: flex;
   flex-wrap: wrap;
@@ -100,6 +113,7 @@
   margin-bottom: 14px;
 }
 .body-pager .btn:disabled,
+.body-report-tools .btn:disabled,
 #body-export:disabled {
   opacity: 0.45;
   cursor: default;
@@ -132,9 +146,6 @@
   font-size: 1.2rem;
   font-weight: 600;
   opacity: 0.85;
-}
-.hero-body .body-hero-empty {
-  margin: 14px 0 0;
 }
 .hero-body .row {
   margin-top: 16px;
@@ -225,7 +236,7 @@
   display: flex;
   flex-direction: column;
 }
-.body-recent button,
+.body-recent > *,
 .body-row {
   align-items: center;
   border: 0;
@@ -236,14 +247,20 @@
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
-.body-recent button {
+.body-recent > * {
   display: grid;
   grid-template-columns: 1fr auto minmax(76px, auto);
   gap: 10px;
   padding: 10px 4px;
+}
+.body-recent button {
   cursor: pointer;
 }
-.body-recent button:last-child,
+.body-recent .is-placeholder {
+  grid-template-columns: 1fr 64px 76px;
+  min-height: 61px;
+}
+.body-recent > :last-child,
 .body-row:last-child {
   border-bottom: 0;
 }
@@ -587,9 +604,6 @@ main > .body-section {
   min-height: 190px;
   padding: 18px;
 }
-.body-identity h2 {
-  margin: 0 0 4px;
-}
 .body-identity a {
   display: flex;
   flex-direction: column;
@@ -635,6 +649,10 @@ main > .body-section {
   stroke-width: 2.5;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+.body-spark.is-placeholder .is-line {
+  stroke: var(--border);
+  stroke-dasharray: 5 5;
 }
 .body-goals {
   display: grid;
@@ -732,6 +750,9 @@ main > .body-section {
 .body-zones .is-current {
   color: var(--text);
   font-weight: 700;
+}
+.card.is-empty {
+  --tone: var(--muted);
 }
 .body-map {
   position: relative;

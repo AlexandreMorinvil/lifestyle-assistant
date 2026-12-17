@@ -78,6 +78,7 @@ const shortDate = (k) => fromKey(k).toLocaleDateString(undefined, { month: 'shor
  * @param {number} [options.height]
  * @param {boolean} [options.invert] Smaller values at the top (for times of day).
  * @param {boolean} [options.stacked]
+ * @param {boolean} [options.emptyFrame] Without data, still draw the grid and the dates around the message.
  */
 export function timeChart(
   container,
@@ -92,6 +93,7 @@ export function timeChart(
     height = 220,
     invert = false,
     stacked = false,
+    emptyFrame = false,
   },
 ) {
   container.replaceChildren();
@@ -101,6 +103,18 @@ export function timeChart(
   const W = width - pad.l - pad.r;
   const H = height - pad.t - pad.b;
   const svg = el('svg', { viewBox: `0 0 ${width} ${height}`, width: '100%', height, class: 'chart' }, container);
+
+  const n = keys.length;
+  const band = W / n;
+  const xAt = (i) => pad.l + band * (i + 0.5);
+  const drawDates = () => {
+    const labelEvery = Math.ceil(n / Math.max(2, Math.floor(W / 70)));
+    keys.forEach((k, i) => {
+      if (i % labelEvery === 0)
+        el('text', { x: xAt(i), y: height - 8, 'text-anchor': 'middle', class: 'axis' }, svg).textContent =
+          shortDate(k);
+    });
+  };
 
   const all = [];
   const stackTotals = keys.map(() => 0);
@@ -115,6 +129,14 @@ export function timeChart(
   }
   refs.forEach((r) => r.y != null && all.push(r.y));
   if (all.length === refs.filter((r) => r.y != null).length) {
+    if (emptyFrame) {
+      // An odd number of gaps leaves the middle free for the message.
+      for (let i = 0; i <= 5; i++) {
+        const y = pad.t + (H * i) / 5;
+        el('line', { x1: pad.l, x2: width - pad.r, y1: y, y2: y, class: 'gridline' }, svg);
+      }
+      drawDates();
+    }
     el('text', { x: width / 2, y: height / 2, 'text-anchor': 'middle', class: 'chart-empty' }, svg).textContent =
       'No data for this period yet';
     return;
@@ -129,9 +151,6 @@ export function timeChart(
   if (yMin == null) lo -= margin;
   if (yMax == null) hi += margin;
 
-  const n = keys.length;
-  const band = W / n;
-  const xAt = (i) => pad.l + band * (i + 0.5);
   const yAt = (v) => {
     const t = (v - lo) / (hi - lo);
     return pad.t + (invert ? t : 1 - t) * H;
@@ -143,11 +162,7 @@ export function timeChart(
     el('line', { x1: pad.l, x2: width - pad.r, y1: y, y2: y, class: 'gridline' }, svg);
     el('text', { x: pad.l - 6, y: y + 4, 'text-anchor': 'end', class: 'axis' }, svg).textContent = yFormat(t);
   }
-  const labelEvery = Math.ceil(n / Math.max(2, Math.floor(W / 70)));
-  keys.forEach((k, i) => {
-    if (i % labelEvery === 0)
-      el('text', { x: xAt(i), y: height - 8, 'text-anchor': 'middle', class: 'axis' }, svg).textContent = shortDate(k);
-  });
+  drawDates();
 
   for (const r of refs) {
     if (r.y == null) continue;
