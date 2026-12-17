@@ -5,6 +5,9 @@ import globals from 'globals';
 export default [
   {
     ignores: [
+      'public/training/**',
+      'modules/training/dist/**',
+      'modules/training/node_modules/**',
       'mobile/android/**',
       'mobile/node_modules/**',
       'node_modules/**',

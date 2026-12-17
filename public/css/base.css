@@ -103,6 +103,17 @@
   --accent-muted: #b54550;
   --accent-soft: #2e191d;
 }
+:root {
+  --training-accent: #a12760;
+  --cat-training-bg: linear-gradient(135deg, #691c49, #a12760 58%, #bf4770);
+}
+[data-theme='dark'] {
+  --training-accent: #ff91bb;
+  --cat-training-bg: linear-gradient(135deg, #431730, #722349 58%, #982d59);
+}
+[data-category='training'] {
+  --accent-soft: color-mix(in srgb, var(--training-accent) 11%, var(--card));
+}
 /* element defaults and utilities */
 * {
   box-sizing: border-box;

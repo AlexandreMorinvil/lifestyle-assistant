@@ -4,6 +4,7 @@ import { html, raw } from '../core/dom.js';
 
 /** SVG markup of each icon: trusted, written here. @type {Record<string, string>} */
 export const ICONS = {
+  dumbbell: '<path d="M2 10v4m3-8v12m3-10v8m8-8v8m3-10v12m3-8v4M2 12h3m3 0h8m3 0h3"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
   bed: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
   sunrise:

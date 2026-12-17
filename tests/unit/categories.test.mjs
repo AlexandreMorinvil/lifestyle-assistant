@@ -28,8 +28,10 @@ test('every shared category has a unique slug id and valid camelCase field names
     assert.ok(!ids.has(cat.id), `duplicate category id '${cat.id}'`);
     ids.add(cat.id);
     assert.ok(
-      cat.fields.length + (cat.fieldPrefixes?.length ?? 0) > 0,
-      `category '${cat.id}' must own at least one field or field prefix`,
+      cat.separateRecords
+        ? cat.fields.length === 0 && categoryManagedFields(cat.id) === null
+        : cat.fields.length + (cat.fieldPrefixes?.length ?? 0) > 0,
+      `category '${cat.id}' must declare either separate records or daily fields`,
     );
     const own = new Set();
     for (const f of [...cat.fields, ...cat.legacyFields]) {

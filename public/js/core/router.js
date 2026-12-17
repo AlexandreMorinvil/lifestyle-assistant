@@ -249,7 +249,7 @@ function syncCategoryNav(cat, activeView) {
     }
     setHtml(
       nav,
-      html`${tabs.map((t) => html`<a href="${t.href}" data-view="${t.view}">${ico(t.icon)} <span>${t.label}</span></a>`)}`,
+      html`${tabs.map((t) => html`<a href="${t.href}" aria-label="${t.label}" data-view="${t.view}">${ico(t.icon)} <span>${t.label}</span></a>`)}`,
     );
     renderedNavCategoryId = cat.id;
   }

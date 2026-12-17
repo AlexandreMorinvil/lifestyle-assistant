@@ -49,6 +49,65 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/v1/training/summary:
+    get:
+      operationId: trainingSummary
+      summary: Training home card data
+      responses:
+        '200':
+          description: Start times of completed sessions and an active session flag
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/training/sync:
+    post:
+      operationId: syncTraining
+      summary: Exchange Training records using an independent version cursor
+      description: A null record deletes an item. See modules/training/src/sync/protocol.ts for the record types and merge results.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [api, device, server, since, changes]
+              properties:
+                api: { type: integer, const: 4 }
+                device: { type: string }
+                server: { type: [string, 'null'] }
+                since: { type: integer, minimum: 0 }
+                changes: { type: array, items: { type: object } }
+      responses:
+        '200':
+          description: Server id, change results, updated rows and next cursor, or a reset request
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Incompatible Training protocol version
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          description: Expected application/json
+
+  /api/v1/training/replaced:
+    get:
+      operationId: replacedTraining
+      summary: List up to 200 replaced training records, newest first
+      parameters:
+        - name: api
+          in: query
+          required: true
+          schema: { type: integer, const: 4 }
+      responses:
+        '200':
+          description: Previous versions available for recovery
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Incompatible Training protocol version
+
   /api/v1/sync:
     post:
       operationId: sync

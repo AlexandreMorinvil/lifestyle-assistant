@@ -1,8 +1,8 @@
 # 🌙 Lifestyle Assistant
 
-A self-hosted, offline-first personal tracker for **sleep** and **daily movement**. It began as a replacement for a
+A self-hosted, offline-first personal tracker for **sleep, movement, body measurements and training**. It began as a replacement for a
 personal habits spreadsheet and grew into a small full-stack app: a zero-dependency Node.js server with SQLite, a
-vanilla-JavaScript progressive web app, and an Android app (Capacitor) with native bedtime reminders. Changes sync
+progressive web app, and an Android app (Capacitor) with native bedtime reminders. Changes sync
 across devices with field-level conflict resolution.
 
 It is a single-user project, meant to run on your own machine or on a private server reachable only from your own
@@ -34,6 +34,13 @@ Bluetooth, or entered by hand: trends of more than 60 measurements, weight and b
 readings with range bars and body maps, history with tags and notes, CSV export and import from Weighline. The module is
 self-contained and made to support more scales: see [docs/body.md](docs/body.md).
 
+### Training
+
+Start or resume a workout, log sets and rest times, plan sessions on the calendar, and review personal bests
+and exercise charts. The Training card shows the last session and recent counts. Training uses Body weight
+readings when available. For Sports Tracker backups, open **Training → Settings → Export & import**.
+See [the module guide](modules/training/README.md) for backups, sync and development.
+
 ### Across the app
 
 - **Offline-first sync:** every client keeps its data in IndexedDB and queues changes while offline. Changes sync
@@ -47,7 +54,7 @@ self-contained and made to support more scales: see [docs/body.md](docs/body.md)
   snapshot backups (last 30 kept).
 - **Optional Bearer-token auth** on the API.
 
-Features that existed in earlier versions (workouts, work and focus, mood, habits, gamification) are **not implemented** at the moment. Their former design is documented in
+Features that existed in earlier versions (work and focus, mood, habits, gamification) are **not implemented** at the moment. Their former design is documented in
 [docs/roadmap.md](docs/roadmap.md).
 
 ## Architecture
@@ -70,7 +77,7 @@ Features that existed in earlier versions (workouts, work and focus, mood, habit
 - **Shared domain logic** (`public/shared/`): scoring, statistics, insights, reminders, activity calculations and
   date-key validation are pure ES modules with no DOM access. The browser and the server both import them, and the unit tests run them under
   `node --test`.
-- **Client** (`public/`): vanilla ES modules, no framework and no build step. Charts are hand-rolled SVG. Each
+- **Client shell** (`public/`) uses vanilla ES modules and runs directly from the checkout. Charts are hand-rolled SVG. Each
   tracking category (`js/categories/<id>/`) exports a `CategoryDefinition` assembled in `js/categories/registry.js`
   (with shared field metadata in `shared/categories.js`), which drives the router, sidebar, home page, theme, settings
   and CSV export. Imports only point down the layers: `js/app.js` and `js/startup/` (startup) → `js/core/router.js` →
@@ -78,6 +85,9 @@ Features that existed in earlier versions (workouts, work and focus, mood, habit
   router and `app.js` reach categories only through `js/categories/registry.js`. A test checks this and that there are
   no import cycles. The stylesheets in `css/` follow the same split and load in cascade order: `base.css`,
   `components.css` (for `js/ui/`), `pages.css` (for `js/views/`), then one file per category.
+- **Training** (`modules/training/`) has an isolated React and TypeScript client and a record-based sync protocol.
+  The compiled browser and server modules are checked in. The normal server and Android builds need no extra setup.
+  Daily JSON exports omit Training. Full SQLite snapshots include it.
 - **HTML escapes by construction**: pages build markup with the `` html`…` `` tagged template of
   `public/js/core/dom.js`, which escapes every value it is given unless it is itself `html` output (or `raw()` markup,
   used only for the icons). `setHtml()` is the one place that writes `innerHTML`, and accepts nothing else, so
@@ -92,9 +102,9 @@ The REST and sync API is described in [docs/openapi.yaml](docs/openapi.yaml).
 | Area | Technology |
 | --- | --- |
 | Server | Node.js ≥ 22.13 (`node:http`, `node:sqlite`, `node:test`). No runtime dependencies |
-| Web client | HTML, CSS, JavaScript ES modules, IndexedDB, Service Worker |
+| Web client | HTML, CSS, JavaScript ES modules, IndexedDB, Service Worker. Training uses React, TypeScript, Vite and Dexie |
 | Android | Capacitor 9, Java (alarms, notifications, foreground service) |
-| Tooling | Development only: ESLint, Prettier, TypeScript (checks JSDoc types, no build step), Playwright and fake-indexeddb for tests. Python 3 (standard library only) for the spreadsheet importer |
+| Tooling | Development only: ESLint, Prettier, TypeScript (JSDoc checks and Training types), Playwright and fake-indexeddb for tests. Python 3 (standard library only) for the spreadsheet importer |
 | CI/CD | GitHub Actions: lint, type check, tests with coverage on Node 22 and 24, browser and Python tests, Android build, dependency audit; then deploy of the tested commit over Tailscale SSH with a health check. Dependabot for updates |
 
 ## Getting started
@@ -279,6 +289,7 @@ public/                Web client (served as is, also packaged into the Android 
 tests/                 unit, integration, client (node:test) and e2e (Playwright) tests
 scripts/               Demo data, version sync, release notes, database backup and the server-side deploy script
   windows/             Windows shortcut to start the server
+modules/training/      Training source, tests and generated server module
 mobile/                Capacitor Android project
   scripts/             Android build-and-install scripts (Windows)
 tools/                 Spreadsheet importer and its Python tests

@@ -1,0 +1,57 @@
+/* The shadow tree inherits only the host palette and top bar height. */
+:host {
+  display: block;
+  --training-surface: var(--card);
+  --training-shadow: var(--shadow);
+  --training-accent: var(--accent);
+  --training-muted: var(--muted);
+}
+.training, .training[data-theme='dark'] {
+  --surface: var(--training-surface);
+  --ink: var(--text);
+  --ground: var(--bg);
+  --line: var(--border);
+  --muted: var(--training-muted);
+  --accent: var(--training-accent);
+  --shadow: var(--training-shadow);
+  --radius: 14px;
+  --nav-height: 0px;
+  --gap: 16px;
+  --sticky-height: calc(var(--topbar-height) + var(--bar-height));
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.training h1 { font-size: 1.7rem; letter-spacing: -.025em; }
+.training h2 { font-size: 1.18rem; }
+.training .shell { display: block; min-height: 0; }
+.training .page { padding: 0; }
+.training .content, .training .shell:has(.active-link) .content { padding: 0; }
+.training .shell:has(.rest-bar) { --sticky-height: calc(var(--topbar-height) + var(--bar-height) + var(--rest-height)); }
+.training .session-bar { top: var(--topbar-height); border-radius: 14px 14px 0 0; }
+.training .rest-bar { top: calc(var(--topbar-height) + var(--bar-height)); }
+.training .exercise-detail-column {
+  top: calc(var(--topbar-height) + 16px);
+  max-height: calc(100dvh - var(--topbar-height) - 32px);
+}
+.day-list { scroll-margin-top: calc(var(--topbar-height) + 12px); }
+.active-link { background: var(--surface); border-radius: var(--radius); margin-bottom: 12px; }
+.today-columns > div, .today-columns > section, .body-weight {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: var(--radius);
+  padding: clamp(14px, 2vw, 24px);
+  min-width: 0;
+}
+.training .today-columns { gap: 16px; align-items: start; }
+@media (min-width: 960px) { .training .today-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.training .start-form { gap: 14px; }
+.training .body-weight { max-width: 100%; }
+.training .title-row { flex-wrap: wrap; }
+.training .app-notice { margin-bottom: 16px; }
+.training .app-notice a { color: inherit; font-weight: 600; }
+.training .shell-focus ~ .toaster { top: calc(var(--sticky-height) + 8px); }
+@media (max-width: 640px) {
+  .training .type-tile { padding: 10px 6px; }
+  .training .type-name { font-size: 1rem; }
+}

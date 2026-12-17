@@ -149,6 +149,13 @@ npm run check
 npm run test:e2e
 ```
 
+## Categories with their own records
+
+[Training](../modules/training/README.md) is an example of a category where sessions, exercises and plans have
+independent identities. Its shared definition declares `separateRecords: true` and owns no daily fields.
+The daily entry delete API rejects such a category. Use this pattern only when a daily entry cannot represent
+the data. The registry can inject a narrow read-only interface from another category, as it does for Body readings.
+
 ## Data conventions
 
 Entries are stored as one flat JSON object per calendar day (`YYYY-MM-DD`), shared by every category:

@@ -2,11 +2,12 @@
 import { getConnectionConfig, resolveBaseUrl } from './config.js';
 
 export class ApiError extends Error {
-  constructor(message, { status = 0, code = 'API_ERROR' } = {}) {
+  constructor(message, { status = 0, code = 'API_ERROR', api = undefined } = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.api = api;
   }
 }
 
@@ -21,6 +22,10 @@ function buildHeaders(cfg, extra = {}) {
   return headers;
 }
 
+/**
+ * @param {string} path
+ * @param {{method?:string,body?:unknown,config?:object|null,signal?:AbortSignal}} [options]
+ */
 export async function apiRequest(path, { method = 'GET', body, config = null, signal } = {}) {
   const cfg = config ? { ...getConnectionConfig(), ...config } : getConnectionConfig();
   const baseUrl = resolveBaseUrl(cfg);
@@ -46,6 +51,7 @@ export async function apiRequest(path, { method = 'GET', body, config = null, si
   if (!res.ok) {
     throw new ApiError(data.error || `Server returned ${res.status}`, {
       status: res.status,
+      api: data.api,
       code: res.status === 401 ? 'AUTH' : 'HTTP',
     });
   }
