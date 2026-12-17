@@ -23,6 +23,7 @@ export function saveHomeView(mode) {
 const CARD_STATES_KEY = 'collapsibleCards';
 /** @type {Record<string, boolean>} */
 const DEFAULT_CARD_OPEN = {
+  'body.report.measurements': false,
   'sleep.dash.streaks': false,
   'sleep.dash.insights': false,
   'move.overview.timeline': false,

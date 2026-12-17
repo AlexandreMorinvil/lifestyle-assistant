@@ -1,6 +1,7 @@
 // @ts-check
 // Body history (#/body/history): every reading, filtered by month and tag.
 import { html, main, setHtml } from '../../core/dom.js';
+import { collapsibleCard, wireCollapsibles } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
 import { actionButtons, bindActions } from './actions.js';
 import { fmtDate, fmtTime, fmtWeight, sourceLabel, tagsHtml, valueHtml } from './format.js';
@@ -28,9 +29,12 @@ export function renderHistory() {
     main,
     html`
     <div class="page-head body-page-head"><h1>${ico('history')} History</h1>${actionButtons()}</div>
-    <section class="card">
+    ${collapsibleCard({
+      id: 'body.history.readings',
+      label: 'Readings',
+      titleHtml: html`<span data-testid="body-history-count">${found.length} ${found.length === 1 ? 'reading' : 'readings'}</span>`,
+      bodyHtml: html`
       <div class="body-filters">
-        <strong data-testid="body-history-count">${found.length} ${found.length === 1 ? 'reading' : 'readings'}</strong>
         <input type="month" id="body-month" aria-label="Month" value="${view.month}">
         ${
           tags.length
@@ -67,8 +71,10 @@ export function renderHistory() {
       }`
           : html`<p class="muted center">${all.length ? 'No readings match these filters.' : 'No readings yet. Step on your scale, or add one by hand.'}</p>`
       }
-    </section>`,
+    `,
+    })}`,
   );
+  wireCollapsibles();
   bindActions(main, renderHistory);
 
   const setFilter = (/** @type {Partial<typeof view>} */ patch) => {

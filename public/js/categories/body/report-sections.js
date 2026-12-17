@@ -2,6 +2,7 @@
 // Sections of the Body report: highlights, goals, range bars, segment maps and targets. Each one is always drawn: what
 // the reading lacks, or everything when there is no reading yet, shows as dashes, empty bars and a grey figure.
 import { html } from '../../core/dom.js';
+import { collapsibleCard } from '../../ui/cards.js';
 import { ico } from '../../ui/icons.js';
 import { progressBar } from '../../ui/progress.js';
 import { changePill, fmt, fmtDate, fmtSigned, fmtWeight, numberHtml, tagsHtml, valueHtml } from './format.js';
@@ -106,12 +107,13 @@ const goalItem = ({ id, title, left, percent, detail }) => html`
 /** @param {ReportContext} context */
 export function goalsHtml({ reading, all, settings }) {
   const { goalGrams, goalBodyFat } = settings;
+  const goals = { id: 'body.report.goals', label: 'Goals', titleHtml: html`${ico('target')} Goals` };
   if (goalGrams == null && goalBodyFat == null) {
-    return html`
-      <section class="card body-spread">
-        <div><h3>${ico('target')} Goals</h3><p class="muted">Set a goal weight or body fat to see how much remains.</p></div>
-        <a class="btn" href="#/settings/body">Set goals</a>
-      </section>`;
+    return collapsibleCard({
+      ...goals,
+      headExtraHtml: html`<a href="#/settings/body">Set goals</a>`,
+      bodyHtml: html`<p class="muted">Set a goal weight or body fat to see how much remains.</p>`,
+    });
   }
   const weight = reading && weightGoal(all, reading, settings);
   const fat = reading && bodyFatGoal(all, reading, settings);
@@ -140,11 +142,11 @@ export function goalsHtml({ reading, all, settings }) {
     goalGrams == null
       ? ''
       : goalItem({ id: 'weight', title: `Weight · ${fmtWeight(goalGrams, settings)}`, ...weightProgress });
-  return html`
-    <section class="card">
-      <div class="card-head"><h3>${ico('target')} Goals</h3><a href="#/settings/body">Edit goals</a></div>
-      <div class="body-goals">${fatItem}${weightItem}</div>
-    </section>`;
+  return collapsibleCard({
+    ...goals,
+    headExtraHtml: html`<a href="#/settings/body">Edit goals</a>`,
+    bodyHtml: html`<div class="body-goals">${fatItem}${weightItem}</div>`,
+  });
 }
 
 /**
@@ -190,21 +192,27 @@ function rangeBar(key, { reading, compareWith, settings }) {
 
 /**
  * A card of range bars.
+ * @param {string} id
  * @param {string} title
  * @param {string[]} keys
  * @param {ReportContext} context
  */
-const rangesCard = (title, keys, context) =>
-  html`<section class="card"><h3>${title}</h3>${keys.map((key) => rangeBar(key, context))}</section>`;
+const rangesCard = (id, title, keys, context) =>
+  collapsibleCard({
+    id,
+    titleHtml: title,
+    label: title,
+    bodyHtml: html`${keys.map((key) => rangeBar(key, context))}`,
+  });
 
 /** @param {ReportContext} context */
 export function rangesHtml(context) {
   const { reading, compareWith } = context;
   return html`
     <p class="muted small">Typical ranges · ● This reading${compareWith ? ' · │ Compared reading' : ''}</p>
-    <div class="body-pair">
-      ${rangesCard('Muscle & fat', ['weight', 'skeletalMass', 'fatMass', 'ffmi'], context)}
-      ${rangesCard('BMI & fat indices', ['bmi', 'bodyFat', 'fmi', 'visceral'], context)}
+    <div class="grid body-pair">
+      ${rangesCard('body.report.composition', 'Muscle & fat', ['weight', 'skeletalMass', 'fatMass', 'ffmi'], context)}
+      ${rangesCard('body.report.indices', 'BMI & fat indices', ['bmi', 'bodyFat', 'fmi', 'visceral'], context)}
     </div>
     ${reading && compareWith ? massChanges(reading, compareWith) : ''}`;
 }
@@ -265,18 +273,22 @@ function segmentMap(reading, kind, settings) {
       </div>`;
   });
   const hasRatios = BODY_PARTS.some((_, i) => values[`${kind}Ref${i}`] != null);
-  return html`
-    <section class="card ${empty ? 'is-empty' : ''}" data-map="${kind}" data-tone="${kind === 'fat' ? 'bodyFat' : 'skeletalMass'}">
-      <h3>${kind === 'fat' ? 'Segmental fat' : 'Muscle balance'}</h3>
-      <div class="body-map">${segmentFigure(`body-half-${kind}`)}${regions}</div>
+  const title = kind === 'fat' ? 'Segmental fat' : 'Muscle balance';
+  return collapsibleCard({
+    id: `body.report.map.${kind}`,
+    label: title,
+    titleHtml: title,
+    bodyHtml: html`
+      <div class="body-map ${empty ? 'is-empty' : ''}" data-map="${kind}" data-tone="${kind === 'fat' ? 'bodyFat' : 'skeletalMass'}">${segmentFigure(`body-half-${kind}`)}${regions}</div>
       ${empty ? html`<p class="muted small center">${missingText(reading)}</p>` : ''}
       ${hasRatios ? html`<p class="muted small center">Reference bands · ${kind === 'fat' ? 'all regions 80–160%' : 'arms 80–120%, legs and trunk 90–110%'}</p>` : ''}
-    </section>`;
+    `,
+  });
 }
 
 /** @param {ReportContext} context */
 export function segmentMapsHtml({ reading, settings }) {
-  return html`<div class="body-pair">${segmentMap(reading, 'muscle', settings)}${segmentMap(reading, 'fat', settings)}</div>`;
+  return html`<div class="grid body-pair">${segmentMap(reading, 'muscle', settings)}${segmentMap(reading, 'fat', settings)}</div>`;
 }
 
 /** @param {ReportContext} context */
@@ -289,10 +301,13 @@ export function targetsHtml({ reading, settings }) {
     const shown = amount === null || key === 'suggested' ? numberHtml(amount) : fmtSigned(amount, 2);
     return html`<a href="${trendHref(key)}" data-metric="${key}"><span>${METRICS[key].label}</span><strong>${shown} <small>${settings.weightUnit}</small></strong></a>`;
   });
-  return html`
-    <section class="card">
-      <h3>Reported targets</h3>
+  return collapsibleCard({
+    id: 'body.report.targets',
+    label: 'Reported targets',
+    titleHtml: 'Reported targets',
+    bodyHtml: html`
       <p class="muted small">${known.length ? 'Estimated from this reading' : missingText(reading)}. Your own goals stay separate.</p>
       <div class="body-tiles">${tiles}</div>
-    </section>`;
+    `,
+  });
 }

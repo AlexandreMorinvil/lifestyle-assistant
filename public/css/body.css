@@ -80,15 +80,11 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-.body-columns,
-.body-pair,
 .body-highlights {
   display: grid;
   gap: 16px;
   margin-bottom: 16px;
 }
-.body-columns > .card,
-.body-pair > .card,
 .body-highlights > * {
   margin-bottom: 0;
   min-width: 0;
@@ -268,9 +264,6 @@ button.body-row:hover {
   align-items: center;
   gap: 10px;
   margin-bottom: 10px;
-}
-.body-filters strong {
-  margin-right: auto;
 }
 .body-filters input,
 .body-filters select {
@@ -736,7 +729,7 @@ main > .body-section {
   color: var(--text);
   font-weight: 700;
 }
-.card.is-empty {
+.body-map.is-empty {
   --tone: var(--muted);
 }
 .body-map {
