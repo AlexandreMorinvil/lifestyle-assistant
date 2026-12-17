@@ -3,8 +3,9 @@
 import { html, setHtml } from '../../core/dom.js';
 import { todayKey } from '../../core/dates.js';
 import { ico } from '../../ui/icons.js';
-import { MAX_TAGS, MAX_TAG_LENGTH, usedTags } from './model/readings.js';
+import { MAX_DEVICE_LENGTH, MAX_TAGS, MAX_TAG_LENGTH, usedDevices, usedTags } from './model/readings.js';
 import { LIMITS } from './model/settings.js';
+import { deviceName, scales } from './scales/registry.js';
 
 /** @import { BodySettings, Reading } from './types.js' */
 
@@ -62,6 +63,32 @@ export function readDetails(data) {
     sex: sex === '0' ? 0 : sex === '1' ? 1 : null,
     heightCm: Number(data.get('heightCm')) || null,
   };
+}
+
+/**
+ * The device the values come from. It is fixed for a reading measured over Bluetooth.
+ * @param {readonly Reading[]} readings Suggests the devices already used in them.
+ * @param {Reading | null} [reading]
+ */
+export function deviceField(readings, reading = null) {
+  const names = new Set([...usedDevices(readings), ...scales.map((s) => s.name)]);
+  return html`
+    <label>Device
+      <input type="text" name="device" list="body-devices" maxlength="${MAX_DEVICE_LENGTH}" placeholder="Optional, e.g. InBody 570" value="${reading && deviceName(reading)}" ${reading?.scale ? 'readonly' : ''}>
+    </label>
+    <datalist id="body-devices">${[...names].map((name) => html`<option value="${name}"></option>`)}</datalist>`;
+}
+
+/**
+ * The device typed in, as the part of a reading that stores it.
+ * @param {FormData} data
+ * @returns {Pick<Reading, 'device'>}
+ */
+export function readDevice(data) {
+  const device = String(data.get('device') ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return device ? { device } : {};
 }
 
 /**

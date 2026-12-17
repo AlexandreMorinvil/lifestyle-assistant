@@ -4,7 +4,7 @@ import { html } from '../../core/dom.js';
 import { dayHeading } from '../../core/dates.js';
 import { CODE_METRICS, METRICS, fromGrams, metricUnit } from './model/metrics.js';
 import { readingDateKey, valueAt } from './model/readings.js';
-import { findScale } from './scales/registry.js';
+import { deviceName } from './scales/registry.js';
 
 /** @import { BodySettings, Reading } from './types.js' */
 
@@ -87,11 +87,10 @@ export function changePill(...args) {
   return text ? html`<span class="body-change">${text}</span>` : '';
 }
 
-/** @param {Reading} reading */
-export function sourceLabel(reading) {
-  if (reading.source === 'scale') return findScale(reading.scale)?.name ?? 'Scale';
-  return reading.source === 'report' ? 'Imported' : 'Manual';
-}
+const SOURCE_LABELS = { scale: 'Scale', report: 'Imported', manual: 'Manual' };
+
+/** The device of a reading, or how it was added when the device is not known. @param {Reading} reading */
+export const sourceLabel = (reading) => deviceName(reading) ?? SOURCE_LABELS[reading.source];
 
 /** @param {{ tags: string[] }} reading */
 export const tagsHtml = ({ tags }) =>

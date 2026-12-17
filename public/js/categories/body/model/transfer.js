@@ -3,6 +3,7 @@
 import { BODY_PARTS, VALUE_METRICS } from './metrics.js';
 import { bmiOf, newReadingId, roundValues, validateReading, valueAt } from './readings.js';
 import { normalizeSettings } from './settings.js';
+import { deviceName } from '../scales/registry.js';
 
 /** @import { BodySettings, Reading, ReadingSource } from '../types.js' */
 
@@ -30,6 +31,7 @@ export function readingsCsv(readings, settings) {
     'Fat-free mass index (kg/m²)',
     'Recomp score (pts)',
     'Source',
+    'Device',
     'Scale',
     'Scale display',
     'Calculation model',
@@ -47,6 +49,7 @@ export function readingsCsv(readings, settings) {
     valueAt(r, 'ffmi', settings)?.toFixed(2),
     valueAt(r, 'recomp', settings),
     r.source,
+    deviceName(r),
     r.scale,
     r.display ? `${r.display.value} ${r.display.unit}` : '',
     r.model?.revision,

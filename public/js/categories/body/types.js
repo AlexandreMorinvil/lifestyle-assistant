@@ -17,6 +17,8 @@
  * @property {string[]} tags
  * @property {{ value: string, unit: 'kg' | 'lb' }} [display] What the scale itself displayed.
  * @property {string} [scale] Id of the scale driver that measured it.
+ * @property {string} [device] Name of the device the values come from, as typed in. A reading with a `scale` does not
+ *   need one: `deviceName()` in scales/registry.js gives the name for both.
  * @property {CompositionModel} [model] Set when body composition was estimated from a scale measurement.
  */
 

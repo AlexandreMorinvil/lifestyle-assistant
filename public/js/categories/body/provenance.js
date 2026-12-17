@@ -1,7 +1,7 @@
 // @ts-check
 // Where the values of a reading come from, in words.
 import { BODY_PARTS } from './model/metrics.js';
-import { findScale } from './scales/registry.js';
+import { deviceName } from './scales/registry.js';
 
 /** @import { Reading } from './types.js' */
 
@@ -14,13 +14,15 @@ function regionName(code) {
 /** @param {Reading} reading */
 export function provenance(reading) {
   const parts = [];
-  const scaleName = findScale(reading.scale)?.name ?? 'your scale';
+  const device = deviceName(reading);
+  const scaleName = device ?? 'your scale';
   if (reading.model) {
     parts.push(`Measured with ${scaleName}. Body composition is an estimate based on your height, age and sex.`);
   } else if (reading.source === 'scale') {
     parts.push(`Weight measured with ${scaleName}.`);
     if (Object.keys(reading.values).length) parts.push('Other values entered manually.');
   } else {
+    if (device) parts.push(`Measured with ${device}.`);
     parts.push(reading.source === 'report' ? 'Imported report. Values are unverified.' : 'Entered manually.');
   }
   if (reading.heightCm) parts.push(`BMI uses ${reading.heightCm} cm.`);

@@ -114,8 +114,13 @@ test('the CSV has one row per reading, every measurement, and never runs as a fo
   const csv = readingsCsv(readings, normalizeSettings({ sex: 1 }));
   const [header, first, ...rest] = csv.split('\r\n');
   assert.equal(rest.length, 2);
-  assert.equal(header.split(',').length, 14 + Object.keys(VALUE_METRICS).length);
+  assert.equal(header.split(',').length, 15 + Object.keys(VALUE_METRICS).length);
   assert.match(first, /"2026-01-02T07:00:00.000Z","70000","175","22.86"/);
+  assert.match(first, /"SAMPO BF-Z2401BL","sampo-bf-z2401bl"/);
+  assert.match(
+    readingsCsv([{ ...readings[1], device: 'InBody 570' }], normalizeSettings({})),
+    /"manual","InBody 570",""/,
+  );
   assert.match(first, /"'=2,""3"""/);
   assert.match(first, /"'=test \| Before bed"/);
 });
