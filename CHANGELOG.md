@@ -34,6 +34,8 @@ All notable changes to this project are listed here. The format follows
   sync and are backed up like the rest of the data. It is a self-contained module that supports more scales through
   drivers: see `docs/body.md`. On Android it asks for the Nearby devices permission at the first measurement (Android 11
   and older: location, which they require to find any Bluetooth device).
+- Body pages show all of their sections before there is any data, with dashes and empty bars where the values will be,
+  and a message in place of empty lists. The report does the same for what a reading lacks, such as body composition after a weight-only reading.
 - Categories can store several records per day, one field each (`fieldPrefixes`), so records from different devices merge.
 
 ### Changed

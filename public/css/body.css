@@ -61,6 +61,10 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* a missing value */
+.body-none {
+  opacity: 0.45;
+}
 .body-tags {
   display: flex;
   flex-wrap: wrap;
@@ -100,6 +104,7 @@
   margin-bottom: 14px;
 }
 .body-pager .btn:disabled,
+.body-report-tools .btn:disabled,
 #body-export:disabled {
   opacity: 0.45;
   cursor: default;
@@ -132,9 +137,6 @@
   font-size: 1.2rem;
   font-weight: 600;
   opacity: 0.85;
-}
-.hero-body .body-hero-empty {
-  margin: 14px 0 0;
 }
 .hero-body .row {
   margin-top: 16px;
@@ -587,9 +589,6 @@ main > .body-section {
   min-height: 190px;
   padding: 18px;
 }
-.body-identity h2 {
-  margin: 0 0 4px;
-}
 .body-identity a {
   display: flex;
   flex-direction: column;
@@ -635,6 +634,10 @@ main > .body-section {
   stroke-width: 2.5;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+.body-spark.is-placeholder .is-line {
+  stroke: var(--border);
+  stroke-dasharray: 5 5;
 }
 .body-goals {
   display: grid;
@@ -732,6 +735,9 @@ main > .body-section {
 .body-zones .is-current {
   color: var(--text);
   font-weight: 700;
+}
+.card.is-empty {
+  --tone: var(--muted);
 }
 .body-map {
   position: relative;

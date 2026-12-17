@@ -1,5 +1,6 @@
 // @ts-check
 // Body report (#/body/report/<reading id>): one reading in depth, optionally compared with an older one.
+// Without readings it shows the same sections, empty.
 import { html, main, setHtml } from '../../core/dom.js';
 import { ico } from '../../ui/icons.js';
 import { actionButtons, bindActions } from './actions.js';
@@ -35,42 +36,32 @@ const aboutHtml = html`
 export function renderReport(arg) {
   const settings = bodySettings();
   const all = readings();
-  const reading = all.find((r) => r.id === arg) ?? all[0];
+  const reading = all.find((r) => r.id === arg) ?? all[0] ?? null;
   const rerender = () => renderReport(arg);
-  const head = html`<div class="page-head body-page-head"><h1>${ico('body')} Body report</h1>${actionButtons()}</div>`;
-
-  if (!reading) {
-    setHtml(
-      main,
-      html`${head}<section class="card"><p class="muted center">Your report appears here after your first reading.</p></section>`,
-    );
-    bindActions(main, rerender);
-    return;
-  }
-
-  const history = all.slice(all.indexOf(reading));
+  const history = reading ? all.slice(all.indexOf(reading)) : [];
   const older = history.slice(1);
-  if (view.readingId !== reading.id) Object.assign(view, { readingId: reading.id, compareId: '' });
+  const readingId = reading?.id ?? '';
+  if (view.readingId !== readingId) Object.assign(view, { readingId, compareId: '' });
   const compareWith = older.find((r) => r.id === view.compareId) ?? null;
   const context = { reading, compareWith, history, all, settings };
 
   setHtml(
     main,
     html`
-    ${head}
+    <div class="page-head body-page-head"><h1>${ico('body')} Body report</h1>${actionButtons()}</div>
     <div class="body-report-tools">
-      <label>Reading<select id="body-report-reading">${readingOptions(all, reading.id)}</select></label>
+      <label>Reading<select id="body-report-reading" ${reading ? '' : 'disabled'}>${reading ? readingOptions(all, reading.id) : html`<option>No readings yet</option>`}</select></label>
       ${older.length ? html`<label>Compare with<select id="body-report-compare"><option value="">None</option>${readingOptions(older, compareWith?.id)}</select></label>` : ''}
-      <button type="button" class="btn" id="body-report-edit">${ico('edit')} Edit</button>
+      <button type="button" class="btn" id="body-report-edit" ${reading ? '' : 'disabled'}>${ico('edit')} Edit</button>
     </div>
     ${highlightsHtml(context)}
-    <p class="muted small">${provenance(reading)}</p>
-    ${reading.model ? aboutHtml : ''}
+    <p class="muted small">${reading ? provenance(reading) : 'Your report fills in after your first reading.'}</p>
+    ${!reading || reading.model ? aboutHtml : ''}
     ${goalsHtml(context)}
     ${rangesHtml(context)}
     ${segmentMapsHtml(context)}
     ${targetsHtml(context)}
-    ${reading.note ? html`<section class="card"><h3>Note</h3><p>${reading.note}</p></section>` : ''}
+    ${reading?.note ? html`<section class="card"><h3>Note</h3><p>${reading.note}</p></section>` : ''}
     <section class="card" data-testid="body-all-measurements">
       <h3>All measurements</h3>
       <p class="muted small">Choose one to see its trend.</p>
@@ -91,6 +82,7 @@ export function renderReport(arg) {
       document.getElementById('body-report-compare')?.focus();
     };
   }
-  /** @type {HTMLElement} */ (document.getElementById('body-report-edit')).onclick = () =>
-    editReading(reading, rerender);
+  /** @type {HTMLElement} */ (document.getElementById('body-report-edit')).onclick = () => {
+    if (reading) editReading(reading, rerender);
+  };
 }

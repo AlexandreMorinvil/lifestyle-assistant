@@ -12,13 +12,14 @@ import { changePill, valueHtml } from './format.js';
 export const trendHref = (key) => `#/body/overview/${key}`;
 
 /**
- * @param {Reading} reading
+ * The measurements a reading has, or all of them, without values, when there is no reading.
+ * @param {Reading | null} reading
  * @param {BodySettings} settings
  * @param {{ compareWith?: Reading | null, links?: boolean }} [options] `links: false` before the reading is saved.
  */
 export function measurementList(reading, settings, { compareWith = null, links = true } = {}) {
   return html`${Object.entries({ 'Weight & indices': COMPUTED_METRICS, ...SECTIONS }).map(([section, metrics]) => {
-    const keys = Object.keys(metrics).filter((key) => valueAt(reading, key, settings) !== null);
+    const keys = Object.keys(metrics).filter((key) => !reading || valueAt(reading, key, settings) !== null);
     if (!keys.length) return '';
     const row = (/** @type {string} */ key) => html`
       <span>${METRICS[key].label}</span>

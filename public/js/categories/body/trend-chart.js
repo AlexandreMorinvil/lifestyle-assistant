@@ -56,6 +56,7 @@ export function drawTrend(container, { data: { points, keys }, metric, settings,
   timeChart(container, {
     height,
     keys,
+    emptyFrame: true,
     yFormat: withUnit,
     refs: points.length
       ? lines.flatMap(({ shape, label: name, color }) =>

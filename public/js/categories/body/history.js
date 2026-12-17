@@ -65,7 +65,7 @@ export function renderHistory() {
       </div>`
           : ''
       }`
-          : html`<p class="muted center">${filtered ? 'No readings match these filters.' : 'No readings yet. Step on your scale, or add one by hand.'}</p>`
+          : html`<p class="muted center">${all.length ? 'No readings match these filters.' : 'No readings yet. Step on your scale, or add one by hand.'}</p>`
       }
     </section>`,
   );

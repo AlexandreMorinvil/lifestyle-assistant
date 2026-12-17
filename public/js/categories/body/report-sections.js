@@ -1,9 +1,10 @@
 // @ts-check
-// Sections of the Body report: highlights, goals, range bars, segment maps and targets.
+// Sections of the Body report: highlights, goals, range bars, segment maps and targets. Each one is always drawn: what
+// the reading lacks, or everything when there is no reading yet, shows as dashes, empty bars and a grey figure.
 import { html } from '../../core/dom.js';
 import { ico } from '../../ui/icons.js';
 import { progressBar } from '../../ui/progress.js';
-import { changePill, fmt, fmtDate, fmtSigned, fmtWeight, tagsHtml, valueHtml } from './format.js';
+import { changePill, fmt, fmtDate, fmtSigned, fmtWeight, numberHtml, tagsHtml, valueHtml } from './format.js';
 import { segmentFigure, stance } from './illustrations.js';
 import { trendHref } from './measurements.js';
 import { BODY_PARTS, METRICS, SECTIONS, fromGrams, metricUnit } from './model/metrics.js';
@@ -14,7 +15,7 @@ import { bodyFatGoal, rangeBounds, weightGoal, zoneFor, zonesOf } from './model/
 
 /**
  * @typedef {object} ReportContext
- * @property {Reading} reading
+ * @property {Reading | null} reading Null while there are no readings.
  * @property {Reading | null} compareWith
  * @property {readonly Reading[]} history The reading and every older one, newest first.
  * @property {readonly Reading[]} all Every reading, newest first.
@@ -22,6 +23,16 @@ import { bodyFatGoal, rangeBounds, weightGoal, zoneFor, zonesOf } from './model/
  */
 
 const SPARK_READINGS = 12;
+
+/** Why a section is empty. @param {Reading | null} reading */
+const missingText = (reading) => (reading ? 'Not in this reading' : 'No readings yet');
+
+/** Takes the place of a small line. @param {string} text */
+const sparkPlaceholder = (text) => html`
+  <svg class="body-spark is-placeholder" viewBox="0 0 220 56" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M5,40 H215" class="is-line"/>
+  </svg>
+  <small class="muted">${text}</small>`;
 
 /**
  * A small line of the latest values, up to the report's reading.
@@ -37,7 +48,7 @@ function sparkline(history, key, settings) {
     })
     .slice(0, SPARK_READINGS)
     .reverse();
-  if (points.length < 2) return html`<small class="muted">First reading</small>`;
+  if (points.length < 2) return sparkPlaceholder('First reading');
   const values = points.map((p) => p.value);
   const low = Math.min(...values);
   const high = Math.max(...values);
@@ -57,26 +68,19 @@ function sparkline(history, key, settings) {
 
 /** @param {ReportContext} context */
 export function highlightsHtml({ reading, compareWith, history, settings }) {
-  const card = (/** @type {string} */ key, /** @type {string} */ icon) =>
-    valueAt(reading, key, settings) === null
-      ? ''
-      : html`
+  const card = (/** @type {string} */ key, /** @type {string} */ icon) => html`
       <a class="card body-highlight" href="${trendHref(key)}" data-tone="${key}">
         <span class="muted">${ico(icon)} ${METRICS[key].label}</span>
         <span class="body-spread"><strong>${valueHtml(reading, key, settings)}</strong>${changePill(reading, compareWith, key, settings)}</span>
-        ${sparkline(history, key, settings)}
+        ${valueAt(reading, key, settings) === null ? sparkPlaceholder(missingText(reading)) : sparkline(history, key, settings)}
       </a>`;
   return html`
     <div class="body-highlights">
       <div class="hero hero-body body-identity">
         <div>
-          ${
-            valueAt(reading, 'recomp', settings) === null
-              ? html`<h2>${fmtDate(reading.at)}</h2>`
-              : html`<a href="${trendHref('recomp')}" data-metric="recomp">Recomp score<strong>${valueHtml(reading, 'recomp', settings)}</strong></a>`
-          }
-          ${reading.heightCm ? html`<span>${reading.heightCm} cm</span>` : ''}
-          ${tagsHtml(reading)}
+          <a href="${trendHref('recomp')}" data-metric="recomp">Recomp score<strong>${valueHtml(reading, 'recomp', settings)}</strong></a>
+          ${reading?.heightCm ? html`<span>${reading.heightCm} cm</span>` : ''}
+          ${reading ? tagsHtml(reading) : ''}
         </div>
         ${stance('body-report')}
       </div>
@@ -89,49 +93,53 @@ export function highlightsHtml({ reading, compareWith, history, settings }) {
  * @param {string} options.id
  * @param {string} options.title
  * @param {string} options.left
- * @param {number | null} options.percent
+ * @param {number | null} options.percent Null when it is not known.
  * @param {string} options.detail
  */
 const goalItem = ({ id, title, left, percent, detail }) => html`
   <div data-goal="${id}">
     <div class="body-spread"><span class="muted">${title}</span><strong>${left}</strong></div>
-    ${percent === null ? '' : progressBar(percent / 100)}
+    ${progressBar((percent ?? 0) / 100)}
     <div class="body-spread muted small"><span>${detail}</span>${percent === null ? '' : html`<span>${percent}%</span>`}</div>
   </div>`;
 
 /** @param {ReportContext} context */
 export function goalsHtml({ reading, all, settings }) {
-  const weight = weightGoal(all, reading, settings);
-  const fat = bodyFatGoal(all, reading, settings);
-  if (!weight && !fat) {
+  const { goalGrams, goalBodyFat } = settings;
+  if (goalGrams == null && goalBodyFat == null) {
     return html`
       <section class="card body-spread">
         <div><h3>${ico('target')} Goals</h3><p class="muted">Set a goal weight or body fat to see how much remains.</p></div>
         <a class="btn" href="#/settings/body">Set goals</a>
       </section>`;
   }
+  const weight = reading && weightGoal(all, reading, settings);
+  const fat = reading && bodyFatGoal(all, reading, settings);
+  const unknown = { left: '—', percent: null, detail: missingText(reading) };
+  const fatProgress = fat
+    ? {
+        left: fat.reached ? 'Goal reached' : `${fmtWeight(fat.fatLeftGrams, settings)} of fat to lose`,
+        percent: fat.percent,
+        detail: fat.reached
+          ? `Now ${fmt(fat.bodyFat, 1)}%`
+          : `Now ${fmt(fat.bodyFat, 1)}% · about ${fmtWeight(fat.goalWeightGrams, settings, 1)} at the goal if you only lose fat`,
+      }
+    : unknown;
+  const weightProgress = weight
+    ? {
+        left: weight.reached
+          ? 'Goal reached'
+          : `${fmtWeight(Math.abs(weight.leftGrams), settings)} to ${weight.leftGrams > 0 ? 'lose' : 'gain'}`,
+        percent: weight.percent,
+        detail: `Now ${fmtWeight(reading.grams, settings)}`,
+      }
+    : unknown;
   const fatItem =
-    fat &&
-    goalItem({
-      id: 'bodyFat',
-      title: `Body fat · ${fmt(fat.goalBodyFat, 1)}%`,
-      left: fat.reached ? 'Goal reached' : `${fmtWeight(fat.fatLeftGrams, settings)} of fat to lose`,
-      percent: fat.percent,
-      detail: fat.reached
-        ? `Now ${fmt(fat.bodyFat, 1)}%`
-        : `Now ${fmt(fat.bodyFat, 1)}% · about ${fmtWeight(fat.goalWeightGrams, settings, 1)} at the goal if you only lose fat`,
-    });
+    goalBodyFat == null ? '' : goalItem({ id: 'bodyFat', title: `Body fat · ${fmt(goalBodyFat, 1)}%`, ...fatProgress });
   const weightItem =
-    weight &&
-    goalItem({
-      id: 'weight',
-      title: `Weight · ${fmtWeight(weight.goalGrams, settings)}`,
-      left: weight.reached
-        ? 'Goal reached'
-        : `${fmtWeight(Math.abs(weight.leftGrams), settings)} to ${weight.leftGrams > 0 ? 'lose' : 'gain'}`,
-      percent: weight.percent,
-      detail: `Now ${fmtWeight(reading.grams, settings)}`,
-    });
+    goalGrams == null
+      ? ''
+      : goalItem({ id: 'weight', title: `Weight · ${fmtWeight(goalGrams, settings)}`, ...weightProgress });
   return html`
     <section class="card">
       <div class="card-head"><h3>${ico('target')} Goals</h3><a href="#/settings/body">Edit goals</a></div>
@@ -144,7 +152,7 @@ export function goalsHtml({ reading, all, settings }) {
  * @param {ReportContext} context
  */
 function rangeBar(key, { reading, compareWith, settings }) {
-  const value = /** @type {number} */ (valueAt(reading, key, settings));
+  const value = valueAt(reading, key, settings);
   const before = compareWith ? valueAt(compareWith, key, settings) : null;
   const [low, high] = rangeBounds(key, [value, before], settings);
   const position = (/** @type {number} */ v) => Math.min(100, Math.max(0, (100 * (v - low)) / (high - low)));
@@ -163,7 +171,7 @@ function rangeBar(key, { reading, compareWith, settings }) {
         <strong>${valueHtml(reading, key, settings)}</strong>
       </span>
       <span class="body-rail" aria-hidden="true">
-        <span style="width:${position(value).toFixed(1)}%"></span>
+        ${value === null ? '' : html`<span style="width:${position(value).toFixed(1)}%"></span>`}
         ${segments.slice(1).map(({ from }) => (from > 0 && from < 100 ? html`<i style="left:${from.toFixed(1)}%"></i>` : ''))}
         ${before === null ? '' : html`<b style="left:${position(before).toFixed(1)}%"></b>`}
       </span>
@@ -181,38 +189,24 @@ function rangeBar(key, { reading, compareWith, settings }) {
 }
 
 /**
- * A card of range bars, when the reading has at least one of the measurements that make it worth showing.
+ * A card of range bars.
  * @param {string} title
  * @param {string[]} keys
- * @param {string[]} needsOneOf
  * @param {ReportContext} context
  */
-function rangesCard(title, keys, needsOneOf, context) {
-  const has = (/** @type {string} */ key) => valueAt(context.reading, key, context.settings) !== null;
-  if (!needsOneOf.some(has)) return '';
-  return html`<section class="card"><h3>${title}</h3>${keys.filter(has).map((key) => rangeBar(key, context))}</section>`;
-}
+const rangesCard = (title, keys, context) =>
+  html`<section class="card"><h3>${title}</h3>${keys.map((key) => rangeBar(key, context))}</section>`;
 
 /** @param {ReportContext} context */
 export function rangesHtml(context) {
   const { reading, compareWith } = context;
-  const muscle = rangesCard(
-    'Muscle & fat',
-    ['weight', 'skeletalMass', 'fatMass', 'ffmi'],
-    ['skeletalMass', 'fatMass', 'ffmi'],
-    context,
-  );
-  const fat = rangesCard(
-    'BMI & fat indices',
-    ['bmi', 'bodyFat', 'fmi', 'visceral'],
-    ['bodyFat', 'fmi', 'visceral'],
-    context,
-  );
-  if (!muscle && !fat) return '';
   return html`
     <p class="muted small">Typical ranges · ● This reading${compareWith ? ' · │ Compared reading' : ''}</p>
-    <div class="body-pair">${muscle}${fat}</div>
-    ${compareWith ? massChanges(reading, compareWith) : ''}`;
+    <div class="body-pair">
+      ${rangesCard('Muscle & fat', ['weight', 'skeletalMass', 'fatMass', 'ffmi'], context)}
+      ${rangesCard('BMI & fat indices', ['bmi', 'bodyFat', 'fmi', 'visceral'], context)}
+    </div>
+    ${reading && compareWith ? massChanges(reading, compareWith) : ''}`;
 }
 
 /**
@@ -238,17 +232,16 @@ function massChanges(reading, before) {
 const referenceBand = (kind, i) => (kind === 'fat' ? [80, 160] : i < 2 ? [80, 120] : [90, 110]);
 
 /**
- * @param {Reading} reading
+ * @param {Reading | null} reading
  * @param {'fat' | 'muscle'} kind
  * @param {BodySettings} settings
  */
 function segmentMap(reading, kind, settings) {
-  const { values } = reading;
-  const substituted = reading.model?.substitutions ?? [];
+  const values = reading?.values ?? {};
+  const substituted = reading?.model?.substitutions ?? [];
   const hasValue = (/** @type {number} */ i) => values[kind + i] != null || values[`${kind}Ref${i}`] != null;
-  if (!BODY_PARTS.some((_, i) => hasValue(i))) return '';
+  const empty = !BODY_PARTS.some((_, i) => hasValue(i));
   const regions = BODY_PARTS.map((part, i) => {
-    if (!hasValue(i)) return '';
     const massKey = kind + i;
     const refKey = `${kind}Ref${i}`;
     const ref = values[refKey];
@@ -256,12 +249,14 @@ function segmentMap(reading, kind, settings) {
     const band = ref < low ? 'Below' : ref > high ? 'Above' : 'Within';
     const approximate = substituted.includes(`${kind}.all`) || substituted.includes(massKey);
     const mass =
-      values[massKey] == null
+      values[massKey] == null && hasValue(i)
         ? ''
         : html`<a href="${trendHref(massKey)}" data-metric="${massKey}">${valueHtml(reading, massKey, settings)}</a>`;
     const ratio =
       ref == null
-        ? ''
+        ? hasValue(i)
+          ? ''
+          : html`<span class="body-ratio">${numberHtml(null)}%</span>`
         : html`<a href="${trendHref(refKey)}" data-metric="${refKey}" class="body-ratio" aria-label="${part} ${kind}: ${fmt(ref, 1)}% of typical, ${band.toLowerCase()} the reference band">${fmt(ref, 1)}% <small class="is-${band.toLowerCase()}">${band}</small></a>`;
     return html`
       <div class="body-region is-part${i}">
@@ -271,32 +266,33 @@ function segmentMap(reading, kind, settings) {
   });
   const hasRatios = BODY_PARTS.some((_, i) => values[`${kind}Ref${i}`] != null);
   return html`
-    <section class="card" data-map="${kind}" data-tone="${kind === 'fat' ? 'bodyFat' : 'skeletalMass'}">
+    <section class="card ${empty ? 'is-empty' : ''}" data-map="${kind}" data-tone="${kind === 'fat' ? 'bodyFat' : 'skeletalMass'}">
       <h3>${kind === 'fat' ? 'Segmental fat' : 'Muscle balance'}</h3>
-      <div class="body-map">${segmentFigure(`body-half-${kind}`, hasValue)}${regions}</div>
+      <div class="body-map">${segmentFigure(`body-half-${kind}`)}${regions}</div>
+      ${empty ? html`<p class="muted small center">${missingText(reading)}</p>` : ''}
       ${hasRatios ? html`<p class="muted small center">Reference bands · ${kind === 'fat' ? 'all regions 80–160%' : 'arms 80–120%, legs and trunk 90–110%'}</p>` : ''}
     </section>`;
 }
 
 /** @param {ReportContext} context */
 export function segmentMapsHtml({ reading, settings }) {
-  const maps = [segmentMap(reading, 'muscle', settings), segmentMap(reading, 'fat', settings)].filter(Boolean);
-  return maps.length ? html`<div class="body-pair">${maps}</div>` : '';
+  return html`<div class="body-pair">${segmentMap(reading, 'muscle', settings)}${segmentMap(reading, 'fat', settings)}</div>`;
 }
 
 /** @param {ReportContext} context */
 export function targetsHtml({ reading, settings }) {
-  const keys = Object.keys(SECTIONS['Reported targets']).filter((key) => reading.values[key] != null);
-  if (!keys.length) return '';
-  const tiles = keys.map((key) => {
-    const amount = fromGrams(reading.values[key] * 1000, settings.weightUnit);
-    const shown = key === 'suggested' ? fmt(amount) : fmtSigned(amount, 2);
+  const all = Object.keys(SECTIONS['Reported targets']);
+  const known = all.filter((key) => reading?.values[key] != null);
+  const tiles = (known.length ? known : all).map((key) => {
+    const kg = reading?.values[key];
+    const amount = kg == null ? null : fromGrams(kg * 1000, settings.weightUnit);
+    const shown = amount === null || key === 'suggested' ? numberHtml(amount) : fmtSigned(amount, 2);
     return html`<a href="${trendHref(key)}" data-metric="${key}"><span>${METRICS[key].label}</span><strong>${shown} <small>${settings.weightUnit}</small></strong></a>`;
   });
   return html`
     <section class="card">
       <h3>Reported targets</h3>
-      <p class="muted small">Estimated from this reading. Your own goals stay separate.</p>
+      <p class="muted small">${known.length ? 'Estimated from this reading' : missingText(reading)}. Your own goals stay separate.</p>
       <div class="body-tiles">${tiles}</div>
     </section>`;
 }

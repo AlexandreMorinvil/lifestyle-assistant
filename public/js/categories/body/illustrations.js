@@ -76,16 +76,14 @@ const ANCHORS = [
 ];
 
 /**
- * The figure of a segment map, with a marker on each region that has a value.
+ * The figure of a segment map, with a marker on each region.
  * @param {string} id
- * @param {(i: number) => boolean} hasValue By index in `BODY_PARTS`.
  */
-export const segmentFigure = (id, hasValue) => html`<svg class="body-figure" viewBox="0 0 280 310" aria-hidden="true">
+export const segmentFigure = (id) => html`<svg class="body-figure" viewBox="0 0 280 310" aria-hidden="true">
   <defs><path id="${id}" d="M140 6 C125 6 122 17 124 31 Q121 31 124 41 L127 43 Q128 48 131 50 L130 57 C127 62 107 61 102 71 C97 81 99 87 95 100 L92 118 Q84 133 83 161 L79 174 Q78 190 84 191 L88 184 L88 175 Q93 186 94 178 L91 163 Q94 146 102 125 L112 95 Q119 115 117 133 C114 148 108 158 110 179 Q111 197 117 216 C119 223 113 234 118 255 L125 287 Q125 291 116 297 Q112 303 132 302 Q137 302 135 292 L135 273 Q139 250 135 229 C135 218 141 198 139 176 L140 170 Z"/></defs>
   <use href="#${id}"/><use href="#${id}" transform="translate(280 0) scale(-1 1)"/>
-  ${ANCHORS.map(([x, y, elbowX, elbowY, endX], i) =>
-    hasValue(i)
-      ? html`<path d="M${x} ${y} L${elbowX} ${elbowY} H${endX}" class="is-leader"/><circle cx="${x}" cy="${y}" r="5" class="is-marker"/>`
-      : '',
+  ${ANCHORS.map(
+    ([x, y, elbowX, elbowY, endX]) =>
+      html`<path d="M${x} ${y} L${elbowX} ${elbowY} H${endX}" class="is-leader"/><circle cx="${x}" cy="${y}" r="5" class="is-marker"/>`,
   )}
 </svg>`;
