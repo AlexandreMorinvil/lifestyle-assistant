@@ -76,7 +76,7 @@ function summaryCard(cat) {
     ${
       hasSummary && summary
         ? html`
-    <div class="summary-body">
+    <div class="summary-content">
       ${summary.legendHtml ? html`<div class="summary-legend">${summary.legendHtml}</div>` : ''}
       <div id="home-summary-${cat.id}" class="scroll-x"></div>
     </div>`

@@ -75,6 +75,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- The Body header now fills the rounded top of its home summary card, matching the other categories.
 - Sleep Guard sends the original UTC edit time, preserves pending sessions until the web outbox accepts
   them and replays an unanswered write without adding its interruption minutes twice.
 

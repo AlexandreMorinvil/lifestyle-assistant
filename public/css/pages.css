@@ -134,7 +134,7 @@
 .summary-head:hover .summary-open .ico {
   transform: translateX(2px);
 }
-.summary-body {
+.summary-content {
   padding: 16px 20px 18px;
 }
 .summary-legend {
@@ -457,7 +457,7 @@
   .summary-head {
     padding: 14px 16px;
   }
-  .summary-body {
+  .summary-content {
     padding: 12px 14px 14px;
   }
   .summary-legend {

@@ -392,6 +392,19 @@ test('a reading from another device appears without a reload', async ({ page, op
   await expect(page.getByTestId('body-latest-weight')).toHaveText('69.90 kg', { timeout: 10_000 });
 });
 
+test('the empty Body summary has an edge-to-edge header and dated grid @smoke', async ({ page, server }) => {
+  await replaceEntries(server, {});
+  await openRoute(page, 'home');
+  await page.locator('[data-home-view=summary]').click();
+  const card = page.locator('[data-summary=body]');
+  await expect(card).toHaveCSS('padding', '0px');
+  await expect(card).toHaveCSS('overflow', 'hidden');
+  const chart = card.locator('svg.chart');
+  await expect(chart.locator('.chart-empty')).toBeVisible();
+  await expect(chart.locator('.gridline')).toHaveCount(6);
+  await expect(chart.locator('.axis').first()).toBeVisible();
+});
+
 test('without readings, every page keeps its sections, empty', async ({ page, server }) => {
   await replaceEntries(server, {});
   await saveSettings(server, { goalGrams: 68_000, goalBodyFat: 13 });
