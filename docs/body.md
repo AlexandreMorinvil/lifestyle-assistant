@@ -48,8 +48,8 @@ data (`scripts/seed-demo.mjs`) also uses its model.
 ## Pages without data
 
 Every section is drawn by the same code with or without readings, so an empty page has the shape it will have later.
-`valueAt()` and `valueHtml()` accept a missing reading and give a dash, and `placeholders.js` draws the grey rows of
-empty lists. A new section should do the same instead of hiding itself, and must never show made-up values.
+`valueAt()` and `valueHtml()` accept a missing reading and give a dash, and an empty list says so in a short
+message. A new section should do the same instead of hiding itself, and must never show made-up values.
 
 ## Adding a scale
 

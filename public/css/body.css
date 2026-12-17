@@ -61,18 +61,9 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* A missing value, and the rows that keep the place of a list. They do not move, so nothing seems to be loading. */
+/* a missing value */
 .body-none {
   opacity: 0.45;
-}
-.is-placeholder i {
-  display: block;
-  width: 70%;
-  max-width: 110px;
-  height: 10px;
-  margin: 7px 0;
-  border-radius: 99px;
-  background: var(--border);
 }
 .body-tags {
   display: flex;
@@ -236,7 +227,7 @@
   display: flex;
   flex-direction: column;
 }
-.body-recent > *,
+.body-recent button,
 .body-row {
   align-items: center;
   border: 0;
@@ -247,20 +238,14 @@
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
-.body-recent > * {
+.body-recent button {
   display: grid;
   grid-template-columns: 1fr auto minmax(76px, auto);
   gap: 10px;
   padding: 10px 4px;
-}
-.body-recent button {
   cursor: pointer;
 }
-.body-recent .is-placeholder {
-  grid-template-columns: 1fr 64px 76px;
-  min-height: 61px;
-}
-.body-recent > :last-child,
+.body-recent button:last-child,
 .body-row:last-child {
   border-bottom: 0;
 }

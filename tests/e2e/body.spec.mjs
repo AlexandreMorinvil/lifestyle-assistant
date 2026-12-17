@@ -402,7 +402,7 @@ test('without readings, every page keeps its sections, empty', async ({ page, se
   await expect(page.locator('[data-kpi]')).toHaveCount(4);
   await expect(page.locator('[data-kpi=bodyFat]')).toContainText('No readings yet');
   await expect(page.locator('[data-kpi=goal]')).toContainText('68.00 kg');
-  await expect(page.locator('.body-recent .is-placeholder')).toHaveCount(5);
+  await expect(page.locator('section', { hasText: 'Recent readings' })).toContainText('No readings yet.');
   const chart = page.locator('#body-trend-chart');
   await expect(chart.locator('.chart-empty')).toHaveText('No data for this period yet');
   await expect(chart.locator('.gridline')).toHaveCount(6);
@@ -416,8 +416,8 @@ test('without readings, every page keeps its sections, empty', async ({ page, se
 
   await openRoute(page, 'body/history');
   await expect(page.getByTestId('body-history-count')).toHaveText('0 readings');
-  await expect(page.locator('.body-row.is-head')).toBeVisible();
-  await expect(page.locator('.body-row.is-placeholder')).toHaveCount(6);
+  await expect(view).toContainText('No readings yet. Step on your scale, or add one by hand.');
+  await expect(page.locator('.body-row')).toHaveCount(0);
 
   await openRoute(page, 'body/report');
   await expect(page.locator('#body-report-reading')).toBeDisabled();

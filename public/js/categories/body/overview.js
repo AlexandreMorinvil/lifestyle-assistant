@@ -12,7 +12,6 @@ import { actionButtons, bindActions } from './actions.js';
 import { changePill, changeText, fmt, fmtDay, fmtSigned, fmtTime, fmtWeight, numberHtml, valueHtml } from './format.js';
 import { stance } from './illustrations.js';
 import { trendHref } from './measurements.js';
-import { placeholderRows } from './placeholders.js';
 import { METRICS, isMetric, metricUnit } from './model/metrics.js';
 import { summarize, valueAt } from './model/readings.js';
 import { weightGoal } from './model/scores.js';
@@ -157,8 +156,8 @@ function recentHtml(all, settings) {
   return html`
     <section class="card">
       <div class="card-head"><h3>${ico('history')} Recent readings</h3><a href="#/body/history">View all</a></div>
-      ${all.length ? '' : html`<p class="muted small">Your latest readings will be listed here.</p>`}
-      <div class="body-recent">${all.length ? '' : placeholderRows(RECENT, 3)}${all.slice(0, RECENT).map(
+      ${all.length ? '' : html`<p class="muted">No readings yet.</p>`}
+      <div class="body-recent">${all.slice(0, RECENT).map(
         (r, i) => html`
         <button type="button" data-reading="${r.id}">
           <span>${fmtDay(r.at)}<small class="muted">${fmtTime(r.at)}</small></span>

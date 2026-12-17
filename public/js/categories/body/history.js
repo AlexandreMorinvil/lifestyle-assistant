@@ -5,18 +5,13 @@ import { ico } from '../../ui/icons.js';
 import { actionButtons, bindActions } from './actions.js';
 import { fmtDate, fmtTime, fmtWeight, sourceLabel, tagsHtml, valueHtml } from './format.js';
 import { readingDateKey, usedTags } from './model/readings.js';
-import { placeholderRows } from './placeholders.js';
 import { openReading } from './reading-dialogs.js';
 import { bodySettings, readings } from './store.js';
 
 const PAGE_SIZE = 20;
-const PLACEHOLDER_ROWS = 6;
 
 /** Filters and page, kept while the app is open. */
 const view = { month: '', tag: '', page: 0 };
-
-const headHtml = html`
-  <div class="body-row is-head" aria-hidden="true"><span>Date</span><span>Weight</span><span>Body fat</span><span>BMI</span><span>Source</span></div>`;
 
 export function renderHistory() {
   const settings = bodySettings();
@@ -48,7 +43,7 @@ export function renderHistory() {
         found.length
           ? html`
       <div class="body-rows">
-        ${headHtml}
+        <div class="body-row is-head" aria-hidden="true"><span>Date</span><span>Weight</span><span>Body fat</span><span>BMI</span><span>Source</span></div>
         ${found.slice(start, start + PAGE_SIZE).map(
           (r) => html`
         <button type="button" class="body-row" data-reading="${r.id}">
@@ -70,11 +65,7 @@ export function renderHistory() {
       </div>`
           : ''
       }`
-          : all.length
-            ? html`<p class="muted center">No readings match these filters.</p>`
-            : html`
-      <p class="muted">No readings yet. Step on your scale, or add one by hand.</p>
-      <div class="body-rows">${headHtml}${placeholderRows(PLACEHOLDER_ROWS, 5, 'body-row')}</div>`
+          : html`<p class="muted center">${all.length ? 'No readings match these filters.' : 'No readings yet. Step on your scale, or add one by hand.'}</p>`
       }
     </section>`,
   );
