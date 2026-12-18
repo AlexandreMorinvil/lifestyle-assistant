@@ -45,6 +45,12 @@ export function renderData() {
     </div>
   </section>
 
+  <section class="card">
+    <h3>Training data</h3>
+    <p class="muted">Training has its own backup file. Restore Sports Tracker history here or export workouts and sets as CSV.</p>
+    <a class="btn" href="#/training/data">${ico('dumbbell')} Training export &amp; import</a>
+  </section>
+
   <section class="card data-sync-strip">
     <div>
       <div class="data-sync-title">

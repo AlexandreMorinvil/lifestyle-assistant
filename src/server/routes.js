@@ -1,6 +1,7 @@
 // @ts-check
 // Every API endpoint. To add one: write a handler in handlers/, add a line here, and document it in
 // docs/openapi.yaml (tests/unit/openapi-parity.test.mjs fails until the two agree).
+import { trainingSummary, syncTraining, replacedTraining } from './handlers/training.js';
 import { health } from './handlers/health.js';
 import { subscribeEvents } from './handlers/events.js';
 import { sync } from './handlers/sync.js';
@@ -23,6 +24,9 @@ import { exportData, importData } from './handlers/transfer.js';
 
 /** @type {Route[]} */
 export const routes = [
+  { method: 'GET', path: '/api/v1/training/summary', handler: trainingSummary },
+  { method: 'POST', path: '/api/v1/training/sync', body: true, handler: syncTraining },
+  { method: 'GET', path: '/api/v1/training/replaced', handler: replacedTraining },
   { method: 'GET', path: '/api/v1/health', auth: false, handler: health },
   { method: 'GET', path: '/api/v1/events', handler: subscribeEvents },
   { method: 'POST', path: '/api/v1/sync', body: true, handler: sync },

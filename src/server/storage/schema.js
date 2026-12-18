@@ -4,6 +4,7 @@
 //
 // To change the schema, append a migration with the next version number. Never edit or reorder a migration that has
 // been released: databases that already ran it would not run it again. See CONTRIBUTING in the README.
+import { createSchema as createTrainingSchema } from '../../../modules/training/dist/server.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -118,6 +119,7 @@ export const migrations = [
     description: 'Per-date sparse minute and hourly precision detail table for Move timeline',
     up: (db) => db.exec(SCHEMA_V3),
   },
+  { version: 4, description: 'Training records, merge history and sync cursor', up: createTrainingSchema },
 ];
 
 /**

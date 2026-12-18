@@ -47,7 +47,7 @@ test('upgrades a real v2 database to v3 with pre-schema backup and enables minut
     v2Db.close();
 
     // Step 2: Re-open with full v3 migrations.
-    const v3Db = openDatabase(dbFile, { backupDir });
+    const v3Db = openDatabase(dbFile, { backupDir, migrations: migrations.slice(0, 3) });
     try {
       assert.equal(readSchemaVersion(v3Db), 3);
       const repo = createRepository(v3Db);

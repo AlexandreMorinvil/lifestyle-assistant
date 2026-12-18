@@ -44,6 +44,14 @@ jobs:
       - name: Lint, check formatting, type-check, and test with coverage
         run: npm run check
 
+      - name: Verify Training source, tests and checked-in bundles
+        if: matrix.node == 24
+        run: |
+          npm ci --prefix modules/training
+          npm run test:training
+          npm run build:training
+          git diff --exit-code -- modules/training/dist public/training public/sw.js
+
       - name: Check the shell scripts
         run: shellcheck scripts/*.sh
 

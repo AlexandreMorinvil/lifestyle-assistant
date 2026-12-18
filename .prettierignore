@@ -12,3 +12,7 @@ mobile/package-lock.json
 
 # Markdown is hand-wrapped prose; Prettier would re-pad every table on each edit
 *.md
+
+# Training has a standalone TypeScript toolchain and checked-in bundles.
+modules/training/
+public/training/

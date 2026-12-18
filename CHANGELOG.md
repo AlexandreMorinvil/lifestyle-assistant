@@ -8,6 +8,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- Training category with workouts, plans, routines, progress charts, Body weight integration, offline sync and Sports Tracker backup compatibility. SQLite migration 4 adds the Training tables.
+
 - Database schema migrations. The server records the schema version and, at startup, applies the changes a new
   version brings, after copying the database to `data/backups/pre-schema-v<N>-<timestamp>.db`. It refuses to start
   on a database written by a newer version instead of changing it.

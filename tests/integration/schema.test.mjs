@@ -45,7 +45,12 @@ test('A new database ends at the latest schema version with every table', () => 
       'move_days',
       'move_sources',
       'settings',
+      'sqlite_sequence',
       'sync_meta',
+      'training_merged',
+      'training_meta',
+      'training_records',
+      'training_replaced',
     ]);
     assert.equal(createRepository(db).getCurrentRev(), 0);
   } finally {

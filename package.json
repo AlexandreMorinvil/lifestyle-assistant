@@ -6,6 +6,8 @@
   "description": "Lifestyle Assistant with multi-device offline sync, SQLite storage, and Capacitor Android support.",
   "type": "module",
   "scripts": {
+    "build:training": "npm --prefix modules/training run build && npm run sync-version",
+    "test:training": "npm --prefix modules/training test",
     "start": "node --env-file-if-exists=.env server.js",
     "dev": "node --env-file-if-exists=.env --watch server.js",
     "demo": "node scripts/demo.mjs",

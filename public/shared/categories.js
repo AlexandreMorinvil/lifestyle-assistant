@@ -61,8 +61,17 @@ export const BODY_CATEGORY = Object.freeze({
   defaultObjectives: Object.freeze({}),
 });
 
+/** Training records have their own ids and version cursor, independent of daily entries. */
+export const TRAINING_CATEGORY = Object.freeze({
+  id: 'training',
+  separateRecords: true,
+  fields: Object.freeze([]),
+  legacyFields: Object.freeze([]),
+  defaultObjectives: Object.freeze({}),
+});
+
 /** Every active category in display order. Add new categories here and in `public/js/categories/registry.js`. */
-export const SHARED_CATEGORIES = Object.freeze([SLEEP_CATEGORY, MOVE_CATEGORY, BODY_CATEGORY]);
+export const SHARED_CATEGORIES = Object.freeze([SLEEP_CATEGORY, MOVE_CATEGORY, BODY_CATEGORY, TRAINING_CATEGORY]);
 
 /**
  * Looks up a shared category definition by its canonical id.
@@ -82,7 +91,7 @@ export function getSharedCategory(id, categories = SHARED_CATEGORIES) {
  */
 export function categoryManagedFields(categoryId, categories = SHARED_CATEGORIES) {
   const cat = getSharedCategory(categoryId, categories);
-  if (!cat) return null;
+  if (!cat || cat.separateRecords) return null;
   return [...cat.fields, ...cat.legacyFields];
 }
 

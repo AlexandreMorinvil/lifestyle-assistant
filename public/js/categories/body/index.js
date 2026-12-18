@@ -130,3 +130,6 @@ const body = {
 };
 
 export default body;
+
+/** Read-only bridge for other categories. No device or composition data leaves Body. */
+export const weightHistory = () => readings().map(({ at, grams }) => ({ at, grams }));

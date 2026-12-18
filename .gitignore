@@ -32,3 +32,7 @@ mobile/android/capacitor-cordova-android-plugins/
 *.jks
 *.keystore
 mobile/android/keystore.properties
+
+# Personal workout exports
+sports-tracker-*.json
+sports-tracker-*.csv

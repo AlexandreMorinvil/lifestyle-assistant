@@ -26,5 +26,11 @@ export function closeTopOverlay() {
     closeChartModal();
     return true;
   }
+  const dialogs = document.activeElement?.shadowRoot?.querySelectorAll('dialog[open]');
+  const dialog = dialogs?.[dialogs.length - 1];
+  if (dialog instanceof HTMLDialogElement) {
+    dialog.close();
+    return true;
+  }
   return false;
 }

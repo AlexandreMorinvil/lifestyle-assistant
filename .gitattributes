@@ -7,3 +7,6 @@ gradlew text eol=lf
 *.jpg  binary
 *.jar  binary
 *.jks  binary
+
+public/training/client.js linguist-generated=true
+modules/training/dist/server.js linguist-generated=true

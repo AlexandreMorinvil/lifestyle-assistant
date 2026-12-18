@@ -273,6 +273,7 @@
  * @typedef {object} SharedCategory
  * @property {string} id Stable lowercase slug (for example `'sleep'`, `'move'`). Used in `#/<id>/<path>` routes and
  *   `?category=<id>` API queries.
+ * @property {boolean} [separateRecords] Stored outside the daily entry API.
  * @property {readonly string[]} fields Entry fields owned by this category. Must not overlap any other category.
  * @property {readonly string[]} [fieldPrefixes] Prefixes of the fields of a category that stores several records per
  *   day, one field each (`<prefix><record id>`), so records merge independently. Must not match any other field.
