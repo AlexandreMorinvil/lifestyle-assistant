@@ -1,10 +1,11 @@
 import { t } from '../../i18n'
 import { useState } from 'react'
 import type { Period, PeriodKind, TrainingRow } from '../../domain/training'
-import { formatDayMonth, formatShortMonth, formatDuration } from '../../domain/format'
+import { formatDuration } from '../../domain/format'
 import { plateColor } from '../../ui/Plate'
 import { linkTo } from '../../ui/router'
 import { ArrowUpRight } from 'lucide-react'
+import { periodName, periodTag } from './periodNames'
 
 interface Props {
   rows: TrainingRow[]
@@ -18,11 +19,8 @@ interface Props {
 export function Combined({ rows, periods, totals, valuesOf, measure, kind }: Props) {
   const [highlight, setHighlight] = useState(periods.length - 1)
   const max = Math.max(...totals, 1)
-  const tag = (p: Period) => (kind === 'month' ? formatShortMonth(p.start.toISOString()) : String(p.start.getDate()))
-  const title = (p: Period) =>
-    kind === 'month'
-      ? p.start.toLocaleDateString('en', { month: 'long', year: 'numeric' })
-      : 'Week of ' + formatDayMonth(p.start.toISOString())
+  const tag = (p: Period) => periodTag(p, kind)
+  const title = (p: Period) => periodName(p, kind)
   const format = (n: number) => (measure === 'duration' ? formatDuration(n) : String(n))
   const value = totals[highlight]
   const short = (n: number) => (measure === 'duration' ? (n > 0 && n < 360000 ? '<0.1' : Math.round(n / 360000) / 10) : n)

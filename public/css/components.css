@@ -181,6 +181,30 @@
   background: #fff;
   color: #9a3412;
 }
+.hero.hero-training {
+  background: var(--cat-training-bg);
+}
+.hero.hero-training .btn.primary {
+  background: #fff;
+  color: #991b1b;
+}
+.training-hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.training-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
 .hero-past-bar {
   display: flex;
   align-items: center;

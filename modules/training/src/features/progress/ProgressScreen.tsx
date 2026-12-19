@@ -1,4 +1,4 @@
-import { Records, Mix } from './Overview'
+import { Records } from './Overview'
 import { useMemo, useState } from 'react'
 import { CalendarDays, Trophy, TrendingUp, TrendingDown, Minus, ArrowUpRight, ArrowRight, Dumbbell } from 'lucide-react'
 import { useData } from '../../db/DataProvider'
@@ -85,8 +85,7 @@ export function ProgressScreen() {
         <NothingInPeriod value={period} onChange={setPeriod} />
       )}
       <div className="dash-columns">
-        <Training now={now} bests={all} />
-        <Mix own={own} />
+        <Training now={now} since={chartStart(since, own, now)} bests={all} />
       </div>
       <div className="dash-more">
         {bests}
@@ -112,6 +111,13 @@ export function ProgressScreen() {
       )}
     </main>
   )
+}
+
+/** The chosen period, or for All the day of the first finished session. */
+function chartStart(since: string, own: { startedAt: string }[], now: Date): Date {
+  if (since) return new Date(since)
+  const first = new Date(own.at(-1)?.startedAt ?? now)
+  return new Date(first.getFullYear(), first.getMonth(), first.getDate())
 }
 
 const NEGLECTED_SHOWN = 8

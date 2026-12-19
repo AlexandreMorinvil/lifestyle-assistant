@@ -11,7 +11,7 @@ export function usePeriod(local?: Period) {
   const [period, setPeriod] = useState<Period>(() => {
     if (local) return local
     const saved = readLocal<Period>(KEY)
-    return saved && PERIODS.includes(saved) ? saved : 'half'
+    return saved && PERIODS.includes(saved) ? saved : 'month'
   })
   const choose = (value: Period) => {
     if (!local) writeLocal(KEY, value)

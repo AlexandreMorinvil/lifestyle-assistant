@@ -50,6 +50,15 @@ All notable changes to this project are listed here. The format follows
 
 - Move is renamed Walk on screen and gets an orange theme. Training takes the red that Move used. Addresses
   (`#/move/...`, `#/settings/move`), stored data and the sync protocol still use `move`.
+- Training opens on Progress, under a banner like the other categories' with this week's and the last 30 days'
+  sessions and a button to start or resume a session. Its tabs are now Progress, History, Exercises, Today and
+  Settings. While a session is open, Training opens on Today instead. The sidebar's category links now open each
+  category's current landing tab.
+- Training progress periods add 7 days and 1 month, and 1 month is the new default. The Training chart now covers
+  the chosen period, grouped by day, week, month or year as suits it (3 months offers weeks or months), instead of
+  its own twelve weeks or months. Session mix is replaced by a folded *Share by type* under that chart, which follows
+  the chart's measure. A period of months that starts on the 31st now begins on the last day of a shorter month, not
+  early the month after.
 - Body cards in Overview, History and Body report now remember their open or closed state on each device.
   All measurements starts collapsed.
 - The Android app uses Capacitor 9 and requires Android 8.0 (API 26) or newer. Building it now takes

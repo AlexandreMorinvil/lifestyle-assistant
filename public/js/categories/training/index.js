@@ -3,7 +3,8 @@
 import { TRAINING_CATEGORY } from '../../../shared/categories.js';
 import { apiRequest } from '../../api.js';
 import { html, main, setHtml } from '../../core/dom.js';
-import { homeCard, setupSummary, updateSummary } from './summary.js';
+import { heroHtml } from './hero.js';
+import { homeCard, sessionActive, setupSummary, updateSummary } from './summary.js';
 
 /** @typedef {import('../../../shared/types.js').CategoryDefinition} Category */
 /** @typedef {typeof import('../../../training/client.js')} Client */
@@ -24,6 +25,18 @@ export function createTraining(weights) {
   /** @type {string[]} */
   let route = [];
 
+  /** Progress, the landing tab, opens under a banner like the other categories' first tabs. */
+  function drawHero() {
+    const slot = main.querySelector('[data-training-hero]');
+    if (slot) setHtml(slot, route.length === 1 && route[0] === 'progress' ? heroHtml() : html``);
+  }
+
+  /** @param {{completed: string[], active: boolean}} value */
+  function report(value) {
+    updateSummary(value);
+    drawHero();
+  }
+
   /** @param {string} path @param {string} [id] */
   async function render(path, id) {
     route = [path];
@@ -34,13 +47,20 @@ export function createTraining(weights) {
         route.push(id);
       }
     }
-    if (screen) return screen.render(route, weights());
-    setHtml(main, html`<la-training><p role="status">Loading Training…</p></la-training>`);
+    if (screen) {
+      drawHero();
+      return screen.render(route, weights());
+    }
+    setHtml(
+      main,
+      html`<div data-training-hero></div><la-training><p role="status">Loading Training…</p></la-training>`,
+    );
+    drawHero();
     const host = /** @type {HTMLElement} */ (main.querySelector('la-training'));
     try {
       const client = await import('../../../training/client.js');
       if (!host.isConnected) return;
-      client.initialize(request, updateSummary, () => Boolean(screen));
+      client.initialize(request, report, () => Boolean(screen));
       screen = client.mount(host);
       screen.render(route, weights());
       const bar = /** @type {HTMLElement} */ (document.querySelector('.topbar'));
@@ -88,12 +108,15 @@ export function createTraining(weights) {
       cardBg: 'var(--cat-training-bg)',
       themeColor: { light: '#bf1f2f', dark: '#63131b' },
     },
-    defaultRoute: 'today',
+    // An open workout takes priority: Training opens on Today until it ends.
+    get defaultRoute() {
+      return sessionActive() ? 'today' : 'progress';
+    },
     routes: [
-      page('today', 'Today', 'dashboard'),
-      page('history', 'History', 'calendar'),
       page('progress', 'Progress', 'chart'),
+      page('history', 'History', 'calendar'),
       page('exercises', 'Exercises', 'dumbbell'),
+      page('today', 'Today', 'dashboard'),
       page('session', 'Session', 'dumbbell', 'today'),
       page('data', 'Export & import', 'database', 'settings'),
     ],

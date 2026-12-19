@@ -11,7 +11,7 @@ import { setupSidebar } from './ui/sidebar.js';
 import { setupSyncPill, updateSyncPill } from './ui/sync-status.js';
 import { setupThemeToggle } from './ui/theme.js';
 import { toast } from './ui/toast.js';
-import { categories, defaultCategoryHash } from './categories/registry.js';
+import { categories } from './categories/registry.js';
 import { renderHome } from './views/home.js';
 import { renderSettingsHub } from './views/settings/hub.js';
 import { checkPendingNativeAction, setupCapacitorLifecycle } from './startup/android.js';
@@ -77,7 +77,8 @@ load()
         name: cat.name,
         description: cat.description,
         icon: cat.icon,
-        href: defaultCategoryHash(cat),
+        // The router picks the landing tab on click, so a tab that depends on live state (Training's open workout) stays right.
+        href: '#/' + cat.id,
         accent: cat.theme.accent,
       })),
     );

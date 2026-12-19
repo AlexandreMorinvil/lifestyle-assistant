@@ -1,7 +1,8 @@
 import type { Exercise, Session, SessionType } from '../db/types'
 import { durationMs } from './time'
 
-export type PeriodKind = 'week' | 'month'
+export const PERIOD_KINDS = ['day', 'week', 'month', 'year'] as const
+export type PeriodKind = (typeof PERIOD_KINDS)[number]
 
 export interface Period {
   start: Date
@@ -10,23 +11,44 @@ export interface Period {
 
 /** Weeks start on Monday. All in local time. */
 function startOf(date: Date, kind: PeriodKind): Date {
+  if (kind === 'year') return new Date(date.getFullYear(), 0, 1)
   if (kind === 'month') return new Date(date.getFullYear(), date.getMonth(), 1)
+  if (kind === 'day') return new Date(date.getFullYear(), date.getMonth(), date.getDate())
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7))
 }
 
 /** Through the calendar, because a day is not always 24 hours long. */
-const shift = (start: Date, kind: PeriodKind, count: number) =>
-  kind === 'month'
-    ? new Date(start.getFullYear(), start.getMonth() + count, 1)
-    : new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7 * count)
+function shift(start: Date, kind: PeriodKind, count: number): Date {
+  if (kind === 'year') return new Date(start.getFullYear() + count, 0, 1)
+  if (kind === 'month') return new Date(start.getFullYear(), start.getMonth() + count, 1)
+  return new Date(start.getFullYear(), start.getMonth(), start.getDate() + (kind === 'week' ? 7 : 1) * count)
+}
 
-/** `count` weeks or months in a row, oldest first. The last one contains `now`, or is `back` earlier. */
-export function periodsUntil(now: Date, kind: PeriodKind, count: number, back = 0): Period[] {
-  const current = startOf(now, kind)
-  return Array.from({ length: count }, (_, index) => {
-    const start = shift(current, kind, index - count + 1 - back)
-    return { start, end: shift(start, kind, 1) }
-  })
+/**
+ * The days, weeks, months or years from `since` through the day of `now`, oldest first. The first one starts at
+ * `since` itself, so the chart counts exactly the sessions of the chosen period. Stops after `limit` periods.
+ */
+export function periodsBetween(since: Date, now: Date, kind: PeriodKind, limit = Infinity): Period[] {
+  const end = shift(startOf(now, 'day'), 'day', 1)
+  const periods: Period[] = []
+  for (let start = since; start < end && periods.length < limit; ) {
+    const next = shift(startOf(start, kind), kind, 1)
+    periods.push({ start, end: next })
+    start = next
+  }
+  return periods
+}
+
+/** Enough columns to show a pattern, few enough to read each one on a phone. */
+export const MIN_COLUMNS = 3
+export const MAX_COLUMNS = 16
+
+/** The groupings that give a readable chart from `since` to `now`, finest first. Never empty. */
+export function kindsFor(since: Date, now: Date): PeriodKind[] {
+  const counts = PERIOD_KINDS.map((kind) => ({ kind, count: periodsBetween(since, now, kind, MAX_COLUMNS + 1).length }))
+  const fit = counts.filter(({ count }) => count >= MIN_COLUMNS && count <= MAX_COLUMNS)
+  // A range of only a day or two, or of many years: the finest grouping that still fits.
+  return fit.length ? fit.map(({ kind }) => kind) : [counts.find(({ count }) => count <= MAX_COLUMNS)?.kind ?? 'year']
 }
 
 export interface TrainingRow {

@@ -108,6 +108,7 @@ const dateFormat = (options: Intl.DateTimeFormatOptions) => {
 
 export const formatTime = dateFormat({ hour: '2-digit', minute: '2-digit' })
 export const formatShortMonth = dateFormat({ month: 'short' })
+export const formatWeekday = dateFormat({ weekday: 'short' })
 export const formatDayMonth = dateFormat({ day: 'numeric', month: 'short' })
 export const formatMonth = dateFormat({ month: 'long', year: 'numeric' })
 const shortDay = dateFormat({ weekday: 'short', day: 'numeric', month: 'short' })
