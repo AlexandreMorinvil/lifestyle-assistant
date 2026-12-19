@@ -86,7 +86,7 @@ export function createTraining(weights) {
       accent: 'var(--training-accent)',
       className: 'cat-training',
       cardBg: 'var(--cat-training-bg)',
-      themeColor: { light: '#a12760', dark: '#56213f' },
+      themeColor: { light: '#bf1f2f', dark: '#63131b' },
     },
     defaultRoute: 'today',
     routes: [

@@ -372,7 +372,7 @@ test('eligible Android phone shows dismissible opt-in prompt and Later leaves se
   await openRoute(page, 'settings/android/permissions');
   await expect(page.locator('#android-perms-page-badge')).toHaveText('4/4 allowed');
   const moveGroup = page.locator('.perm-group-card').nth(1);
-  await expect(moveGroup.locator('h3')).toHaveText('Move');
+  await expect(moveGroup.locator('h3')).toHaveText('Walk');
   await expect(moveGroup.locator('.card-head-title .rem-badge')).toHaveText('Off');
 });
 

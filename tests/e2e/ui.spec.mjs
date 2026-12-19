@@ -22,7 +22,7 @@ test('the sidebar opens, marks the current category, and closes with Escape and 
   await expect(sidebar).not.toHaveClass(/is-open/);
   await expect(sidebar.locator('[data-sidebar-route="move"]')).toHaveClass(/active/);
   await expect(page.locator('html')).toHaveAttribute('data-category', 'move');
-  await expect(page).toHaveTitle('Move · Lifestyle Assistant');
+  await expect(page).toHaveTitle('Walk · Lifestyle Assistant');
 });
 
 test('a collapsed card stays collapsed after a reload', async ({ page }) => {

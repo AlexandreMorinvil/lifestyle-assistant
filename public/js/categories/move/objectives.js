@@ -16,7 +16,7 @@ export function renderMoveObjectives() {
     main,
     html`
   <div class="settings-nav-top">
-    <a class="btn btn-sm" href="#/settings/move">${ico('arrowLeft')} Move settings</a>
+    <a class="btn btn-sm" href="#/settings/move">${ico('arrowLeft')} Walk settings</a>
   </div>
   <div class="page-head"><h1>${ico('target')} Objectives</h1></div>
   <p class="muted">Set positive daily and weekly movement targets — rest days are part of a healthy rhythm, never penalized.</p>
@@ -99,7 +99,7 @@ export function renderMoveObjectives() {
   };
 
   /** @type {HTMLElement} */ (document.getElementById('reset')).onclick = async () => {
-    if (!confirm('Reset Move objectives to their default values?')) return;
+    if (!confirm('Reset Walk objectives to their default values?')) return;
     const resetPatch = Object.fromEntries(Object.keys(S.DEFAULT_ACTIVITY_OBJECTIVES).map((k) => [k, null]));
     await saveSettings({ objectives: resetPatch });
     syncStrideToNative(76).catch(() => {});

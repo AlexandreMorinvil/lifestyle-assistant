@@ -24,7 +24,7 @@ test('the overview moves between weeks and opens a past day', async ({ page }) =
   await page.locator('#act-week-prev').click();
   await page.locator('[data-view-day="2026-06-24"]').click();
   await expect(page).toHaveURL(/#\/move\/overview\/2026-06-24$/);
-  await expect(page).toHaveTitle('Wed, Jun 24 · Move · Lifestyle Assistant');
+  await expect(page).toHaveTitle('Wed, Jun 24 · Walk · Lifestyle Assistant');
   await expect(page.locator('main h1')).toHaveText('Wed, Jun 24');
   await expect(page.locator('.hero-past-badge')).toBeVisible();
   await expect(page.locator('[data-view-day="2026-06-24"]')).toHaveClass(/is-selected/);

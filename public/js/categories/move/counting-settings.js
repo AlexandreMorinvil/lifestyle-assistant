@@ -299,7 +299,7 @@ export function renderMoveCounting() {
     main,
     html`
   <div class="settings-nav-top">
-    <a class="btn btn-sm" href="#/settings/move">${ico('arrowLeft')} Move settings</a>
+    <a class="btn btn-sm" href="#/settings/move">${ico('arrowLeft')} Walk settings</a>
   </div>
   <div class="page-head">
     <h1>${ico('smartphone')} Automatic counting</h1>

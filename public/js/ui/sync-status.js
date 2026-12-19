@@ -24,7 +24,7 @@ export function updateSyncPill(info = store.getStatus()) {
         ? `Pending (${info.pendingCount})`
         : 'Synced';
     title = info.waitingForServerUpdate
-      ? `Waiting for server update — ${info.deferredMoveCount} automatic Move update(s) are kept safely on this device`
+      ? `Waiting for server update — ${info.deferredMoveCount} automatic Walk update(s) are kept safely on this device`
       : info.lastSyncedAt
         ? `Synced at ${new Date(info.lastSyncedAt).toLocaleTimeString()} (rev ${info.lastSyncedRev}) — click to sync`
         : 'Synced — click to sync now';

@@ -48,6 +48,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- Move is renamed Walk on screen and gets an orange theme. Training takes the red that Move used. Addresses
+  (`#/move/...`, `#/settings/move`), stored data and the sync protocol still use `move`.
 - Body cards in Overview, History and Body report now remember their open or closed state on each device.
   All measurements starts collapsed.
 - The Android app uses Capacitor 9 and requires Android 8.0 (API 26) or newer. Building it now takes
