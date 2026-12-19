@@ -20,7 +20,7 @@ import {
   type Point,
   type Series,
 } from '../../domain/progress'
-import { sinceOf, workMetricsOf, workOf, type WorkMetric } from '../../domain/stats'
+import { PERIODS, sinceOf, workMetricsOf, workOf, type WorkMetric } from '../../domain/stats'
 import { formatClock } from '../../domain/time'
 import { t } from '../../i18n'
 import { linkTo } from '../../ui/router'
@@ -126,7 +126,7 @@ function ProgressChart({ done, records, exercise, sessionId }: ChartProps) {
   const [period, setPeriod] = usePeriod(sessionId ? 'all' : undefined)
   const since = sinceOf(period, new Date())
   // While everything fits in the shortest period, there is nothing to choose.
-  const isLong = done[0].session.startedAt < sinceOf('quarter', new Date())
+  const isLong = done[0].session.startedAt < sinceOf(PERIODS[0], new Date())
 
   const { bodyWeightAt } = useData()
   const strength = useMemo(() => strengthSeries(done, exercise, bodyWeightAt), [done, exercise, bodyWeightAt])

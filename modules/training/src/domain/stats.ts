@@ -6,15 +6,21 @@ import { beats, bestOf, mainUnit, type Done } from './progress'
 
 // The period
 
-export const PERIODS = ['quarter', 'half', 'year', 'all'] as const
+/** Shortest first. */
+export const PERIODS = ['week', 'month', 'quarter', 'half', 'year', 'all'] as const
 export type PeriodChoice = (typeof PERIODS)[number]
 
-const MONTHS: Record<Exclude<PeriodChoice, 'all'>, number> = { quarter: 3, half: 6, year: 12 }
+const MONTHS: Record<Exclude<PeriodChoice, 'all' | 'week'>, number> = { month: 1, quarter: 3, half: 6, year: 12 }
 
 /** The first moment of the period, as text to compare with `startedAt`. Everything is after ''. */
 export function sinceOf(period: PeriodChoice, now: Date): string {
   if (period === 'all') return ''
-  return new Date(now.getFullYear(), now.getMonth() - MONTHS[period], now.getDate()).toISOString()
+  // Today and the six days before it.
+  if (period === 'week') return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).toISOString()
+  const month = now.getMonth() - MONTHS[period]
+  // On the 31st, a month back is the last day of a shorter month, not a day of the month after it.
+  const last = new Date(now.getFullYear(), month + 1, 0).getDate()
+  return new Date(now.getFullYear(), month, Math.min(now.getDate(), last)).toISOString()
 }
 
 /** Finished sessions from that moment on, newest first like `sessions`. */

@@ -63,6 +63,28 @@ export function setupSummary({ getRoute, refreshHome }, request) {
 
 const days = () => (summary?.completed ?? []).map((iso) => toKey(new Date(iso))).sort();
 
+/** True while a workout is open on any synced device, as last reported. */
+export const sessionActive = () => Boolean(summary?.active);
+
+/**
+ * What Home and the Training banner show. Counts are null until a first summary arrives.
+ * @returns {{active: boolean, today: string, last: string | null, week: number | null, month: number | null}}
+ */
+export function glance() {
+  const today = todayKey();
+  const monday = addDays(today, -((new Date().getDay() + 6) % 7));
+  const completed = days();
+  /** @param {string} start */
+  const count = (start) => (summary ? completed.filter((day) => day >= start && day <= today).length : null);
+  return {
+    active: sessionActive(),
+    today,
+    last: completed.at(-1) ?? null,
+    week: count(monday),
+    month: count(addDays(today, -29)),
+  };
+}
+
 /** @type {import('../../../shared/types.js').CategoryHomeCard} */
 export const homeCard = {
   status: () => {
@@ -74,14 +96,10 @@ export const homeCard = {
     };
   },
   metrics: () => {
-    const today = todayKey();
-    const monday = addDays(today, -((new Date().getDay() + 6) % 7));
-    const completed = days();
-    /** @param {string} start */
-    const count = (start) => (summary ? String(completed.filter((day) => day >= start && day <= today).length) : '—');
+    const { week, month } = glance();
     return [
-      { label: 'This week', value: count(monday) },
-      { label: 'Last 30 days', value: count(addDays(today, -29)) },
+      { label: 'This week', value: week === null ? '—' : String(week) },
+      { label: 'Last 30 days', value: month === null ? '—' : String(month) },
     ];
   },
   summary: {

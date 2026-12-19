@@ -9,13 +9,23 @@ test('Training opens lazily, shares the theme and plans a session @smoke', async
   ).toBe(false);
   await page.locator('.cat-training').click();
   const training = page.locator('la-training');
-  await expect(training.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/training\/progress$/);
+  await expect(page.getByTestId('training-hero')).toContainText('Training');
+  await expect(training.getByRole('heading', { name: 'Progress' })).toBeVisible();
+  expect(await page.locator('#cat-nav a').evaluateAll((tabs) => tabs.map((a) => a.dataset.view))).toEqual([
+    'progress',
+    'history',
+    'exercises',
+    'today',
+    'settings',
+  ]);
   const before = await training.locator('.training').evaluate((el) => globalThis.getComputedStyle(el).color);
   await page.locator('#theme').click();
   await expect
     .poll(() => training.locator('.training').evaluate((el) => globalThis.getComputedStyle(el).color))
     .not.toBe(before);
   await page.locator('#cat-nav [data-view=history]').click();
+  await expect(page.getByTestId('training-hero')).toHaveCount(0);
   await training.getByRole('button', { name: 'Plan a session' }).first().click();
   const dialog = training.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Legs', exact: true }).click();
@@ -44,6 +54,8 @@ test('a completed session reaches Home, the server and a second device @smoke', 
 }) => {
   await openRoute(page, 'training');
   const training = page.locator('la-training');
+  await page.getByTestId('training-hero-today').click();
+  await expect(page).toHaveURL(/#\/training\/today$/);
   await training.getByRole('button', { name: /^Abs/ }).click();
   await training.getByRole('button', { name: 'Start Abs' }).click();
   await training.getByRole('button', { name: 'Add exercise', exact: true }).click();
@@ -67,6 +79,22 @@ test('a completed session reaches Home, the server and a second device @smoke', 
   await expect(other.locator('la-training .session-rows')).toContainText('Plank');
   await other.goto('/#/training/progress');
   await expect(other.locator('la-training .metric').first()).toContainText('1');
+  // The Training chart follows the page's period: 1 month by default, by week; 7 days, by day.
+  const periods = other.locator('la-training .dash-head .segmented button');
+  await expect(periods).toHaveText(['7 days', '1 month', '3 months', '6 months', '1 year', 'All']);
+  await expect(periods.filter({ hasText: '1 month' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(other.locator('la-training .mix-board')).toHaveCount(0);
+  const bars = other.locator('la-training .combined-bars > button');
+  expect(await bars.count()).toBeGreaterThanOrEqual(5);
+  await periods.filter({ hasText: '7 days' }).click();
+  await expect(bars).toHaveCount(7);
+  await expect(bars.last()).toContainText('1');
+  await expect(other.locator('la-training .metric').first()).toContainText('1');
+  // One session type has the whole share, so there is nothing to fold out.
+  await expect(other.locator('la-training .share-toggle')).toHaveCount(0);
+  expect(await other.evaluate(() => globalThis.document.body.scrollWidth)).toBeLessThanOrEqual(
+    other.viewportSize().width,
+  );
 });
 
 test('Body measurements take precedence over imported Training weights', async ({ page, server }) => {
@@ -124,12 +152,19 @@ test.describe('Offline Training', () => {
     });
     await context.setOffline(true);
     await page.locator('.cat-training').click();
+    await page.getByTestId('training-hero-today').click();
     await page.locator('la-training').getByRole('button', { name: 'Start session', exact: true }).click();
     await expect(page.locator('la-training .session-bar')).toBeVisible();
     const summary = async () => (await (await fetch(server.baseURL + '/api/v1/training/summary')).json()).active;
     expect(await summary()).toBe(false);
     await page.reload();
     await expect(page.locator('la-training .session-bar')).toBeVisible();
+    // While a session is open, Training opens on Today, and the banner offers to resume it.
+    await page.goto('/#/home');
+    await page.locator('.cat-training').click();
+    await expect(page).toHaveURL(/#\/training\/today$/);
+    await page.locator('#cat-nav [data-view=progress]').click();
+    await expect(page.getByTestId('training-hero-today')).toContainText('Resume session');
     await context.setOffline(false);
     await expect.poll(summary).toBe(true);
   });

@@ -1827,9 +1827,6 @@ legend {
 }
 
 .period-nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   text-align: center;
   font-weight: 600;
 }
@@ -1855,7 +1852,7 @@ legend {
 
 .bars {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--columns, 12), minmax(0, 1fr));
   align-items: end;
   text-align: center;
   font-size: 0.8125rem;
