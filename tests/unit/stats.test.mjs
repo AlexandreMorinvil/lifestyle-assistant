@@ -157,6 +157,57 @@ test('disruptedMin subtracts lost sleep minutes from nightSleepHours when disrup
   assert.equal(S.nightSleepHours(entries, '2026-01-03'), 8);
 });
 
+test("nap minutes logged on the morning count toward that day's total sleep", () => {
+  const entries = {
+    '2026-01-01': { bedtime: '23:00' },
+    '2026-01-02': { wake: '06:00', napMin: 30, bedtime: '23:00' },
+    '2026-01-03': { wake: '07:00', napHours: 0.5, disrupted: true, disruptedMin: 60, bedtime: '23:00' },
+    '2026-01-04': { wake: '07:00', napMin: 0 },
+    '2026-01-06': { napMin: 45 },
+  };
+  assert.equal(S.nightSleepHours(entries, '2026-01-01'), 7.5);
+  assert.equal(S.nightMetrics(entries, '2026-01-02').sleepHours, 7.5);
+  assert.equal(S.nightSleepHours(entries, '2026-01-02'), 7.5); // 8h night - 1h disrupted + 30m legacy nap
+  assert.equal(S.nightSleepHours(entries, '2026-01-03'), 8);
+  // A nap alone, without a complete night, gives no total.
+  assert.equal(S.nightSleepHours(entries, '2026-01-05'), null);
+});
+
+test('naps.inScore chooses whether the sleep score rates the nap with the night', () => {
+  const entries = {
+    '2026-01-01': { bedtime: '23:00' },
+    '2026-01-02': { wake: '06:00', napMin: 60 },
+  };
+  assert.equal(S.dayScore(entries, '2026-01-02', settings).parts.sleepHours, 100); // 7h night + 1h nap
+  const nightOnly = S.mergeSettings({ objectives: { naps: { inScore: false } } });
+  assert.equal(S.dayScore(entries, '2026-01-02', nightOnly).parts.sleepHours, 75); // 7h night
+  // The total sleep shown stays night + nap either way.
+  assert.equal(S.periodSummary(entries, ['2026-01-02'], nightOnly).sleepHours, 8);
+});
+
+test('naps.withoutNight counts a nap alone on a day without a complete night', () => {
+  const entries = { '2026-01-02': { napMin: 90 }, '2026-01-03': { wake: '07:00' } };
+  const napAlone = S.mergeSettings({ objectives: { naps: { withoutNight: true } } });
+  assert.equal(S.nightSleepHours(entries, '2026-01-01'), null);
+  assert.equal(S.nightSleepHours(entries, '2026-01-01', S.napOptions(napAlone)), 1.5);
+  assert.equal(S.nightSleepHours(entries, '2026-01-02', S.napOptions(napAlone)), null); // no nap, no night
+  assert.equal(S.periodSummary(entries, ['2026-01-02'], settings).sleepHours, null);
+  assert.equal(S.periodSummary(entries, ['2026-01-02'], napAlone).sleepHours, 1.5);
+  assert.deepEqual(
+    S.sleepDebtSeries(entries, ['2026-01-01'], 7, S.napOptions(napAlone)).map((d) => d.hours),
+    [1.5],
+  );
+});
+
+test('napOptions defaults to naps in the score and no nap-only days, and ignores non-boolean values', () => {
+  assert.deepEqual(S.napOptions(settings), { inScore: true, withoutNight: false });
+  assert.deepEqual(S.napOptions(undefined), { inScore: true, withoutNight: false });
+  assert.deepEqual(S.napOptions({ objectives: { naps: { inScore: 'no', withoutNight: true } } }), {
+    inScore: true,
+    withoutNight: true,
+  });
+});
+
 test('napMinutes reads napMin and falls back to legacy napHours', () => {
   assert.equal(S.napMinutes({ napMin: 25 }), 25);
   assert.equal(S.napMinutes({ napHours: 0.5 }), 30);

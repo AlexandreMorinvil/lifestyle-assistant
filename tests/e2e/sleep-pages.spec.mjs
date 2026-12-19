@@ -112,12 +112,16 @@ test('Objectives saves a changed threshold to the server and the dashboard uses 
   const form = page.locator('form#goals');
   await form.locator('[name="sleepNeed"]').fill('7.5');
   await form.locator('[name="sleepHours.goal"]').fill('7.25');
+  await expect(form.locator('[name="naps.inScore"]')).toBeChecked();
+  await expect(form.locator('[name="naps.withoutNight"]')).not.toBeChecked();
+  await form.locator('label.rem-toggle', { hasText: 'Count naps in the sleep score' }).click();
+  await form.locator('label.rem-toggle', { hasText: 'Count a nap on a day without a logged night' }).click();
   await form.locator('button.primary').click();
   await expect(page.locator('#toasts')).toContainText('Objectives saved');
 
   await expect
     .poll(async () => (await (await fetch(`${server.baseURL}/api/v1/settings`)).json()).settings.objectives)
-    .toMatchObject({ sleepNeed: 7.5, sleepHours: { goal: 7.25 } });
+    .toMatchObject({ sleepNeed: 7.5, sleepHours: { goal: 7.25 }, naps: { inScore: false, withoutNight: true } });
 
   await page.goto('/#/settings/sleep');
   await expect(page.locator('.settings-choice-card').first()).toContainText('7h15 · Bed');

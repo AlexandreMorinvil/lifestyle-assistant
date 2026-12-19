@@ -13,6 +13,7 @@ export function renderHistory() {
   const o = state.settings.objectives;
   const today = todayKey();
   const keys = S.nightLogKeys(e).reverse();
+  const naps = S.napOptions(state.settings);
   const tierClass = (metric, val) => {
     const st = S.tierStatus(val, S.tiers(o, metric));
     return st ? `t-${st}` : '';
@@ -46,7 +47,7 @@ export function renderHistory() {
             const prevKey = S.addDays(k, -1);
             const prev = e[prevKey] || {};
             const x = e[k] || {};
-            const m = S.nightMetrics(e, k);
+            const m = S.nightMetrics(e, k, naps);
             const s = S.dayScore(e, k, state.settings)?.score;
             const napMin = S.napMinutes(x);
             const note = [prev.screenNote, x.sleepNote].filter(Boolean).join(' · ');
@@ -73,7 +74,7 @@ export function renderHistory() {
             return html`<tr data-k="${editKey}"><td>${shortDate(k)} <small class="muted">${k.slice(0, 4)}</small>${isTonight ? html` <span class="pill">Tonight</span>` : ''}</td><td><b style="color:${scoreColor(s)}">${s ?? '—'}</b></td>
         <td class="${tierClass('bedtime', m.bedtime)}">${S.formatBedtime(m.bedtime)}</td>
         <td class="${tierClass('screenInBed', m.screenInBed)}">${screenCell}</td>
-        <td class="${tierClass('sleepHours', m.sleepHours)}">${S.formatHours(m.sleepHours)}</td>
+        <td class="${tierClass('sleepHours', m.sleepHours)}" title="${m.sleepHours != null && /** @type {number} */ (napMin) > 0 ? `Includes ${Math.round(/** @type {number} */ (napMin))}m nap` : ''}">${S.formatHours(m.sleepHours)}</td>
         <td class="${tierClass('wake', m.wake)}">${x.wake || '—'}</td>
         <td>${oobCell}</td>
         <td>${disruptedCell}</td>

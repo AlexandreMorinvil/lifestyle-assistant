@@ -18,6 +18,7 @@ const TIERED = [
 
 export function renderGoals() {
   const { objectives: o } = state.settings;
+  const naps = S.napOptions(state.settings);
   setHtml(
     main,
     html`
@@ -41,6 +42,23 @@ export function renderGoals() {
     <section class="card">
       <h3>Sleep debt</h3>
       <label>Sleep needed per night (hours)<input type="number" step="0.25" min="0" name="sleepNeed" value="${o.sleepNeed ?? 7}"></label>
+    </section>
+
+    <section class="card">
+      <h3>Naps</h3>
+      <p class="muted small">A nap is added to that day's sleep duration when the night is logged.</p>
+      <label class="rem-toggle">
+        <input type="checkbox" role="switch" class="rem-switch-input" name="naps.inScore" ${naps.inScore ? 'checked' : ''}>
+        <span class="rem-switch" aria-hidden="true"></span>
+        <strong>Count naps in the sleep score</strong>
+      </label>
+      <p class="muted small">Off: the score rates the night's duration alone.</p>
+      <label class="rem-toggle">
+        <input type="checkbox" role="switch" class="rem-switch-input" name="naps.withoutNight" ${naps.withoutNight ? 'checked' : ''}>
+        <span class="rem-switch" aria-hidden="true"></span>
+        <strong>Count a nap on a day without a logged night</strong>
+      </label>
+      <p class="muted small">Off: a day with a nap but no bedtime or wake time counts as a day without sleep data.</p>
     </section>
 
     <div class="actions sticky"><button type="button" class="btn" id="reset">Reset objectives to defaults</button><button class="btn primary big">${ico('save')} Save objectives</button></div>
@@ -68,6 +86,7 @@ export function renderGoals() {
       );
     }
     objectivesPatch.sleepNeed = num('sleepNeed');
+    objectivesPatch.naps = { inScore: f.get('naps.inScore') != null, withoutNight: f.get('naps.withoutNight') != null };
     try {
       await saveSettings({ objectives: objectivesPatch });
       toast('Objectives saved');

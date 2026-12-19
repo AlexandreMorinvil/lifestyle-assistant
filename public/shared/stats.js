@@ -1,7 +1,7 @@
 // @ts-check
 // Pure sleep statistics / scoring logic. No DOM access so it can be unit-tested with `node --test`.
 
-/** @import { EntriesByDate, Entry, Objectives, Settings, StoredSettings, Tier } from './types.js' */
+/** @import { EntriesByDate, Entry, NapOptions, Objectives, Settings, StoredSettings, Tier } from './types.js' */
 import { DEFAULT_OBJECTIVES as COMBINED_OBJECTIVES, MOVE_CATEGORY, SLEEP_CATEGORY } from './categories.js';
 
 /**
@@ -39,6 +39,9 @@ import { DEFAULT_OBJECTIVES as COMBINED_OBJECTIVES, MOVE_CATEGORY, SLEEP_CATEGOR
 
 /** @type {Omit<Objectives, 'steps'>} */
 export const DEFAULT_SLEEP_OBJECTIVES = /** @type {Omit<Objectives, 'steps'>} */ (SLEEP_CATEGORY.defaultObjectives);
+
+/** @type {NapOptions} */
+export const DEFAULT_NAP_OPTIONS = DEFAULT_SLEEP_OBJECTIVES.naps;
 
 /** @type {Pick<Objectives, 'steps'>} */
 export const DEFAULT_ACTIVITY_OBJECTIVES = /** @type {Pick<Objectives, 'steps'>} */ (MOVE_CATEGORY.defaultObjectives);
@@ -337,21 +340,41 @@ export function napMinutes(entry) {
 }
 
 /**
- * Hours slept during the night that starts on `key`: bedtime of `key` until wake time of the next day,
- * minus any sleep lost to a disrupted night (`disruptedMin` on `key + 1` when `disrupted` is true).
+ * Total hours slept for the day `key + 1`: the night that starts on `key` (bedtime of `key` until wake time of the
+ * next day, minus any sleep lost to a disrupted night: `disruptedMin` on `key + 1` when `disrupted` is true), plus
+ * the nap logged on `key + 1`.
  * @param {EntriesByDate} entries
  * @param {string} key
- * @returns {number | null} `null` when bedtime or wake time is missing, or the result is not plausible.
+ * @param {Partial<NapOptions> & { includeNap?: boolean }} [options] `withoutNight`: a nap alone, without a complete
+ *   night, still gives a total. `includeNap: false` gives the night alone.
+ * @returns {number | null} `null` when bedtime or wake time is missing (and no nap counts on its own), or the night
+ *   is not plausible.
  */
-export function nightSleepHours(entries, key) {
-  const bed = bedtimeMinutes(entries[key]?.bedtime);
+export function nightSleepHours(entries, key, { withoutNight = false, includeNap = true } = {}) {
   const morning = entries[addDays(key, 1)];
+  const napMin = includeNap ? napMinutes(morning) : null;
+  const nap = napMin != null && napMin > 0 ? napMin / 60 : 0;
+  const bed = bedtimeMinutes(entries[key]?.bedtime);
   const wake = toMinutes(morning?.wake);
-  if (bed == null || wake == null) return null;
+  if (bed == null || wake == null) return withoutNight && nap > 0 ? nap : null;
   const lostMin = morning?.disrupted ? morning.disruptedMin : null;
   const lost = lostMin != null && lostMin > 0 ? lostMin : 0;
-  const hours = (wake + 1440 - bed - lost) / 60;
-  return hours > 0 && hours < 20 ? hours : null;
+  const night = (wake + 1440 - bed - lost) / 60;
+  if (!(night > 0 && night < 20)) return null;
+  return night + nap;
+}
+
+/**
+ * The nap preferences of the settings, with defaults for missing values.
+ * @param {Settings | StoredSettings | null | undefined} settings
+ * @returns {NapOptions}
+ */
+export function napOptions(settings) {
+  const n = settings?.objectives?.naps;
+  return {
+    inScore: typeof n?.inScore === 'boolean' ? n.inScore : DEFAULT_NAP_OPTIONS.inScore,
+    withoutNight: typeof n?.withoutNight === 'boolean' ? n.withoutNight : DEFAULT_NAP_OPTIONS.withoutNight,
+  };
 }
 
 /**
@@ -368,15 +391,16 @@ export function outOfBedMinutes(entry) {
 }
 
 /**
- * All sleep metric values attributed to a day (sleep = the night that ended this morning).
+ * All sleep metric values attributed to a day (sleep = the night that ended this morning, plus the day's nap).
  * @param {EntriesByDate} entries
  * @param {string} key
+ * @param {Partial<NapOptions>} [naps] Nap preferences, from `napOptions()`.
  * @returns {SleepMetrics}
  */
-export function dayMetrics(entries, key) {
+export function dayMetrics(entries, key, naps) {
   const e = entries[key] || {};
   return {
-    sleepHours: nightSleepHours(entries, addDays(key, -1)),
+    sleepHours: nightSleepHours(entries, addDays(key, -1), naps),
     bedtime: bedtimeMinutes(e.bedtime),
     wake: toMinutes(e.wake),
     outOfBed: outOfBedMinutes(e),
@@ -386,19 +410,20 @@ export function dayMetrics(entries, key) {
 
 /**
  * Sleep metric values for the night ending on the morning of `key`:
- * bedtime and screen-in-bed from `key - 1`, sleep duration overnight, and wake/out-of-bed on `key`.
+ * bedtime and screen-in-bed from `key - 1`, sleep duration overnight plus the day's nap, and wake/out-of-bed on `key`.
  * @param {EntriesByDate} entries
  * @param {string} key
+ * @param {Partial<NapOptions>} [naps] Nap preferences, from `napOptions()`.
  * @returns {SleepMetrics}
  */
-export function nightMetrics(entries, key) {
+export function nightMetrics(entries, key, naps) {
   const prevKey = addDays(key, -1);
   const prev = entries[prevKey] || {};
   const e = entries[key] || {};
   return {
     bedtime: bedtimeMinutes(prev.bedtime),
     screenInBed: prev.screenInBedMin ?? null,
-    sleepHours: nightSleepHours(entries, prevKey),
+    sleepHours: nightSleepHours(entries, prevKey, naps),
     wake: toMinutes(e.wake),
     outOfBed: outOfBedMinutes(e),
   };
@@ -496,7 +521,8 @@ function scoreMetrics(m, settings) {
 
 /**
  * Sleep score for the night ending on the morning of `key`:
- * bedtime and screen-in-bed from `key - 1`, overnight sleep duration, and wake/out-of-bed on `key`.
+ * bedtime and screen-in-bed from `key - 1`, sleep duration (overnight, plus the day's nap unless the `naps.inScore`
+ * preference is off), and wake/out-of-bed on `key`.
  * @param {EntriesByDate} entries
  * @param {string} key
  * @param {Settings} settings
@@ -505,7 +531,10 @@ function scoreMetrics(m, settings) {
 export function dayScore(entries, key, settings) {
   if (!entries[key]) return null;
   if (!hasSleepData(entries[key])) return { score: null, parts: {} };
-  return scoreMetrics(nightMetrics(entries, key), settings);
+  const naps = napOptions(settings);
+  const m = nightMetrics(entries, key, naps);
+  if (!naps.inScore) m.sleepHours = nightSleepHours(entries, addDays(key, -1), { includeNap: false });
+  return scoreMetrics(m, settings);
 }
 
 // ---------- streaks ----------
@@ -542,12 +571,13 @@ export function streak(keys, predicate, today) {
  * @param {EntriesByDate} entries
  * @param {string[]} keys
  * @param {number} need Hours of sleep needed per night.
+ * @param {Partial<NapOptions>} [naps] Nap preferences, from `napOptions()`.
  * @returns {{ key: string, hours: number | null, debt: number }[]}
  */
-export function sleepDebtSeries(entries, keys, need) {
+export function sleepDebtSeries(entries, keys, need, naps) {
   let debt = 0;
   return keys.map((k) => {
-    const h = nightSleepHours(entries, k);
+    const h = nightSleepHours(entries, k, naps);
     if (h != null) debt = Math.min(0, debt + h - need);
     return { key: k, hours: h, debt };
   });
@@ -578,7 +608,8 @@ export function avg(values) {
  * @returns {PeriodSummary}
  */
 export function periodSummary(entries, keys, settings) {
-  const metrics = keys.map((k) => dayMetrics(entries, k));
+  const naps = napOptions(settings);
+  const metrics = keys.map((k) => dayMetrics(entries, k, naps));
   const pick = (f) => metrics.map((m) => m[f]);
   return {
     days: keys.length,

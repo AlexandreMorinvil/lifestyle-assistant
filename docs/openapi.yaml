@@ -705,8 +705,8 @@ components:
           type: object
           additionalProperties: true
           description: >
-            Sleep and Move objectives: `sleepHours`, `sleepNeed`, `bedtime`, `wake`, `outOfBed`, `screenInBed` and
-            `steps` (see the `Objectives` type).
+            Sleep and Move objectives: `sleepHours`, `sleepNeed`, `bedtime`, `wake`, `outOfBed`, `screenInBed`,
+            `naps` (how naps count toward sleep duration and the score) and `steps` (see the `Objectives` type).
     SettingsPatch:
       type: object
       required: [sections]

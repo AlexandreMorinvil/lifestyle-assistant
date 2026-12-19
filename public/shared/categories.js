@@ -27,6 +27,7 @@ export const SLEEP_CATEGORY = Object.freeze({
     wake: Object.freeze({ ideal: '05:30', goal: '07:00', critical: '10:00' }),
     outOfBed: Object.freeze({ ideal: 1, goal: 5, critical: 30 }),
     screenInBed: Object.freeze({ ideal: 0, goal: 15, critical: 90 }),
+    naps: Object.freeze({ inScore: true, withoutNight: false }),
   }),
 });
 

@@ -68,6 +68,14 @@
  */
 
 /**
+ * How naps count, as stored in settings. A nap always counts toward the day's total sleep when the night is logged.
+ * @typedef {object} NapOptions
+ * @property {boolean} inScore The sleep score's duration part includes the nap (otherwise it scores the night alone).
+ * @property {boolean} withoutNight A day with a nap but no complete night (bedtime or wake time missing) counts the
+ *   nap alone as its total sleep, instead of counting as a day without sleep data.
+ */
+
+/**
  * All objectives (settings section `objectives`).
  * @typedef {object} Objectives
  * @property {Thresholds<number>} sleepHours Hours of sleep per night.
@@ -76,6 +84,7 @@
  * @property {Thresholds<string>} wake Wake-up time, 'HH:MM'.
  * @property {Thresholds<number>} outOfBed Minutes between waking up and getting out of bed.
  * @property {Thresholds<number>} screenInBed Minutes of screen use in bed.
+ * @property {NapOptions} naps How naps count toward sleep duration and the sleep score.
  * @property {StepObjectives} steps Move category goals.
  */
 

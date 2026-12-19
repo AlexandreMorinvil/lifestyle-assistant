@@ -53,6 +53,7 @@ export function renderDashboard(dateKey) {
     e,
     S.dateRange(S.addDays(viewDate, -14), S.addDays(viewDate, -1)),
     obj.sleepNeed ?? 7,
+    S.napOptions(state.settings),
   );
   const trackedNights = recentDebt.filter((d) => d.hours != null).length;
   const debt = trackedNights ? /** @type {{ debt: number }} */ (recentDebt.at(-1)).debt : null;
@@ -141,7 +142,7 @@ export function renderDashboard(dateKey) {
     usualWake != null ? html`Wake <b>${S.formatMinutes(usualWake)}</b>` : null,
   ].filter(Boolean);
   const metricsSummary = metricParts.length ? joinHtml(metricParts, ' · ') : 'No recent data';
-  const glanceMetrics = glanceKey ? S.dayMetrics(e, glanceKey) : null;
+  const glanceMetrics = glanceKey ? S.dayMetrics(e, glanceKey, S.napOptions(state.settings)) : null;
   const glanceParts = glanceKey
     ? [
         glanceMetrics?.sleepHours != null ? html`<b>${S.formatHours(glanceMetrics.sleepHours)}</b>` : null,

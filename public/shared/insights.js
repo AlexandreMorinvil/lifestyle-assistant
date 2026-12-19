@@ -12,6 +12,7 @@ import {
   formatBedtime,
   formatHours,
   hasSleepData,
+  napOptions,
   nightSleepHours,
   periodSummary,
   sleepDebtSeries,
@@ -55,6 +56,7 @@ export function buildContext(entries, settings, today) {
   const first = allKeys[0] || today;
   const keys = dateRange(first < today ? first : today, today);
   const { objectives } = settings;
+  const naps = napOptions(settings);
   const tSleep = tiers(objectives, 'sleepHours');
   const tBed = tiers(objectives, 'bedtime');
 
@@ -64,7 +66,7 @@ export function buildContext(entries, settings, today) {
   const onTarget = (status) => status === 'ideal' || status === 'goal';
   /** @param {string} k */
   const sleepOk = (k) => {
-    const h = nightSleepHours(scoped, k);
+    const h = nightSleepHours(scoped, k, naps);
     return h == null ? null : onTarget(tierStatus(h, tSleep));
   };
   /** @param {string} k */
@@ -88,7 +90,7 @@ export function buildContext(entries, settings, today) {
     keys,
     scores,
     streaks,
-    debt: sleepDebtSeries(scoped, keys, objectives.sleepNeed ?? 7),
+    debt: sleepDebtSeries(scoped, keys, objectives.sleepNeed ?? 7, naps),
     loggedDays: allKeys.length,
     lastLogged: allKeys.at(-1) ?? null,
   };
@@ -181,7 +183,7 @@ export function insights(entries, settings, today) {
   const screen = compareBy(
     all,
     (k) => (scoped[k]?.screenInBedMin == null ? null : scoped[k].screenInBedMin > 0),
-    (k) => nightSleepHours(scoped, k),
+    (k) => nightSleepHours(scoped, k, napOptions(settings)),
   );
   if (
     screen.yes != null &&
