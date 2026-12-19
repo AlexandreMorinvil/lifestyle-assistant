@@ -25,16 +25,17 @@ export function glance(key, all = entries()) {
   const prevKey = S.addDays(key, -1);
   const prev = all[prevKey] || {};
   const e = all[key] || {};
-  const m = S.nightMetrics(all, key);
+  const m = S.nightMetrics(all, key, S.napOptions(state.settings));
   const o = state.settings.objectives;
   const s = S.dayScore(all, key, state.settings);
   const loggedCount = GLANCE_ORDER.filter((k) => m[k] != null).length;
   const isToday = key === todayKey();
   const nightHint = isToday ? 'last night' : 'night before';
+  const hasNap = /** @type {number} */ (S.napMinutes(e)) > 0; // null when not logged: not > 0
   const glanceHints = {
     bedtime: nightHint,
     screenInBed: nightHint,
-    sleepHours: isToday ? 'last night' : 'overnight',
+    sleepHours: `${isToday ? 'last night' : 'overnight'}${hasNap ? ' + nap' : ''}`,
   };
 
   const tags = [];

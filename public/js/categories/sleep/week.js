@@ -41,7 +41,7 @@ function metricBarState(val, t) {
 
 export function dayMarkerTooltip(key, activeMetric, all = entries(), viewDate = todayKey()) {
   const e = all[key] || {};
-  const m = S.dayMetrics(all, key);
+  const m = S.dayMetrics(all, key, S.napOptions(state.settings));
   const o = state.settings.objectives;
   const sc = S.dayScore(all, key, state.settings)?.score ?? null;
   const today = todayKey();
@@ -94,7 +94,7 @@ export function weeklyObjectives(week, weekKeys, e = entries()) {
   const daily = weekKeys.map((k) => ({
     key: k,
     label: shortDate(k),
-    metrics: S.dayMetrics(e, k),
+    metrics: S.dayMetrics(e, k, S.napOptions(state.settings)),
     score: S.dayScore(e, k, state.settings)?.score ?? null,
   }));
 

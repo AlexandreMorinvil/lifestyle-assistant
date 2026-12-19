@@ -8,6 +8,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- Sleep: a day's nap now counts toward its total sleep (history, dashboard, charts, sleep debt, insights and the
+  sleep score). Two switches on the Sleep objectives page, stored as `objectives.naps`, choose whether the score
+  includes naps (on by default) and whether a nap on a day without a logged night counts on its own (off by default).
 - Training category with workouts, plans, routines, progress charts, Body weight integration, offline sync and Sports Tracker backup compatibility. SQLite migration 4 adds the Training tables.
 
 - Database schema migrations. The server records the schema version and, at startup, applies the changes a new

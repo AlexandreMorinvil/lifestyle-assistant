@@ -131,8 +131,8 @@ const sleep = {
       { header: 'score', value: (allEntries, key, settings) => S.dayScore(allEntries, key, settings)?.score },
       {
         header: 'sleepHours',
-        value: (allEntries, key) => {
-          const sl = S.nightSleepHours(allEntries, key);
+        value: (allEntries, key, settings) => {
+          const sl = S.nightSleepHours(allEntries, key, S.napOptions(settings));
           return sl == null ? null : sl.toFixed(2);
         },
       },

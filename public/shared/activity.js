@@ -10,6 +10,7 @@ import {
   entriesUpTo,
   formatHours,
   fromKey,
+  napOptions,
   nightSleepHours,
   toKey,
   weekStart,
@@ -615,7 +616,7 @@ export function activityInsights(entries, settings, today) {
   const sleepCorr = compareBy(
     all,
     (k) => Number(scoped[k].steps) >= obj.dailyGoal,
-    (k) => nightSleepHours(scoped, k),
+    (k) => nightSleepHours(scoped, k, napOptions(settings)),
   );
   if (
     sleepCorr.yes != null &&

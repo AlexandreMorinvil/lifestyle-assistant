@@ -58,7 +58,8 @@ export function renderStats() {
   const e = entries();
   const o = state.settings.objectives;
   const sum = S.periodSummary(e, keys, state.settings);
-  const metrics = keys.map((k) => S.dayMetrics(e, k));
+  const naps = S.napOptions(state.settings);
+  const metrics = keys.map((k) => S.dayMetrics(e, k, naps));
   const col = (f) => metrics.map((m) => m[f]);
 
   const tile = (metric, value, extra = '') => {
@@ -77,8 +78,8 @@ export function renderStats() {
   };
   const tierColor = (metric) => (v) => STATUS_COLOR[S.tierStatus(v, S.tiers(o, metric))] || 'var(--muted)';
   const scores = keys.map((k) => S.dayScore(e, k, state.settings)?.score ?? null);
-  const nights = keys.map((k) => S.nightSleepHours(e, k));
-  const debtSeries = S.sleepDebtSeries(e, keys, o.sleepNeed ?? 7);
+  const nights = keys.map((k) => S.nightSleepHours(e, k, naps));
+  const debtSeries = S.sleepDebtSeries(e, keys, o.sleepNeed ?? 7, naps);
 
   const charts = {
     score: {
