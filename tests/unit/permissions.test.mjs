@@ -180,7 +180,7 @@ test('AndroidPermissions client bridge synchronizes status and dispatches action
 test('move permission group is inactive when counting is off and excludes optional permissions from missing count', () => {
   const move = P.getPermissionGroup('move');
   assert.ok(move);
-  assert.equal(move.title, 'Move');
+  assert.equal(move.title, 'Walk');
   assert.equal(move.settingsHref, '#/settings/move/counting');
   assert.deepEqual(
     move.permissions.map((p) => p.id),

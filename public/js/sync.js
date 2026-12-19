@@ -500,7 +500,7 @@ export function createSyncStore() {
               type: orig.type,
               dateKey: orig.dateKey || null,
               reason: r.reason || 'edit_rev_conflict',
-              error: r.error || 'Move conflict; review before applying.',
+              error: r.error || 'Walk conflict; review before applying.',
               mutation: stripLocalFields(orig),
               serverState: r.serverState ?? null,
               currentEpoch: r.currentEpoch ?? null,

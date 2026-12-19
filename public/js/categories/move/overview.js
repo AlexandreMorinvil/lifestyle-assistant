@@ -168,7 +168,7 @@ function describeConflict(c, viewDate) {
 function conflictBannerHtml(conflicts, today) {
   if (!conflicts.length) return '';
   return html`
-    <section class="card move-conflict-card" id="move-conflicts-banner" data-testid="move-conflicts-banner" role="region" aria-label="Move sync conflicts">
+    <section class="card move-conflict-card" id="move-conflicts-banner" data-testid="move-conflicts-banner" role="region" aria-label="Walk sync conflicts">
       <div class="move-conflict-head">
         <strong>${ico('alert')} ${conflicts.length === 1 ? 'Step edit needs review' : `${conflicts.length} step edits need review`}</strong>
         <p class="small muted">Another device changed the same day before your edit synced. Choose which value to keep.</p>
@@ -776,8 +776,8 @@ export function renderActivityOverview(focusKey, { openEditorFor = null, preserv
     ins.length
       ? collapsibleCard({
           id: 'move.overview.insights',
-          titleHtml: html`${ico('bulb')} Move insights`,
-          label: 'Move insights',
+          titleHtml: html`${ico('bulb')} Walk insights`,
+          label: 'Walk insights',
           summaryHtml: `${ins.length} ${ins.length === 1 ? 'insight' : 'insights'}`,
           bodyHtml: html`<ul class="insights">${ins.map((i) => html`<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${i.text}</li>`)}</ul>`,
         })

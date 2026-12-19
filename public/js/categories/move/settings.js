@@ -25,10 +25,10 @@ export function renderMoveSettingsHub() {
     main,
     html`
   <div class="page-head">
-    <h1>${ico('settings')} Move settings</h1>
+    <h1>${ico('settings')} Walk settings</h1>
     <a class="btn btn-sm" href="#/settings">All settings ${ico('chevronRight')}</a>
   </div>
-  <p class="muted">Choose what you want to configure for Move.</p>
+  <p class="muted">Choose what you want to configure for Walk.</p>
 
   <div class="settings-choice-grid">
     <a href="#/settings/move/objectives" class="settings-choice-card">

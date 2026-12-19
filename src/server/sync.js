@@ -110,7 +110,7 @@ export function processSync(repo, payload = {}, { log = createLogger() } = {}) {
           const reason = outcome.result.reason || 'edit_rev_conflict';
           rejectedMutations.push({
             id: m.id,
-            error: CONFLICT_MESSAGES[reason] || 'Move conflict; refresh and review before retrying.',
+            error: CONFLICT_MESSAGES[reason] || 'Walk conflict; refresh and review before retrying.',
             conflict: true,
             reason,
             serverState: outcome.result.serverState ?? null,

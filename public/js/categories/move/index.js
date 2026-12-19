@@ -38,14 +38,14 @@ function handleOverviewRemoteChange(arg, meta) {
 /** @type {import('../../../shared/types.js').CategoryDefinition} */
 const move = {
   ...MOVE_CATEGORY,
-  name: 'Move',
+  name: 'Walk',
   description: 'Steps, weekly pace & trends',
   icon: 'activity',
   theme: {
     accent: 'var(--move-accent)',
     cardBg: 'var(--cat-activity-bg)',
     className: 'cat-move',
-    themeColor: { light: '#bf1f2f', dark: '#63131b' },
+    themeColor: { light: '#c2410c', dark: '#6b2a0d' },
   },
   defaultRoute: 'overview',
   routes: [
@@ -54,7 +54,7 @@ const move = {
       title: 'Overview',
       nav: true,
       icon: 'dashboard',
-      pageTitle: 'Move',
+      pageTitle: 'Walk',
       dateInTitle: true,
       readOnly: true,
       canRerenderOnRemoteChange: () => !state.activeStampModal,
@@ -66,7 +66,7 @@ const move = {
       title: 'Calendar & Trends',
       nav: true,
       icon: 'calendar',
-      pageTitle: 'Calendar & Trends · Move',
+      pageTitle: 'Calendar & Trends · Walk',
       readOnly: true,
       rerenderOnResize: true,
       canRerenderOnRemoteChange: () => !state.activeStampModal,
@@ -77,7 +77,7 @@ const move = {
       title: 'Log steps',
       nav: false,
       navTarget: 'overview',
-      pageTitle: 'Move',
+      pageTitle: 'Walk',
       readOnly: true,
       canRerenderOnRemoteChange: () => !state.activeStampModal,
       rerenderOnRemoteChange: (arg, meta) => handleOverviewRemoteChange(arg, meta),
@@ -90,23 +90,23 @@ const move = {
   settings: {
     navLabel: 'Settings',
     navIcon: 'settings',
-    hubTitle: 'Move settings',
+    hubTitle: 'Walk settings',
     hubDescription: 'Daily & weekly step goals, distance estimates, and automatic phone step counting.',
     hubBadge: () => {
       const actObj = Act.activityObjectives(state.settings);
       return html`<span class="rem-badge rem-badge-muted">${Act.formatCompactSteps(actObj.dailyGoal)}/day · ${Act.formatCompactSteps(actObj.weeklySteps)}/wk</span>`;
     },
-    title: 'Move settings',
+    title: 'Walk settings',
     readOnly: true,
     render: () => renderMoveSettingsHub(),
     subPages: {
       objectives: {
-        title: 'Objectives · Move settings',
+        title: 'Objectives · Walk settings',
         readOnly: false,
         render: () => renderMoveObjectives(),
       },
       counting: {
-        title: 'Automatic counting · Move settings',
+        title: 'Automatic counting · Walk settings',
         readOnly: true,
         render: () => renderMoveCounting(),
       },

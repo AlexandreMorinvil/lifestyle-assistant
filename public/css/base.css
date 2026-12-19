@@ -32,9 +32,9 @@
   --hero-bg: linear-gradient(135deg, #4a3166 0%, #6d4c91 60%, #8663a8 100%);
   --hero-past-bg: linear-gradient(135deg, #4b505c 0%, #636978 58%, #7b8293 100%);
   --cat-sleep-bg: linear-gradient(135deg, #1b3b6f 0%, #27569b 58%, #3a77c4 100%);
-  --cat-activity-bg: linear-gradient(135deg, #991b1b 0%, #bf1f2f 58%, #dc3545 100%);
+  --cat-activity-bg: linear-gradient(135deg, #9a3412 0%, #c2410c 58%, #ea580c 100%);
   --sleep-accent: #27569b;
-  --move-accent: #c82333;
+  --move-accent: #c2410c;
   --act-0: #b02a3b;
   --act-1: #e86b78;
   --act-2: #e89611;
@@ -70,9 +70,9 @@
   --hero-bg: linear-gradient(135deg, #322146 0%, #4b3366 60%, #624382 100%);
   --hero-past-bg: linear-gradient(135deg, #2b2f38 0%, #3b404d 58%, #4d5363 100%);
   --cat-sleep-bg: linear-gradient(135deg, #13284a 0%, #1d3f72 58%, #2a5691 100%);
-  --cat-activity-bg: linear-gradient(135deg, #63131b 0%, #8a1c27 58%, #ad2633 100%);
+  --cat-activity-bg: linear-gradient(135deg, #6b2a0d 0%, #8f3a10 58%, #b44d14 100%);
   --sleep-accent: #558bd6;
-  --move-accent: #f0525e;
+  --move-accent: #fb923c;
   --act-0: #a62639;
   --act-1: #e86474;
   --act-2: #f2ad35;
@@ -95,21 +95,21 @@
 }
 [data-category='move'] {
   --accent: var(--move-accent);
-  --accent-muted: #e07a84;
-  --accent-soft: #fdf0f1;
+  --accent-muted: #f0a273;
+  --accent-soft: #fff3eb;
 }
 [data-theme='dark'][data-category='move'] {
   --accent: var(--move-accent);
-  --accent-muted: #b54550;
-  --accent-soft: #2e191d;
+  --accent-muted: #b8622e;
+  --accent-soft: #2e1f17;
 }
 :root {
-  --training-accent: #a12760;
-  --cat-training-bg: linear-gradient(135deg, #691c49, #a12760 58%, #bf4770);
+  --training-accent: #c82333;
+  --cat-training-bg: linear-gradient(135deg, #991b1b 0%, #bf1f2f 58%, #dc3545 100%);
 }
 [data-theme='dark'] {
-  --training-accent: #ff91bb;
-  --cat-training-bg: linear-gradient(135deg, #431730, #722349 58%, #982d59);
+  --training-accent: #f0525e;
+  --cat-training-bg: linear-gradient(135deg, #63131b 0%, #8a1c27 58%, #ad2633 100%);
 }
 [data-category='training'] {
   --accent-soft: color-mix(in srgb, var(--training-accent) 11%, var(--card));

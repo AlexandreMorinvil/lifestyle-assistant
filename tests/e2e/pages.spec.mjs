@@ -81,7 +81,7 @@ test('the settings hub links to every settings page with its status', async ({ p
   await expect(page.locator('main h1')).toHaveText('Android settings');
   const perms = page.locator('a.settings-card[href="#/settings/android/permissions"]');
   await expect(perms.locator('#android-perms-hub-badge')).toHaveText('Android app');
-  await expect(perms).toContainText('Currently used by: Sleep, Move, Body.');
+  await expect(perms).toContainText('Currently used by: Sleep, Walk, Body.');
 
   await perms.click();
   await expect(page).toHaveTitle('Permissions · Android settings · Lifestyle Assistant');
@@ -92,7 +92,7 @@ test('the settings hub links to every settings page with its status', async ({ p
   await expect(groups.nth(0).locator('h3')).toHaveText('Sleep');
   await expect(groups.nth(0).locator('.card-head-title .rem-badge')).toHaveText('4 permissions');
   await expect(groups.nth(0).locator('a.btn')).toHaveAttribute('href', '#/settings/sleep/reminders');
-  await expect(groups.nth(1).locator('h3')).toHaveText('Move');
+  await expect(groups.nth(1).locator('h3')).toHaveText('Walk');
   await expect(groups.nth(1).locator('.card-head-title .rem-badge')).toHaveText('3 permissions');
   await expect(groups.nth(1).locator('a.btn')).toHaveAttribute('href', '#/settings/move/counting');
   await expect(groups.nth(2).locator('h3')).toHaveText('Body');
@@ -110,7 +110,7 @@ test('the settings routes pick the Sleep and Move pages, including the old #/set
   await page.goto('/#/settings/sleep/objectives');
   await expect(page.locator('form#goals')).toBeVisible();
   await page.goto('/#/settings/activity');
-  await expect(page.locator('main h1')).toContainText('Move settings');
+  await expect(page.locator('main h1')).toContainText('Walk settings');
   await expect(page.locator('a.settings-choice-card[href="#/settings/move/objectives"]')).toBeVisible();
   await expect(page.locator('a.settings-choice-card[href="#/settings/move/counting"]')).toBeVisible();
   await page.goto('/#/settings/move/objectives');
